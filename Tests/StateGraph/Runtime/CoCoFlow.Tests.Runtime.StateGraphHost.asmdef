@@ -3,7 +3,7 @@
     "rootNamespace": "CoCoFlow.Tests.StateGraph",
     "references": [
         "Unity.Cinemachine",
-        "CoCoFlow.Runtime.Modules.Camera",
+        "CoCoFlow.Runtime.Camera",
         "CoCoFlow.Runtime.Camera.Contracts",
         "CoCoFlow.Tests.GameplayBinding.Contracts",
         "CoCoFlow.Tests.GameplayBinding.Components",

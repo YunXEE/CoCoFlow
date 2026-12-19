@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Camera;
+using CoCoFlow.Runtime.Camera;
 using CoCoFlow.Runtime.Modules.Locomotion;
 using CoCoFlow.Tests.GameplayBinding;
 using NUnit.Framework;

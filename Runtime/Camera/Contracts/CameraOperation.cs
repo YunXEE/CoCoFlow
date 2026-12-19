@@ -7,14 +7,23 @@ namespace CoCoFlow.Runtime.Camera.Contracts
 {
 
     // ReSharper disable once InconsistentNaming
-    /// <summary>让 State 在本步请求机位、模式、优先级及调度状态，由 CameraOperator 应用。</summary>
+    /// <summary>State 发出一次离散请求时须写齐五项。省略的属性不会沿用上一步的值。</summary>
     [Operation(Mode.Discrete)]
     public interface CameraOperation : IOperation
     {
+        /// <summary>Director 映射表中的数字机位 ID，与机位组件的字符串标识分开配置。</summary>
         int RigId { get; set; }
+
+        /// <summary>仅控制目标机位是否参与选择。</summary>
         bool Active { get; set; }
+
+        /// <summary>候选机位按此值从高到低选择，同值时后注册者优先。</summary>
         int Priority { get; set; }
+
+        /// <summary>目标机位内的数字 ID，经该机位的映射表解析为字符串 ModeId。</summary>
         int CameraId { get; set; }
+
+        /// <summary>控制整个 Director 的调度。关闭时清空选择，Brain 仍可更新输出。</summary>
         bool SchedulingEnabled { get; set; }
     }
 
@@ -27,7 +36,7 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         public int CameraId;
     }
 
-    /// <summary>保存已提交的输出摄像机与机位调度状态，供时间恢复重建场景。</summary>
+    /// <summary>记录输出相机的世界位置、四元数、调度开关和按注册顺序排列的至多 64 个机位。存档取最近提交的快照。</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     public struct CamSnapshotState
     {
@@ -42,6 +51,7 @@ namespace CoCoFlow.Runtime.Camera.Contracts
 
         public int RigCount => _rigCount;
 
+        /// <summary>仅检查机位数量和调度标志，具体映射和位姿由 Director 恢复时校验。</summary>
         public bool HasValidHeader =>
             _rigCount >= 0 && _rigCount <= RigCapacity &&
             (_schedulingEnabled == 0 || _schedulingEnabled == 1);
@@ -76,7 +86,7 @@ namespace CoCoFlow.Runtime.Camera.Contracts
             return true;
         }
 
-        /// <summary>按索引读取快照中的机位状态，索引越界时返回 false。</summary>
+        /// <summary>按注册顺序读取机位。计数无效、索引越界或激活标志异常时返回 false。</summary>
         public bool TryGetRig(int index, out CamRigState rig)
         {
             rig = default;

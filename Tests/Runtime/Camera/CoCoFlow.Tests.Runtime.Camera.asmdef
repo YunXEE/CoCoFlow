@@ -3,7 +3,9 @@
     "rootNamespace": "CoCoFlow.Tests.Runtime.Camera",
     "references": [
         "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.Modules.Camera",
+        "CoCoFlow.Runtime.Camera",
+        "CoCoFlow.Runtime.Camera.Contracts",
+        "CoCoFlow.Runtime.StateGraph.Contracts",
         "Unity.Cinemachine",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",

@@ -89,8 +89,8 @@ namespace CoCoFlow.Tests.GameplayBinding
     [State("P001.Camera")]
     public sealed class CameraProbeLogic : StateLogic, IStateUpdate
     {
-        [Intent] public CameraIntentData Camera { get; private set; }
-        public static CameraIntentData Sample { get; private set; }
+        [Intent] public CameraIntentContract Camera { get; private set; }
+        public static CameraIntentContract Sample { get; private set; }
         [Operation] public CameraOperation Shot { get; private set; }
         [Operation] public ILocomotionOperation Movement { get; private set; }
         public static bool RequestShot { get; set; }

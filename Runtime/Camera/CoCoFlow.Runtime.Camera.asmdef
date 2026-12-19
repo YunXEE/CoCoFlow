@@ -1,6 +1,6 @@
 {
-    "name": "CoCoFlow.Runtime.Modules.Camera",
-    "rootNamespace": "CoCoFlow.Runtime.Modules.Camera",
+    "name": "CoCoFlow.Runtime.Camera",
+    "rootNamespace": "CoCoFlow.Runtime.Camera",
     "references": [
         "Unity.Cinemachine",
         "CoCoFlow.Runtime.Core",

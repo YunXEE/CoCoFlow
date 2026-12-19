@@ -97,7 +97,7 @@ def collect_lists(inputs, owners, verify_tree=True):
             all_docs.update(documents)
             for entry in entries:
                 key = entry["Id"]
-                group = module if module == "Core" else owners.get((assembly, entry["Owner"]))
+                group = module if module != "StateGraph" else owners.get((assembly, entry["Owner"]))
                 if group not in (module, "Host"):
                     raise ValueError(f"{assembly}: unclaimed declaring type {entry['Owner']} ({entry['Source']})")
                 identity = assembly, key
