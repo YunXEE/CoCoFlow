@@ -40,6 +40,43 @@ namespace CoCoFlow.Tests.StateGraph
             ResetMailboxProbe();
         }
 
+        [Test]
+        public void TraceRetainsAllRequestedCandidatesInsideTheSweptWindow()
+        {
+            var host = CreateMailboxHost(configure: layer =>
+            {
+                var type = typeof(MailboxPlainLogic);
+                StandardDescriptors.TryCreate(type, type.Name, out var id);
+                for (int i = 1; i <= 4; i++)
+                {
+                    var target = new SerializedId128(2, (ulong)i + 1);
+                    layer.States.Add(new StateGraphStateRecord(target, default, "Target" + i,
+                        new SerializedId128(id.High, id.Low), new EmptyStateConfig()));
+                    layer.Transitions.Add(new StateGraphTransitionRecord(new SerializedId128(3, (ulong)i),
+                        layer.InitialStateId, target, i)
+                    {
+                        WindowMode = TransitionWindowMode.LocalSeconds,
+                        WindowStartInclusive = i == 2 ? 0.5 : 0,
+                        WindowEndExclusive = i == 3 ? 0.25 : 1
+                    });
+                }
+            });
+            Assert.IsTrue(host.TryStep(0.25, out _));
+            MailboxProbeLogic.Tick = (_, context) =>
+            {
+                foreach (var edge in context.OutgoingTransitions)
+                    if (edge.Priority != 4) context.RequestTransition(edge);
+            };
+            Assert.IsTrue(host.TryStep(0.25, out _));
+            var trace = new StateFlowTraceEntry[32];
+            var edges = trace.Take(host.Trace.CopyLatestTo(trace)).Where(x => x.Kind == StateFlowTraceKind.Transition);
+            CollectionAssert.AreEquivalent(new ulong[] { 1, 2 }, edges.Where(x =>
+                x.TransitionRole == StateFlowTransitionRole.Candidate).Select(x => x.TransitionId.Low));
+            Assert.AreEqual(2UL, edges.Single(x => x.TransitionRole == StateFlowTransitionRole.Winner).TransitionId.Low);
+            Assert.IsTrue(host.TryStep(0.25, out _));
+            Assert.AreEqual(3UL, host.ActivePaths[0].ActiveLeaf.Low);
+        }
+
         [TestCase(1)]
         [TestCase(10)]
         [TestCase(100)]
@@ -319,7 +356,7 @@ namespace CoCoFlow.Tests.StateGraph
 
         private StateGraphHost CreateMailboxHost(bool plain = false, bool adapters = true,
             bool transition = false, int outboxCapacity = 32, bool twoLayers = false, int history = 0,
-            bool any = false)
+            bool any = false, Action<StateGraphLayerRecord> configure = null)
         {
             var provider = HostProjectBindings.Provider;
             if (provider == null)
@@ -351,6 +388,7 @@ namespace CoCoFlow.Tests.StateGraph
                 };
                 layer.Transitions.Add(edge);
             }
+            configure?.Invoke(layer);
             asset.Layers.Add(layer);
             if (twoLayers)
             {
@@ -378,6 +416,7 @@ namespace CoCoFlow.Tests.StateGraph
             SetField(host, "autoStart", false);
             SetField(host, "driver", StateGraphDriver.Manual);
             SetField(host, "stateGraphAsset", asset);
+            if (configure != null) SetField(host, "traceCapacity", 32);
             SetField(host, "eventOutboxCapacity", outboxCapacity);
             SetField(host, "temporalHistoryCapacity", history);
             if (adapters) SetField(host, "eventAdapters", new MonoBehaviour[]

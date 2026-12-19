@@ -1672,8 +1672,9 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(secondarySections, Is.EqualTo(4));
         }
 
-        [Test]
-        public void AnyClaimSurvivesLeafChangeAndRestoresWithOwnActivation()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnyClaimSurvivesLeafChangeAndRestoresWithOwnActivation(bool requestBoth)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             Require(HostProjectBindings.TryInstall(
@@ -1682,7 +1683,10 @@ namespace CoCoFlow.Tests.StateGraph
             asset.Layers[0].AnyState = new StateGraphStateRecord(
                 Serialize(AnyClaimDefault(ids).StateId), default, "Any Claim",
                 Serialize(AnyClaimDescriptor), new HostTestStateConfig());
-            StateGraphHost host = CreateClaimHost(asset, out GameObject gameObject, 0);
+            if (requestBoth)
+                asset.Layers[0].Transitions.Add(new StateGraphTransitionRecord(new SerializedId128(37, 91),
+                    asset.Layers[0].AnyState.StateId, Serialize(ids.SecondStateId), -1));
+            StateGraphHost host = CreateClaimHost(asset, out GameObject gameObject, 32);
             var low = gameObject.AddComponent<LowClaimOperator>();
             low.Configure(ids, OperatorClaimSuspendPolicy.Retain);
             var high = gameObject.AddComponent<HighClaimOperator>();
@@ -1706,6 +1710,13 @@ namespace CoCoFlow.Tests.StateGraph
                 OperatorCommitClaimLogic.EnableSecondary = true;
                 OperatorCommitClaimLogic.RequestTransition = true;
                 Require(host.TryStep(0.02d, out CoCoDiagnostic transition), transition);
+                if (requestBoth)
+                {
+                    var trace = new StateFlowTraceEntry[32];
+                    host.Trace.CopyLatestTo(trace);
+                    Assert.IsTrue(System.Array.Exists(trace, e =>
+                        e.TransitionRole == StateFlowTransitionRole.Winner && e.TransitionId.Low == 91));
+                }
                 OperatorCommitClaimLogic.RequestTransition = false;
                 Require(host.TryStep(0.02d, out CoCoDiagnostic changed), changed);
                 Assert.That(host.ActivePaths[0].ActiveLeaf, Is.EqualTo(ids.SecondStateId));

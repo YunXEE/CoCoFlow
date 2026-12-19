@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.Input.Contracts;
 using System.Collections;
 using System.Collections.Generic;
@@ -246,6 +247,38 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(host.TryStep(0.1, out diagnostic), diagnostic.Message);
             Assert.AreEqual(10, type.GetField("Impulses").GetValue(null));
             Assert.That((float)type.GetField("Distance").GetValue(seen[0]), Is.EqualTo(0.6f).Within(0.0001f));
+        }
+
+        [Test]
+        public void StandardMemoryFingerprintMatchesWidenedBytesAndOriginalFieldOrder()
+        {
+            var first = new FieldMemory<ConfigMemoryProbeLogic, (float, (bool, byte))>();
+            var second = new FieldMemory<ConfigMemoryProbeLogic, (float, (bool, byte))>();
+            var single = new FieldMemory<MemoryOnlyProbe, (bool, byte)>();
+            for (int n = 0; n < 256; n++)
+            {
+                ulong expected = FrozenConfigHash.OffsetBasis + (ulong)n;
+                ulong actual = expected;
+                FrozenConfigHash.Add(ref expected, (ulong)n);
+                FrozenConfigHash.AddWidenedByte(ref actual, (byte)n);
+                Assert.AreEqual(expected, actual);
+                first.Value = (n + 0.25f, (n % 2 == 0, (byte)n));
+                single.Value = (n % 2 != 0, (byte)n);
+                Check(first);
+                Check(single);
+                Check(second);
+            }
+
+            static void Check<TLogic, TState>(FieldMemory<TLogic, TState> memory)
+                where TLogic : StateLogic, new() where TState : unmanaged
+            {
+                ulong hash = FrozenConfigHash.OffsetBasis;
+                foreach (var field in FieldMemory<TLogic, TState>.Fields)
+                    FrozenConfigHash.AddScalar(ref hash, typeof(string), field.Name);
+                foreach (byte value in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref memory.Value, 1)))
+                    FrozenConfigHash.Add(ref hash, value);
+                Assert.AreEqual(FrozenConfigHash.Complete(hash), FieldMemory<TLogic, TState>.Fingerprint(memory));
+            }
         }
 
         [Test]

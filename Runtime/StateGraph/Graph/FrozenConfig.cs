@@ -801,6 +801,11 @@ namespace CoCoFlow.Runtime.StateGraph
     {
         public const ulong OffsetBasis = 14695981039346656037UL;
         private const ulong Prime = 1099511628211UL;
+        private const ulong Prime8 = unchecked(Prime * Prime * Prime * Prime * Prime * Prime * Prime * Prime);
+
+        // Add(ulong) consumes the low byte first. Its seven zero bytes only multiply the hash.
+        internal static void AddWidenedByte(ref ulong hash, byte value) =>
+            hash = unchecked((hash ^ value) * Prime8);
 
         public static ulong Complete(ulong hash) => hash == 0UL ? OffsetBasis : hash;
 

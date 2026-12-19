@@ -2092,8 +2092,10 @@ namespace CoCoFlow.Runtime.StateGraph
             StateRuntime source = layer.States[sourceStateIndex];
             winnerIndex = -1;
             int winningPriority = int.MinValue;
-            for (int transitionIndex = 0;
-                 transitionIndex < layer.Compiled.Transitions.Count;
+            int first = source.Compiled.FirstOutgoingTransitionIndex;
+            int end = first + source.Compiled.OutgoingTransitionCount;
+            for (int transitionIndex = first;
+                 transitionIndex < end;
                  transitionIndex++)
             {
                 if (!_requestedTransitionsScratch[transitionIndex])
@@ -2102,8 +2104,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
 
                 CompiledTransition transition = layer.Compiled.Transitions[transitionIndex];
-                if (transition.SourceStateIndex != sourceStateIndex ||
-                    !WindowMatches(transition.Window, source))
+                if (!WindowMatches(transition.Window, source))
                 {
                     continue;
                 }
