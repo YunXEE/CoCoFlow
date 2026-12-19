@@ -3,10 +3,10 @@ using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Runtime.Camera.Contracts;
 using UnityEngine;
 
-// Host 将 State 写入的离散请求交给摄像机执行者。启用的请求应用到 Director 并捕获机位快照。
+// CameraOperator 把 State 本步启用的机位请求交给 CameraDirector，再将相机快照写入候选 Context。
+// 即使本步没有启用请求，也要记录场景中的变化。存档取最近提交的快照，读档时交回 CameraDirector 恢复。
 namespace CoCoFlow.Runtime.Camera
 {
-    /// <summary>消费本步已启用的离散机位请求，并将摄像机现场捕获到可恢复的 Context。</summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("CoCoFlow/Camera/Camera Operator")]
     public sealed class CameraOperator : MonoBehaviour, IHostPersistenceRestoreOperator
@@ -15,7 +15,6 @@ namespace CoCoFlow.Runtime.Camera
         private static readonly OperationRequirement Requirement;
         [OperatorDefinition]
         private static HostOperatorDefinition Definition { get; }
-        /// <summary>声明一个离散的机位请求和一个保存现场的 Durable 槽。</summary>
         public OperatorDescriptor Descriptor => Definition.Descriptor;
 
         #region Public API
@@ -30,7 +29,6 @@ namespace CoCoFlow.Runtime.Camera
                 return false;
             }
 
-            // 条目存在但未启用时，场景代码仍可能改过机位。本步也要捕获这些变化。
             var operation = request.View;
             if (request.Header.Enabled && !director.ApplyRequest(operation.RigId, operation.Active,
                     operation.Priority, operation.CameraId, operation.SchedulingEnabled, out var requestDiagnostic))
@@ -44,7 +42,7 @@ namespace CoCoFlow.Runtime.Camera
                 outcome = OperatorOutcome.Rejected(diagnostic);
                 return false;
             }
-            // 这里只写候选。Host 提交成功后，存档才会读到这份快照。
+
             if (!context.TryWriteOutcome(CamContractIds.SnapshotSlotId, snapshot))
             {
                 outcome = OperatorOutcome.Rejected(Error("Camera snapshot write was rejected."));

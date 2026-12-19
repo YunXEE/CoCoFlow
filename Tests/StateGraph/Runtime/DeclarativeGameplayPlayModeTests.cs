@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
+// 在场景中验证 Host 如何绑定玩法声明、采样输入并执行请求，覆盖战斗以及相机与移动共用一步的情形。
 namespace CoCoFlow.Tests.StateGraph
 {
     public sealed class DeclarativeGameplayPlayModeTests

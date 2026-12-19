@@ -1,9 +1,10 @@
 using System;
 using Unity.Cinemachine;
 
+// CameraRig 通过 ICameraDirector 注册机位并通知调度变化。场景代码通过同一接口控制机位和调度开关。
+// 机位或虚拟相机发生变化时，ActiveRigChanged 通知订阅者切换前后的选择。
 namespace CoCoFlow.Runtime.Camera
 {
-    /// <summary>一次选择变化的前后值。首次选中时旧值可为空，暂停或失去候选时新值可为空。</summary>
     public readonly struct CameraRigChangedEvent
     {
         /// <summary>保留两次选择的机位和虚拟相机，便于区分换机位和同机位切镜。</summary>
@@ -25,14 +26,12 @@ namespace CoCoFlow.Runtime.Camera
         public CinemachineVirtualCameraBase ActiveVirtualCamera { get; }
     }
 
-    /// <summary>管理机位选择。实际出画和混合由 CinemachineBrain 决定。</summary>
     public interface ICameraDirector
     {
         CameraRig ActiveRig { get; }
         CinemachineVirtualCameraBase ActiveVirtualCamera { get; }
         bool IsSchedulingSuspended { get; }
 
-        /// <summary>更新选择后，机位或虚拟相机任一改变时触发。切换到同机位的另一台相机也会触发。</summary>
         event Action<CameraRigChangedEvent> ActiveRigChanged;
 
         /// <summary>按注册顺序加入候选。重复注册只刷新选择，保留原有的同优先级次序。</summary>

@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
+// 通过场景组件验证机位选择、模式切换、调度暂停与恢复、瞄准联动，以及相机采样、请求和快照的边界。
 namespace CoCoFlow.Tests.Runtime.Camera
 {
     public class CameraModuleTests : InputTestFixture
@@ -651,7 +652,6 @@ namespace CoCoFlow.Tests.Runtime.Camera
                 Assert.AreEqual(CamContractIds.OperationId, request.OperationId);
                 Assert.AreEqual(Mode.Discrete, request.Mode);
 
-                // OperationShape 按属性名的序号顺序排列字段。
                 var names = new[] { "Active", "CameraId", "Priority", "RigId", "SchedulingEnabled" };
                 var types = new[] { typeof(bool), typeof(int), typeof(int), typeof(int), typeof(bool) };
                 Assert.AreEqual(names.Length, request.Shape.FieldCount);

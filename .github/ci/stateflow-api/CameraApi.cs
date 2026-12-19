@@ -1,9 +1,9 @@
 using CoCoFlow.Runtime.Camera.Contracts;
 using CoCoFlow.Runtime.StateGraph;
 
+// 模拟外部玩法程序集读取相机位姿、写入机位请求和访问快照，验证这些操作只需引用纯契约。
 namespace CoCoFlow.CI
 {
-    // 仅引用纯契约，确保玩法程序集无需引用 Cinemachine 或场景组件。
     [State("ExternalCamera")]
     public sealed class ExternalCameraState : StateLogic, IStateUpdate
     {

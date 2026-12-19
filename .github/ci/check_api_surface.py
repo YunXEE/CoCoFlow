@@ -16,8 +16,8 @@ INITIAL_BASE = "2109648955b8b7da2fe744ad2d12be4048dc0e87"
 INITIAL_BRANCH = "refactor/0.4.11-P007-core-tests"
 CAMERA_BASE = "d1fb31bf91fa34d5b14a4522a77a9d4c560b0c57"
 CAMERA_BRANCH = "refactor/0.4.12-P005-camera"
-# D0412-005-02, recorded from 47de0f78cc87cb87f80d601c8bace4b2af0543e2 on Unity 6000.3.27f2.
-CAMERA_SHA256 = "2054a443cd98305664371be1097838d2859d944f9cfbe6cee21385dca9b3e24a"
+# D0412-005-02, 9df930d surface with method summaries only and interface summaries expanded.
+CAMERA_SHA256 = "43664e3d7fdbbd571f4312a1148f03d8a34c1ba400f99ff6f9630ce3478199e3"
 PLACEHOLDER = re.compile(r"^(?:todo\b|tbd\b|fixme\b|placeholder\b|待补|占位)", re.I)
 
 

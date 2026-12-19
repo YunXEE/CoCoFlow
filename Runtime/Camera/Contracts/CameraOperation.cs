@@ -2,32 +2,21 @@ using System;
 using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.StateGraph;
 
-// State 写入离散机位请求，CameraOperator 将目标、优先级和调度状态交给 CameraDirector 并保存可恢复快照。
+// State 通过 CameraOperation 发出离散机位请求，每次写齐五项。Active 只控制目标机位，SchedulingEnabled 控制整个调度器。
+// CameraDirector 用数字 RigId 找到机位，再用 CameraId 查找该机位的模式名。
+// CameraOperator 用 CamSnapshotState 保存输出相机的世界位姿、调度开关和按注册顺序排列的最多 64 个机位。
 namespace CoCoFlow.Runtime.Camera.Contracts
 {
-
-    // ReSharper disable once InconsistentNaming
-    /// <summary>State 发出一次离散请求时须写齐五项。省略的属性不会沿用上一步的值。</summary>
     [Operation(Mode.Discrete)]
     public interface CameraOperation : IOperation
     {
-        /// <summary>Director 映射表中的数字机位 ID，与机位组件的字符串标识分开配置。</summary>
         int RigId { get; set; }
-
-        /// <summary>仅控制目标机位是否参与选择。</summary>
         bool Active { get; set; }
-
-        /// <summary>候选机位按此值从高到低选择，同值时后注册者优先。</summary>
         int Priority { get; set; }
-
-        /// <summary>目标机位内的数字 ID，经该机位的映射表解析为字符串 ModeId。</summary>
         int CameraId { get; set; }
-
-        /// <summary>控制整个 Director 的调度。关闭时清空选择，Brain 仍可更新输出。</summary>
         bool SchedulingEnabled { get; set; }
     }
 
-    /// <summary>保存一个机位的选择及优先级，供摄像机恢复使用。</summary>
     public struct CamRigState
     {
         public int RigId;
@@ -36,7 +25,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         public int CameraId;
     }
 
-    /// <summary>记录输出相机的世界位置、四元数、调度开关和按注册顺序排列的至多 64 个机位。存档取最近提交的快照。</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     public struct CamSnapshotState
     {
@@ -51,7 +39,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
 
         public int RigCount => _rigCount;
 
-        /// <summary>仅检查机位数量和调度标志，具体映射和位姿由 Director 恢复时校验。</summary>
         public bool HasValidHeader =>
             _rigCount >= 0 && _rigCount <= RigCapacity &&
             (_schedulingEnabled == 0 || _schedulingEnabled == 1);
@@ -117,7 +104,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         #endregion
     }
 
-    /// <summary>为摄像机输入、输出及可恢复槽提供跨步稳定的标识。</summary>
     public static class CamContractIds
     {
         private const ulong High = 0x434F434F43414D45UL;

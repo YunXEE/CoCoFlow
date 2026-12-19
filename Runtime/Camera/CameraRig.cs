@@ -4,9 +4,10 @@ using CoCoFlow.Runtime.Core;
 using Unity.Cinemachine;
 using UnityEngine;
 
+// CameraRig 管理一个机位下的虚拟相机，用模式名选择当前相机。
+// 机位启用时可向 CameraDirector 注册。切换模式、替换相机或调整优先级后，已注册的机位会通知调度器重新选择。
 namespace CoCoFlow.Runtime.Camera
 {
-    /// <summary>将项目定义的模式名绑定到一台虚拟相机。</summary>
     [Serializable]
     public sealed class CameraRigCameraEntry
     {
@@ -34,7 +35,6 @@ namespace CoCoFlow.Runtime.Camera
         }
     }
 
-    /// <summary>维护一组模式与相机。机位参与调度且当前模式能解析到相机时才有资格胜出。</summary>
     public sealed class CameraRig : MonoBehaviour
     {
         [Header("Identity")]
@@ -57,7 +57,6 @@ namespace CoCoFlow.Runtime.Camera
         private IDisposable _directorWait;
         private bool _isRegistered;
 
-        /// <summary>场景侧的字符串标识，留空时使用对象名。离散请求使用 Director 映射表里的数字 ID。</summary>
         public string RigId => string.IsNullOrWhiteSpace(rigId) ? name : rigId;
         public int Priority => priority;
         public bool IsActive => isActive;
@@ -155,7 +154,6 @@ namespace CoCoFlow.Runtime.Camera
                 Cameras.Add(new CameraRigCameraEntry(modeId, virtualCamera));
             }
 
-            // 旧相机已离开模式表，下一轮遍历无法再清理它。
             if (previousCamera != virtualCamera && previousCamera != null)
             {
                 previousCamera.Priority = 0;
@@ -263,7 +261,6 @@ namespace CoCoFlow.Runtime.Camera
 
         private void NotifyRigChanged()
         {
-            // 首次注册会用当前配置参与选择，之前的设置无需单独刷新。
             if (!_isRegistered) return;
 
             var director = ResolveDirector();
@@ -316,7 +313,6 @@ namespace CoCoFlow.Runtime.Camera
 
         private void WaitForDirector()
         {
-            // 只为没有显式组件的机位订阅一次，禁用或换绑时取消。
             if (cameraDirector != null || _directorWait != null) return;
 
             _directorWait = CoCoServices.WaitFor<ICameraDirector>(director =>

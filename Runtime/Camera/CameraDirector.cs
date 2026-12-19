@@ -5,9 +5,10 @@ using CoCoFlow.Runtime.Camera.Contracts;
 using Unity.Cinemachine;
 using UnityEngine;
 
+// CameraDirector 按优先级从可用机位中选出当前虚拟相机，同分时后注册的机位优先。CinemachineBrain 负责最终出画。
+// CameraOperator 通过它应用机位请求、记录输出相机的位姿，并在读档时恢复机位和调度状态。
 namespace CoCoFlow.Runtime.Camera
 {
-    /// <summary>将数字请求映射到场景机位，选出一台虚拟相机并向 Brain 提供优先级。</summary>
     public sealed class CameraDirector : MonoBehaviour, ICameraDirector
     {
         [Header("Rigs")]
@@ -28,14 +29,12 @@ namespace CoCoFlow.Runtime.Camera
         private int _nextSequence;
         private bool _batchApplying;
 
-        /// <summary>绑定的 Brain 实际写入的相机。未绑定时为空。</summary>
         public UnityEngine.Camera OutputCamera => brain != null ? brain.OutputCamera : null;
 
         public CameraRig ActiveRig => _activeRig;
         public CinemachineVirtualCameraBase ActiveVirtualCamera => _activeVirtualCamera;
         public bool IsSchedulingSuspended => schedulingSuspended;
 
-        /// <inheritdoc/>
         public event Action<CameraRigChangedEvent> ActiveRigChanged;
 
         private void Awake()
@@ -71,7 +70,7 @@ namespace CoCoFlow.Runtime.Camera
 
         #region Public API
 
-        /// <inheritdoc/>
+        /// <summary>按注册顺序加入候选。重复注册只刷新选择，保留原有的同优先级次序。</summary>
         public void RegisterRig(CameraRig rig)
         {
             if (!IsRigAlive(rig)) return;
@@ -89,7 +88,7 @@ namespace CoCoFlow.Runtime.Camera
             ApplyCurrentRig();
         }
 
-        /// <inheritdoc/>
+        /// <summary>移除已注册机位，清零其相机优先级后重新选择。</summary>
         public void UnregisterRig(CameraRig rig)
         {
             bool removed = false;
@@ -108,7 +107,7 @@ namespace CoCoFlow.Runtime.Camera
             }
         }
 
-        /// <inheritdoc/>
+        /// <summary>已注册机位的模式、相机或参与条件变化时，重新评估所有候选。</summary>
         public void RefreshRig(CameraRig rig)
         {
             if (!IsRigAlive(rig)) return;
@@ -123,7 +122,7 @@ namespace CoCoFlow.Runtime.Camera
             }
         }
 
-        /// <inheritdoc/>
+        /// <summary>改变单个机位的参与标志，保留注册次序。</summary>
         public void SetRigActive(CameraRig rig, bool active)
         {
             if (!IsRigAlive(rig)) return;
@@ -131,7 +130,7 @@ namespace CoCoFlow.Runtime.Camera
             rig.SetActive(active);
         }
 
-        /// <inheritdoc/>
+        /// <summary>更新机位的候选优先级。只有胜出机位的当前相机会获得该值。</summary>
         public void SetRigPriority(CameraRig rig, int priority)
         {
             if (!IsRigAlive(rig)) return;
@@ -139,7 +138,7 @@ namespace CoCoFlow.Runtime.Camera
             rig.SetPriority(priority);
         }
 
-        /// <inheritdoc/>
+        /// <summary>暂停时清零所有注册机位的相机优先级并清空选择。恢复时按当前配置重选。</summary>
         public void SetSchedulingSuspended(bool suspended)
         {
             if (schedulingSuspended == suspended) return;
@@ -157,7 +156,7 @@ namespace CoCoFlow.Runtime.Camera
             var cameraMapping = FindCamera(mapping, cameraId);
             if (mapping == null || FindRegistered(mapping.rig) == null || cameraMapping == null)
                 return Reject("Camera request refers to an unregistered Rig or unknown CameraId.", out diagnostic);
-            // 各个 setter 都可能要求刷新。等机位参数和全局开关都就绪后再选一次，避免中途发出切镜事件。
+
             _batchApplying = true;
             try
             {
@@ -189,7 +188,6 @@ namespace CoCoFlow.Runtime.Camera
             };
             if (!ValidPose(position, rotation))
                 return Reject("Camera capture found an invalid output pose.", out diagnostic);
-            // 同优先级时注册顺序决定胜者，存档和恢复都必须保留这一次序。
             foreach (var entry in _rigs)
             {
                 RigMapping mapping = null;
@@ -217,7 +215,6 @@ namespace CoCoFlow.Runtime.Camera
         {
             if (!ValidateMappings(out diagnostic)) return false;
             var output = OutputCamera;
-            // 快照含定长缓冲区。先复制一次，避免每次从只读参数调用访问器都复制整个快照。
             var saved = snapshot;
             var position = new Vector3(saved.PositionX, saved.PositionY, saved.PositionZ);
             var rotation = new Quaternion(saved.RotationX, saved.RotationY, saved.RotationZ, saved.RotationW);
@@ -239,7 +236,6 @@ namespace CoCoFlow.Runtime.Camera
                         return Reject("Camera snapshot contains a duplicate RigId.", out diagnostic);
                 targets[i] = (entry, cameraMapping, state);
             }
-            // 数量相等、逐项匹配且不重复，才能确认存档覆盖了当前全部机位。
             _batchApplying = true;
             try
             {
@@ -257,7 +253,6 @@ namespace CoCoFlow.Runtime.Camera
             }
             finally { _batchApplying = false; }
             ApplyCurrentRig();
-            // 先清除旧混合，再对齐胜出相机与实际输出。暂停时没有胜者，Brain 之后仍可改写输出。
             brain.ResetState();
             rotation = rotation.normalized;
             if (_activeVirtualCamera != null)
@@ -273,7 +268,6 @@ namespace CoCoFlow.Runtime.Camera
         private void ApplyCurrentRig()
         {
             if (_batchApplying) return;
-            // 即使暂停或没有候选，也要撤销上一轮胜出相机的优先级。
             RemoveInvalidRigs();
             ResetRigPriorities();
 
@@ -307,7 +301,6 @@ namespace CoCoFlow.Runtime.Camera
                     continue;
                 }
 
-                // 同分看首次注册的序号，重复注册不会让机位插队。
                 if (selected == null ||
                     rig.Priority > selected.Rig.Priority ||
                     rig.Priority == selected.Rig.Priority &&
@@ -341,7 +334,6 @@ namespace CoCoFlow.Runtime.Camera
             _activeRig = rig;
             _activeVirtualCamera = virtualCamera;
 
-            // 先更新两个属性，保证事件回调读到同一轮选择。此时 Brain 可能还没完成混合。
             if (previousRig != _activeRig ||
                 previousVirtualCamera != _activeVirtualCamera)
             {

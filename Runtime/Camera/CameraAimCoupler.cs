@@ -2,9 +2,10 @@ using CoCoFlow.Runtime.Modules.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// CameraAimCoupler 从 InputReader 读取 Look 动作，累积水平转角并限制俯仰角。
+// 联动目标通常跟随完整的瞄准方向。目标是祖先节点时，只同步水平转角，再恢复瞄准节点的世界朝向。
 namespace CoCoFlow.Runtime.Camera
 {
-    /// <summary>从绑定的 Look 动作更新本地瞄准角，可将朝向同步给另一对象。</summary>
     public sealed class CameraAimCoupler : MonoBehaviour
     {
         [Header("Input")]
@@ -86,7 +87,6 @@ namespace CoCoFlow.Runtime.Camera
                 return;
             }
 
-            // 灵敏度按每秒转角配置。向上看对应本地 X 轴负向旋转。
             _yaw += look.x * lookSensitivity.x * deltaTime;
             _pitch = ClampPitch(_pitch - look.y * lookSensitivity.y * deltaTime);
 
@@ -110,7 +110,6 @@ namespace CoCoFlow.Runtime.Camera
 
         private void SyncAncestorRotation()
         {
-            // 祖先旋转会连带改变子节点的朝向。先记住本次瞄准方向，只让祖先绕自身上轴转向。
             var aimWorldRotation = transform.rotation;
             float yawDelta = GetHorizontalYawDelta(syncTarget, aimWorldRotation);
             if (!Mathf.Approximately(yawDelta, 0f))
@@ -119,7 +118,6 @@ namespace CoCoFlow.Runtime.Camera
                     Quaternion.AngleAxis(yawDelta, syncTarget.up) * syncTarget.rotation;
             }
 
-            // 恢复世界朝向，再以新的本地角作为下一帧起点，避免重复累加祖先已转过的角度。
             transform.rotation = aimWorldRotation;
             CacheLookAnglesFromLocalRotation();
         }
@@ -143,7 +141,6 @@ namespace CoCoFlow.Runtime.Camera
             var up = target.up;
             var currentForward = Vector3.ProjectOnPlane(target.forward, up);
             var aimForward = Vector3.ProjectOnPlane(aimWorldRotation * Vector3.forward, up);
-            // 投影退化时没有可比较的水平方向，保持目标朝向。
             if (currentForward.sqrMagnitude <= Mathf.Epsilon ||
                 aimForward.sqrMagnitude <= Mathf.Epsilon)
             {
