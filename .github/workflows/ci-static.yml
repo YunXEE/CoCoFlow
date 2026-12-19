@@ -457,7 +457,10 @@ jobs:
   tag:
     name: tag
     needs: gate
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # PR-only jobs skip on master pushes, so implicit success() can skip tag even after gate succeeds.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      !cancelled() && needs.gate.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
