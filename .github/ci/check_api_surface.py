@@ -14,7 +14,7 @@ from collect_api_surface import MODULES, git
 BASELINES = Path(__file__).resolve().parent / "api-baselines"
 INITIAL_BASE = "2109648955b8b7da2fe744ad2d12be4048dc0e87"
 INITIAL_BRANCH = "refactor/0.4.11-P007-core-tests"
-CAMERA_BASE = "f0f0245569d9135170bb962a843ea9673939c27b"
+CAMERA_BASE = "d1fb31bf91fa34d5b14a4522a77a9d4c560b0c57"
 CAMERA_BRANCH = "refactor/0.4.12-P005-camera"
 # D0412-005-02, recorded from 47de0f78cc87cb87f80d601c8bace4b2af0543e2 on Unity 6000.3.27f2.
 CAMERA_SHA256 = "2054a443cd98305664371be1097838d2859d944f9cfbe6cee21385dca9b3e24a"
