@@ -2,7 +2,9 @@ using CoCoFlow.Runtime.Modules.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace CoCoFlow.Runtime.Modules.Camera
+// CameraAimCoupler 从 InputReader 读取 Look 动作，累积水平转角并限制俯仰角。
+// 联动目标通常跟随完整的瞄准方向。目标是祖先节点时，只同步水平转角，再恢复瞄准节点的世界朝向。
+namespace CoCoFlow.Runtime.Camera
 {
     public sealed class CameraAimCoupler : MonoBehaviour
     {
@@ -24,26 +26,48 @@ namespace CoCoFlow.Runtime.Modules.Camera
         public Vector2 LookSensitivity => lookSensitivity;
         public Vector2 PitchRange => pitchRange;
 
+        private void Update()
+        {
+            SampleInput(Time.deltaTime);
+        }
+
+        private void OnValidate()
+        {
+            if (pitchRange.x > pitchRange.y)
+            {
+                (pitchRange.x, pitchRange.y) = (pitchRange.y, pitchRange.x);
+            }
+
+            _pitch = ClampPitch(_pitch);
+        }
+
+        #region Public API
+
+        /// <summary>控制后续瞄准变化是否同步到目标，关闭后仍可独立瞄准。</summary>
         public void SetCoupled(bool value)
         {
             coupled = value;
         }
 
+        /// <summary>设置同步目标。祖先只跟随水平转向，其他目标接收完整世界旋转。</summary>
         public void SetSyncTarget(Transform target)
         {
             syncTarget = target;
         }
 
+        /// <summary>指定读取 Look 动作的输入源。未绑定时跳过逐帧输入。</summary>
         public void SetInputReader(InputReader reader)
         {
             inputReader = reader;
         }
 
+        /// <summary>指定由 InputReader 读取的二维动作，读取失败时保持当前瞄准角。</summary>
         public void SetLookAction(InputActionReference actionReference)
         {
             lookAction = actionReference;
         }
 
+        /// <summary>按度设置本地水平角与俯仰角，限制俯仰后立即应用并按需同步。</summary>
         public void SetLookAngles(float yaw, float pitch)
         {
             _yaw = yaw;
@@ -51,10 +75,9 @@ namespace CoCoFlow.Runtime.Modules.Camera
             ApplyAimRotation();
         }
 
-        private void Update()
-        {
-            SampleInput(Time.deltaTime);
-        }
+        #endregion
+
+        #region Internal Logic
 
         private void SampleInput(float deltaTime)
         {
@@ -155,14 +178,6 @@ namespace CoCoFlow.Runtime.Modules.Camera
             return value;
         }
 
-        private void OnValidate()
-        {
-            if (pitchRange.x > pitchRange.y)
-            {
-                (pitchRange.x, pitchRange.y) = (pitchRange.y, pitchRange.x);
-            }
-
-            _pitch = ClampPitch(_pitch);
-        }
+        #endregion
     }
 }

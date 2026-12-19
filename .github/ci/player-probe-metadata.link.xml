@@ -1,10 +1,6 @@
 <linker>
   <!-- Diagnostic host only: retain the observed reflection dependencies so a
        second run can distinguish metadata stripping from later AOT failures. -->
-  <assembly fullname="CoCoFlow.Runtime.Modules.Camera">
-    <type fullname="CoCoFlow.Runtime.Modules.Camera.CamIntentRegistration" preserve="all" />
-    <type fullname="CoCoFlow.Runtime.Modules.Camera.CameraOperationRegistrar" preserve="all" />
-  </assembly>
   <assembly fullname="CoCoFlow.Runtime.Modules.Locomotion">
     <type fullname="CoCoFlow.Runtime.Modules.Locomotion.LocomotionSectionRegistrar" preserve="all" />
   </assembly>

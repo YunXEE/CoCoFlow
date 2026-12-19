@@ -4,6 +4,7 @@ using CoCoFlow.Runtime.Locomotion.Contracts;
 using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
 
+// 为 Host 联合测试提供独立的玩法声明。EnemyLogic 处理战斗输入和事件，CameraProbeLogic 读取相机位姿并按需请求切镜和移动。
 namespace CoCoFlow.Tests.GameplayBinding
 {
     public readonly struct EnemyIntentData
@@ -89,8 +90,8 @@ namespace CoCoFlow.Tests.GameplayBinding
     [State("P001.Camera")]
     public sealed class CameraProbeLogic : StateLogic, IStateUpdate
     {
-        [Intent] public CameraIntentData Camera { get; private set; }
-        public static CameraIntentData Sample { get; private set; }
+        [Intent] public CameraIntentContract Camera { get; private set; }
+        public static CameraIntentContract Sample { get; private set; }
         [Operation] public CameraOperation Shot { get; private set; }
         [Operation] public ILocomotionOperation Movement { get; private set; }
         public static bool RequestShot { get; set; }

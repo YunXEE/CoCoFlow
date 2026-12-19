@@ -2,12 +2,11 @@ using System;
 using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.StateGraph;
 
-// State 写入离散机位请求，CameraOperator 将目标、优先级和调度状态交给 CameraDirector 并保存可恢复快照。
+// State 通过 CameraOperation 发出离散机位请求，每次写齐五项。Active 只控制目标机位，SchedulingEnabled 控制整个调度器。
+// CameraDirector 用数字 RigId 找到机位，再用 CameraId 查找该机位的模式名。
+// CameraOperator 用 CamSnapshotState 保存输出相机的世界位姿、调度开关和按注册顺序排列的最多 64 个机位。
 namespace CoCoFlow.Runtime.Camera.Contracts
 {
-
-    // ReSharper disable once InconsistentNaming
-    /// <summary>让 State 在本步请求机位、模式、优先级及调度状态，由 CameraOperator 应用。</summary>
     [Operation(Mode.Discrete)]
     public interface CameraOperation : IOperation
     {
@@ -18,7 +17,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         bool SchedulingEnabled { get; set; }
     }
 
-    /// <summary>保存一个机位的选择及优先级，供摄像机恢复使用。</summary>
     public struct CamRigState
     {
         public int RigId;
@@ -27,7 +25,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         public int CameraId;
     }
 
-    /// <summary>保存已提交的输出摄像机与机位调度状态，供时间恢复重建场景。</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     public struct CamSnapshotState
     {
@@ -76,7 +73,7 @@ namespace CoCoFlow.Runtime.Camera.Contracts
             return true;
         }
 
-        /// <summary>按索引读取快照中的机位状态，索引越界时返回 false。</summary>
+        /// <summary>按注册顺序读取机位。计数无效、索引越界或激活标志异常时返回 false。</summary>
         public bool TryGetRig(int index, out CamRigState rig)
         {
             rig = default;
@@ -107,7 +104,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         #endregion
     }
 
-    /// <summary>为摄像机输入、输出及可恢复槽提供跨步稳定的标识。</summary>
     public static class CamContractIds
     {
         private const ulong High = 0x434F434F43414D45UL;

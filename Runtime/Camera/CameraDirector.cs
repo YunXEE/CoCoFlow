@@ -5,7 +5,9 @@ using CoCoFlow.Runtime.Camera.Contracts;
 using Unity.Cinemachine;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Camera
+// CameraDirector 按优先级从可用机位中选出当前虚拟相机，同分时后注册的机位优先。CinemachineBrain 负责最终出画。
+// CameraOperator 通过它应用机位请求、记录输出相机的位姿，并在读档时恢复机位和调度状态。
+namespace CoCoFlow.Runtime.Camera
 {
     public sealed class CameraDirector : MonoBehaviour, ICameraDirector
     {
@@ -34,77 +36,6 @@ namespace CoCoFlow.Runtime.Modules.Camera
         public bool IsSchedulingSuspended => schedulingSuspended;
 
         public event Action<CameraRigChangedEvent> ActiveRigChanged;
-
-        public void RegisterRig(CameraRig rig)
-        {
-            if (!IsRigAlive(rig)) return;
-
-            foreach (var entry in _rigs)
-            {
-                if (ReferenceEquals(entry.Rig, rig))
-                {
-                    ApplyCurrentRig();
-                    return;
-                }
-            }
-
-            _rigs.Add(new RegisteredCameraRig(rig, _nextSequence++));
-            ApplyCurrentRig();
-        }
-
-        public void UnregisterRig(CameraRig rig)
-        {
-            bool removed = false;
-            for (int i = _rigs.Count - 1; i >= 0; i--)
-            {
-                if (!ReferenceEquals(_rigs[i].Rig, rig)) continue;
-
-                _rigs.RemoveAt(i);
-                rig.ClearRuntimePriorities();
-                removed = true;
-            }
-
-            if (removed)
-            {
-                ApplyCurrentRig();
-            }
-        }
-
-        public void RefreshRig(CameraRig rig)
-        {
-            if (!IsRigAlive(rig)) return;
-
-            foreach (var entry in _rigs)
-            {
-                if (ReferenceEquals(entry.Rig, rig))
-                {
-                    ApplyCurrentRig();
-                    return;
-                }
-            }
-        }
-
-        public void SetRigActive(CameraRig rig, bool active)
-        {
-            if (!IsRigAlive(rig)) return;
-
-            rig.SetActive(active);
-        }
-
-        public void SetRigPriority(CameraRig rig, int priority)
-        {
-            if (!IsRigAlive(rig)) return;
-
-            rig.SetPriority(priority);
-        }
-
-        public void SetSchedulingSuspended(bool suspended)
-        {
-            if (schedulingSuspended == suspended) return;
-
-            schedulingSuspended = suspended;
-            ApplyCurrentRig();
-        }
 
         private void Awake()
         {
@@ -136,6 +67,203 @@ namespace CoCoFlow.Runtime.Modules.Camera
                 CoCoServices.Unregister<ICameraDirector>(this);
             }
         }
+
+        #region Public API
+
+        /// <summary>按注册顺序加入候选。重复注册只刷新选择，保留原有的同优先级次序。</summary>
+        public void RegisterRig(CameraRig rig)
+        {
+            if (!IsRigAlive(rig)) return;
+
+            foreach (var entry in _rigs)
+            {
+                if (ReferenceEquals(entry.Rig, rig))
+                {
+                    ApplyCurrentRig();
+                    return;
+                }
+            }
+
+            _rigs.Add(new RegisteredCameraRig(rig, _nextSequence++));
+            ApplyCurrentRig();
+        }
+
+        /// <summary>移除已注册机位，清零其相机优先级后重新选择。</summary>
+        public void UnregisterRig(CameraRig rig)
+        {
+            bool removed = false;
+            for (int i = _rigs.Count - 1; i >= 0; i--)
+            {
+                if (!ReferenceEquals(_rigs[i].Rig, rig)) continue;
+
+                _rigs.RemoveAt(i);
+                rig.ClearRuntimePriorities();
+                removed = true;
+            }
+
+            if (removed)
+            {
+                ApplyCurrentRig();
+            }
+        }
+
+        /// <summary>已注册机位的模式、相机或参与条件变化时，重新评估所有候选。</summary>
+        public void RefreshRig(CameraRig rig)
+        {
+            if (!IsRigAlive(rig)) return;
+
+            foreach (var entry in _rigs)
+            {
+                if (ReferenceEquals(entry.Rig, rig))
+                {
+                    ApplyCurrentRig();
+                    return;
+                }
+            }
+        }
+
+        /// <summary>改变单个机位的参与标志，保留注册次序。</summary>
+        public void SetRigActive(CameraRig rig, bool active)
+        {
+            if (!IsRigAlive(rig)) return;
+
+            rig.SetActive(active);
+        }
+
+        /// <summary>更新机位的候选优先级。只有胜出机位的当前相机会获得该值。</summary>
+        public void SetRigPriority(CameraRig rig, int priority)
+        {
+            if (!IsRigAlive(rig)) return;
+
+            rig.SetPriority(priority);
+        }
+
+        /// <summary>暂停时清零所有注册机位的相机优先级并清空选择。恢复时按当前配置重选。</summary>
+        public void SetSchedulingSuspended(bool suspended)
+        {
+            if (schedulingSuspended == suspended) return;
+
+            schedulingSuspended = suspended;
+            ApplyCurrentRig();
+        }
+
+        /// <summary>先验证数字机位和相机映射，再一起应用目标机位的三个参数和全局调度开关。映射无效或机位未注册时返回诊断。</summary>
+        public bool ApplyRequest(int rigId, bool active, int priority,
+            int cameraId, bool schedulingEnabled, out CoCoDiagnostic diagnostic)
+        {
+            if (!ValidateMappings(out diagnostic)) return false;
+            var mapping = FindMapping(rigId);
+            var cameraMapping = FindCamera(mapping, cameraId);
+            if (mapping == null || FindRegistered(mapping.rig) == null || cameraMapping == null)
+                return Reject("Camera request refers to an unregistered Rig or unknown CameraId.", out diagnostic);
+
+            _batchApplying = true;
+            try
+            {
+                mapping.rig.SetActive(active);
+                mapping.rig.SetPriority(priority);
+                mapping.rig.SetMode(cameraMapping.modeId);
+                SetSchedulingSuspended(!schedulingEnabled);
+            }
+            finally { _batchApplying = false; }
+            ApplyCurrentRig();
+            return true;
+        }
+
+        /// <summary>捕获输出相机的世界位姿和全部注册机位。位姿无效、映射不全或机位超过 64 个时无法生成快照。</summary>
+        public bool GetState(out CamSnapshotState snapshot, out CoCoDiagnostic diagnostic)
+        {
+            snapshot = default;
+            if (!ValidateMappings(out diagnostic)) return false;
+            var output = OutputCamera;
+            if (output == null || _rigs.Count > CamSnapshotState.RigCapacity)
+                return Reject("Camera capture needs an output Camera and at most 64 registered Rigs.", out diagnostic);
+            Vector3 position = output.transform.position;
+            Quaternion rotation = output.transform.rotation;
+            var result = new CamSnapshotState
+            {
+                PositionX = position.x, PositionY = position.y, PositionZ = position.z,
+                RotationX = rotation.x, RotationY = rotation.y, RotationZ = rotation.z, RotationW = rotation.w,
+                SchedulingEnabled = !schedulingSuspended
+            };
+            if (!ValidPose(position, rotation))
+                return Reject("Camera capture found an invalid output pose.", out diagnostic);
+            foreach (var entry in _rigs)
+            {
+                RigMapping mapping = null;
+                foreach (var candidate in rigMappings)
+                    if (candidate.rig == entry.Rig) { mapping = candidate; break; }
+                if (mapping == null || entry.Rig == null)
+                    return Reject("A registered Rig has no stable numeric mapping.", out diagnostic);
+                CameraMapping cameraMapping = null;
+                foreach (var candidate in mapping.cameras)
+                    if (string.Equals(candidate.modeId, entry.Rig.CurrentModeId, StringComparison.Ordinal))
+                    { cameraMapping = candidate; break; }
+                if (cameraMapping == null || !result.TryAddRig(new CamRigState
+                    {
+                        RigId = mapping.rigId, Active = entry.Rig.IsActive,
+                        Priority = entry.Rig.Priority, CameraId = cameraMapping.cameraId
+                    }))
+                    return Reject("A registered Rig has no current CameraId or exceeds snapshot capacity.", out diagnostic);
+            }
+            snapshot = result;
+            return true;
+        }
+
+        /// <summary>校验位姿、映射和注册集合后，恢复机位次序与调度，再重置 Brain 并回写位姿。校验失败时保留现场。</summary>
+        public bool SetState(in CamSnapshotState snapshot, out CoCoDiagnostic diagnostic)
+        {
+            if (!ValidateMappings(out diagnostic)) return false;
+            var output = OutputCamera;
+            var saved = snapshot;
+            var position = new Vector3(saved.PositionX, saved.PositionY, saved.PositionZ);
+            var rotation = new Quaternion(saved.RotationX, saved.RotationY, saved.RotationZ, saved.RotationW);
+            if (output == null || !saved.HasValidHeader || saved.RigCount != _rigs.Count ||
+                !ValidPose(position, rotation))
+                return Reject("Camera restore requires a valid pose and the same registered Rig set.", out diagnostic);
+            var targets = new (RegisteredCameraRig Entry, CameraMapping Camera, CamRigState State)[saved.RigCount];
+            for (int i = 0; i < targets.Length; i++)
+            {
+                if (!saved.TryGetRig(i, out var state))
+                    return Reject("Camera snapshot contains an invalid Rig record.", out diagnostic);
+                var mapping = FindMapping(state.RigId);
+                var entry = mapping == null ? null : FindRegistered(mapping.rig);
+                var cameraMapping = FindCamera(mapping, state.CameraId);
+                if (entry == null || cameraMapping == null)
+                    return Reject("Camera snapshot refers to a missing Rig or CameraId.", out diagnostic);
+                for (int previous = 0; previous < i; previous++)
+                    if (targets[previous].Entry == entry)
+                        return Reject("Camera snapshot contains a duplicate RigId.", out diagnostic);
+                targets[i] = (entry, cameraMapping, state);
+            }
+            _batchApplying = true;
+            try
+            {
+                for (int i = 0; i < targets.Length; i++)
+                {
+                    var target = targets[i];
+                    target.Entry.Rig.SetActive(target.State.Active);
+                    target.Entry.Rig.SetPriority(target.State.Priority);
+                    target.Entry.Rig.SetMode(target.Camera.modeId);
+                    target.Entry.Sequence = i;
+                }
+                _rigs.Sort((left, right) => left.Sequence.CompareTo(right.Sequence));
+                _nextSequence = _rigs.Count;
+                SetSchedulingSuspended(!saved.SchedulingEnabled);
+            }
+            finally { _batchApplying = false; }
+            ApplyCurrentRig();
+            brain.ResetState();
+            rotation = rotation.normalized;
+            if (_activeVirtualCamera != null)
+                _activeVirtualCamera.ForceCameraPosition(position, rotation);
+            output.transform.SetPositionAndRotation(position, rotation);
+            return true;
+        }
+
+        #endregion
+
+        #region Internal Logic
 
         private void ApplyCurrentRig()
         {
@@ -248,119 +376,6 @@ namespace CoCoFlow.Runtime.Modules.Camera
             public CameraMapping[] cameras = Array.Empty<CameraMapping>();
         }
 
-        public bool ApplyRequest(int rigId, bool active, int priority,
-            int cameraId, bool schedulingEnabled, out CoCoDiagnostic diagnostic)
-        {
-            if (!ValidateMappings(out diagnostic)) return false;
-            var mapping = FindMapping(rigId);
-            var cameraMapping = FindCamera(mapping, cameraId);
-            if (mapping == null || FindRegistered(mapping.rig) == null || cameraMapping == null)
-                return Reject("Camera request refers to an unregistered Rig or unknown CameraId.", out diagnostic);
-            _batchApplying = true;
-            try
-            {
-                mapping.rig.SetActive(active);
-                mapping.rig.SetPriority(priority);
-                mapping.rig.SetMode(cameraMapping.modeId);
-                SetSchedulingSuspended(!schedulingEnabled);
-            }
-            finally { _batchApplying = false; }
-            ApplyCurrentRig();
-            return true;
-        }
-
-        public bool GetState(out CamSnapshotState snapshot, out CoCoDiagnostic diagnostic)
-        {
-            snapshot = default;
-            if (!ValidateMappings(out diagnostic)) return false;
-            var output = OutputCamera;
-            if (output == null || _rigs.Count > CamSnapshotState.RigCapacity)
-                return Reject("Camera capture needs an output Camera and at most 64 registered Rigs.", out diagnostic);
-            Vector3 position = output.transform.position;
-            Quaternion rotation = output.transform.rotation;
-            var result = new CamSnapshotState
-            {
-                PositionX = position.x, PositionY = position.y, PositionZ = position.z,
-                RotationX = rotation.x, RotationY = rotation.y, RotationZ = rotation.z, RotationW = rotation.w,
-                SchedulingEnabled = !schedulingSuspended
-            };
-            if (!ValidPose(position, rotation))
-                return Reject("Camera capture found an invalid output pose.", out diagnostic);
-            // The list retains registration order; SetState restores this relative order.
-            foreach (var entry in _rigs)
-            {
-                RigMapping mapping = null;
-                foreach (var candidate in rigMappings)
-                    if (candidate.rig == entry.Rig) { mapping = candidate; break; }
-                if (mapping == null || entry.Rig == null)
-                    return Reject("A registered Rig has no stable numeric mapping.", out diagnostic);
-                CameraMapping cameraMapping = null;
-                foreach (var candidate in mapping.cameras)
-                    if (string.Equals(candidate.modeId, entry.Rig.CurrentModeId, StringComparison.Ordinal))
-                    { cameraMapping = candidate; break; }
-                if (cameraMapping == null || !result.TryAddRig(new CamRigState
-                    {
-                        RigId = mapping.rigId, Active = entry.Rig.IsActive,
-                        Priority = entry.Rig.Priority, CameraId = cameraMapping.cameraId
-                    }))
-                    return Reject("A registered Rig has no current CameraId or exceeds snapshot capacity.", out diagnostic);
-            }
-            snapshot = result;
-            return true;
-        }
-
-        public bool SetState(in CamSnapshotState snapshot, out CoCoDiagnostic diagnostic)
-        {
-            if (!ValidateMappings(out diagnostic)) return false;
-            var output = OutputCamera;
-            // Copy once: fixed-buffer accessors on an in argument otherwise copy per access.
-            var saved = snapshot;
-            var position = new Vector3(saved.PositionX, saved.PositionY, saved.PositionZ);
-            var rotation = new Quaternion(saved.RotationX, saved.RotationY, saved.RotationZ, saved.RotationW);
-            if (output == null || !saved.HasValidHeader || saved.RigCount != _rigs.Count ||
-                !ValidPose(position, rotation))
-                return Reject("Camera restore requires a valid pose and the same registered Rig set.", out diagnostic);
-            var targets = new (RegisteredCameraRig Entry, CameraMapping Camera, CamRigState State)[saved.RigCount];
-            for (int i = 0; i < targets.Length; i++)
-            {
-                if (!saved.TryGetRig(i, out var state))
-                    return Reject("Camera snapshot contains an invalid Rig record.", out diagnostic);
-                var mapping = FindMapping(state.RigId);
-                var entry = mapping == null ? null : FindRegistered(mapping.rig);
-                var cameraMapping = FindCamera(mapping, state.CameraId);
-                if (entry == null || cameraMapping == null)
-                    return Reject("Camera snapshot refers to a missing Rig or CameraId.", out diagnostic);
-                for (int previous = 0; previous < i; previous++)
-                    if (targets[previous].Entry == entry)
-                        return Reject("Camera snapshot contains a duplicate RigId.", out diagnostic);
-                targets[i] = (entry, cameraMapping, state);
-            }
-            // All records have been resolved before changing any engine state.
-            _batchApplying = true;
-            try
-            {
-                for (int i = 0; i < targets.Length; i++)
-                {
-                    var target = targets[i];
-                    target.Entry.Rig.SetActive(target.State.Active);
-                    target.Entry.Rig.SetPriority(target.State.Priority);
-                    target.Entry.Rig.SetMode(target.Camera.modeId);
-                    target.Entry.Sequence = i;
-                }
-                _rigs.Sort((left, right) => left.Sequence.CompareTo(right.Sequence));
-                _nextSequence = _rigs.Count;
-                SetSchedulingSuspended(!saved.SchedulingEnabled);
-            }
-            finally { _batchApplying = false; }
-            ApplyCurrentRig();
-            brain.ResetState();
-            rotation = rotation.normalized;
-            if (_activeVirtualCamera != null)
-                _activeVirtualCamera.ForceCameraPosition(position, rotation);
-            output.transform.SetPositionAndRotation(position, rotation);
-            return true;
-        }
-
         private bool ValidateMappings(out CoCoDiagnostic diagnostic)
         {
             diagnostic = CoCoDiagnostic.None;
@@ -438,5 +453,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             public CameraRig Rig { get; }
             public int Sequence { get; set; }
         }
+
+        #endregion
     }
 }

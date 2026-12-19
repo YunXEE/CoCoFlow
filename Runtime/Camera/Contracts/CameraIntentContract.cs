@@ -1,0 +1,9 @@
+// State 通过 CameraIntentContract 读取 CameraIntent 采样的输出相机世界位置（Unity 单位）和世界欧拉角（度）。
+namespace CoCoFlow.Runtime.Camera.Contracts
+{
+    public struct CameraIntentContract
+    {
+        public float PositionX, PositionY, PositionZ;
+        public float RotationX, RotationY, RotationZ;
+    }
+}

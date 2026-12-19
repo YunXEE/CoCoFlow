@@ -4,7 +4,9 @@ using CoCoFlow.Runtime.Core;
 using Unity.Cinemachine;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Camera
+// CameraRig 管理一个机位下的虚拟相机，用模式名选择当前相机。
+// 机位启用时可向 CameraDirector 注册。切换模式、替换相机或调整优先级后，已注册的机位会通知调度器重新选择。
+namespace CoCoFlow.Runtime.Camera
 {
     [Serializable]
     public sealed class CameraRigCameraEntry
@@ -12,8 +14,10 @@ namespace CoCoFlow.Runtime.Modules.Camera
         [SerializeField] private string modeId;
         [SerializeField] private CinemachineVirtualCameraBase camera;
 
+        /// <summary>创建空条目，供 Inspector 填写模式和相机。</summary>
         public CameraRigCameraEntry() { }
 
+        /// <summary>保存模式名和相机引用，供机位按名称查找。</summary>
         public CameraRigCameraEntry(
             string modeId,
             CinemachineVirtualCameraBase camera)
@@ -74,12 +78,29 @@ namespace CoCoFlow.Runtime.Modules.Camera
             }
         }
 
+        private void OnEnable()
+        {
+            if (registerOnEnable)
+            {
+                RegisterRig();
+            }
+        }
+
+        private void OnDisable()
+        {
+            UnregisterRig();
+        }
+
+        #region Public API
+
+        /// <summary>更改场景标识并通知调度器，已有数字映射仍指向同一组件。</summary>
         public void SetRigId(string id)
         {
             rigId = id;
             NotifyRigChanged();
         }
 
+        /// <summary>改变候选优先级，已注册的机位会通知调度器重选。</summary>
         public void SetPriority(int value)
         {
             if (priority == value) return;
@@ -88,6 +109,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             NotifyRigChanged();
         }
 
+        /// <summary>控制是否参与调度，关闭后仍保留注册和模式。</summary>
         public void SetActive(bool active)
         {
             if (isActive == active) return;
@@ -96,6 +118,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             NotifyRigChanged();
         }
 
+        /// <summary>选择模式并清除旧相机的优先级。空白或未映射的模式会使机位暂时失去候选资格。</summary>
         public void SetMode(string modeId)
         {
             var nextModeId = string.IsNullOrWhiteSpace(modeId)
@@ -113,6 +136,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             NotifyRigChanged();
         }
 
+        /// <summary>添加或替换模式绑定。忽略空白模式名，替换时清除旧相机的优先级。</summary>
         public void SetCamera(
             string modeId,
             CinemachineVirtualCameraBase virtualCamera)
@@ -138,11 +162,13 @@ namespace CoCoFlow.Runtime.Modules.Camera
             NotifyRigChanged();
         }
 
+        /// <summary>按区分大小写的模式名查找第一条匹配记录，找不到相机时返回 null。</summary>
         public CinemachineVirtualCameraBase GetCamera(string modeId)
         {
             return ResolveCamera(modeId);
         }
 
+        /// <summary>只有模式匹配且绑定的相机仍存在时才返回 true。</summary>
         public bool TryGetCamera(
             string modeId,
             out CinemachineVirtualCameraBase virtualCamera)
@@ -151,6 +177,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             return virtualCamera != null;
         }
 
+        /// <summary>解除旧注册或等待，切换显式调度器。原已注册或符合自动注册条件时重新注册。</summary>
         public void SetCameraDirector(MonoBehaviour director)
         {
             bool wasRegistered = _isRegistered;
@@ -173,6 +200,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             }
         }
 
+        /// <summary>优先解析已绑定的调度器。未指定组件且服务尚未就绪时等待服务，重复注册仅刷新。</summary>
         public void RegisterRig()
         {
             if (_isRegistered)
@@ -193,6 +221,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
             _isRegistered = true;
         }
 
+        /// <summary>取消等待，向可用的调度器注销，并清零机位下所有相机的优先级。</summary>
         public void UnregisterRig()
         {
             _directorWait?.Dispose();
@@ -207,6 +236,10 @@ namespace CoCoFlow.Runtime.Modules.Camera
             ClearRuntimePriorities();
             _isRegistered = false;
         }
+
+        #endregion
+
+        #region Internal Logic
 
         internal void ApplyRuntimePriority()
         {
@@ -224,19 +257,6 @@ namespace CoCoFlow.Runtime.Modules.Camera
             {
                 ClearCameraPriority(entry?.Camera);
             }
-        }
-
-        private void OnEnable()
-        {
-            if (registerOnEnable)
-            {
-                RegisterRig();
-            }
-        }
-
-        private void OnDisable()
-        {
-            UnregisterRig();
         }
 
         private void NotifyRigChanged()
@@ -333,5 +353,7 @@ namespace CoCoFlow.Runtime.Modules.Camera
 
             return true;
         }
+
+        #endregion
     }
 }

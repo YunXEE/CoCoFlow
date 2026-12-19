@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Camera;
+using CoCoFlow.Runtime.Camera;
 using CoCoFlow.Runtime.Modules.Locomotion;
 using CoCoFlow.Tests.GameplayBinding;
 using NUnit.Framework;
@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
+// 在场景中验证 Host 如何绑定玩法声明、采样输入并执行请求，覆盖战斗以及相机与移动共用一步的情形。
 namespace CoCoFlow.Tests.StateGraph
 {
     public sealed class DeclarativeGameplayPlayModeTests
@@ -150,6 +151,19 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(host.TryStep(.05, out diagnostic), diagnostic.Message);
             Assert.AreEqual(37, rig.Priority);
             Assert.That(host.transform.position.z, Is.EqualTo(z).Within(0.001f));
+        }
+
+        [Test]
+        public void StandardBindingDiscoversCameraOperatorWithoutExplicitAssembly()
+        {
+            var gameplay = typeof(CameraProbeLogic).Assembly;
+            var damage = typeof(DamageOperator).Assembly;
+            var locomotion = typeof(LocomotionOperator).Assembly;
+            var explicitCamera = HostBindingProvider.Build(new[]
+                { gameplay, damage, locomotion, typeof(CameraOperator).Assembly });
+            var discovered = HostBindingProvider.Build(new[] { gameplay, damage, locomotion });
+
+            Assert.AreEqual(explicitCamera.Catalog.Fingerprint, discovered.Catalog.Fingerprint);
         }
 
         [Test]

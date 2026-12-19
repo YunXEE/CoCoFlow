@@ -44,12 +44,17 @@ DENIED = (
     ("default(FinalizedContextCommit).CommitNoFailUnchecked()", "CS1061", "CommitNoFailUnchecked"),
 )
 ENGINE = "UnityEngine.CoreModule"
-RUNTIME = (
+HOST_REFERENCES = (
     "CoCoFlow.Runtime.Core",
     "CoCoFlow.Runtime.StateGraph.Contracts",
     "CoCoFlow.Runtime.Input.Contracts",
     "CoCoFlow.Runtime.StateGraph",
 )
+GAME_REFERENCES = (
+    "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.StateGraph.Contracts",
+    "CoCoFlow.Runtime.Input.Contracts", "CoCoFlow.Runtime.Camera.Contracts",
+)
+RUNTIME = tuple(dict.fromkeys(HOST_REFERENCES + GAME_REFERENCES))
 
 
 def runtime_sources(root=ROOT):
@@ -128,7 +133,8 @@ def require_denied(command, env, directory, probe, imports, expression, code, sy
     build = subprocess.run([*command, "--no-restore"], cwd=directory, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     errors = {line.strip() for line in build.stdout.splitlines() if ": error " in line}
-    expected = re.compile(r"Denied\.cs\(\d+,\d+\): error " + code + r": .*'" + symbol + r"(?:<[^']*>)?'")
+    expected = re.compile(r"(?:^|[/\\])" + re.escape(probe.name) + r"\(\d+,\d+\): error " +
+                          code + r": .*'" + re.escape(symbol) + r"(?:<[^']*>)?'")
     if not build.returncode or not errors or any(not expected.search(line) for line in errors):
         print(f"Expected only {code} for {symbol}.\n{build.stdout}")
         return False
@@ -171,13 +177,14 @@ def main():
         core_probe.write_text("", encoding="utf-8")
         declaration = directory / "Declaration.cs"
         declaration.write_text("", encoding="utf-8")
-        write_project(directory, GAME_CONSUMER, args.framework, [CHECK / "GameplayApi.cs", declaration],
-                      [*RUNTIME[:3], CORE_CONSUMER], analyzer=True)
+        gameplay = write_project(directory, GAME_CONSUMER, args.framework,
+                                 [CHECK / "GameplayApi.cs", CHECK / "CameraApi.cs", declaration],
+                                 [*GAME_REFERENCES, CORE_CONSUMER], analyzer=True)
         probe = directory / "Denied.cs"
         probe.write_text("", encoding="utf-8")
         consumer = write_project(
             directory, CONSUMER, args.framework, [CHECK / "RequiredApi.cs", probe],
-            [*RUNTIME, GAME_CONSUMER] + ([] if engine else [ENGINE]), engine,
+            [*HOST_REFERENCES, GAME_CONSUMER] + ([] if engine else [ENGINE]), engine,
         )
         # Isolate CLI first-run files from the user's .dotnet directory.
         env = dict(os.environ, DOTNET_CLI_HOME=temporary, DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
@@ -197,6 +204,12 @@ def main():
         if build.returncode:
             return build.returncode
         print("StateGraph: external gameplay and Host consumers compile", flush=True)
+        for symbol in ("CameraIntentData", "CameraOperationSection"):
+            expression = f"_ = typeof(CoCoFlow.Runtime.Camera.Contracts.{symbol})"
+            if not require_denied(["dotnet", "build", str(gameplay), *flags], env, directory,
+                                  declaration, "", expression, "CS0234", symbol):
+                return 1
+        declaration.write_text("", encoding="utf-8")
         imports = "using CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Runtime.Input.Contracts;"
         for expression, code, symbol in DENIED:
             if not require_denied(command, env, directory, probe, imports, expression, code, symbol):

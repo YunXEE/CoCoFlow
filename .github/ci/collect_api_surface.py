@@ -11,6 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULES = {
+    "Camera": ("CoCoFlow.Runtime.Camera.Contracts", "CoCoFlow.Runtime.Camera"),
     "Core": ("CoCoFlow.Runtime.Core", "CoCoFlow.Editor.Core"),
     "StateGraph": (
         "CoCoFlow.Runtime.StateGraph.Contracts", "CoCoFlow.Runtime.StateGraph",
