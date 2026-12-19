@@ -248,6 +248,43 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That((float)type.GetField("Distance").GetValue(seen[0]), Is.EqualTo(0.6f).Within(0.0001f));
         }
 
+        [Test]
+        public void RestoreStandardMemory()
+        {
+            var type = typeof(ConfigMemoryProbeLogic);
+            var provider = HostBindingProvider.Build(new[] { type.Assembly });
+            Assert.IsTrue(HostProjectBindings.TryInstall(provider, out _));
+            Assert.IsTrue(StandardDescriptors.TryCreate(type, type.Name, out var id));
+            var asset = ScriptableObject.CreateInstance<StateGraphAsset>();
+            _objects.Add(asset);
+            asset.EnsureAssetIdentity("123456789abcdef0123456789abcdef0");
+            var layer = new StateGraphLayerRecord(new SerializedId128(21, 22), "Base");
+            layer.InitialStateId = new SerializedId128(11, 12);
+            layer.States.Add(new StateGraphStateRecord(layer.InitialStateId, default, "Move",
+                new SerializedId128(id.High, id.Low), new FieldConfig()));
+            asset.Layers.Add(layer);
+            var go = new GameObject("Standard memory");
+            _objects.Add(go);
+            var host = go.AddComponent<StateGraphHost>();
+            SetField(host, "stateGraphAsset", asset);
+            SetField(host, "autoStart", false);
+            SetField(host, "driver", StateGraphDriver.Manual);
+            Assert.IsTrue(host.TryStart(out var d), d.Message);
+            // Captured after two 0.25 s steps with the 0.4.11 Runtime and this exact graph/catalog.
+            const string snapshot = "UEdTQwEAAADsQtJ4si922Osa8y/g8DaEAAAAAAAA0D8AAAAAAADgP/QAAABQRkNDAgAAAAIAAADcl8A0GaZgW25cw5mPXismAQAAAMzLU4dFsbprAQAAAAAAAAABAAAAAAAAAAdYIVdS30BcAwAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAEAAABUQVRTT0NPQ8eVOQKW9xbdAAAAAAAAAAAAAAAAAAAAAAAAAABcMyWZQli8BlgAAAAVAAAAAAAAABYAAAAAAAAACwAAAAAAAAAMAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAAAAAAAAADgPwAAAAAAAAAAAAAAAAAAAADzNixoXUeDIAAAQEABAAAA";
+            byte[] bytes = System.Convert.FromBase64String(snapshot);
+            Assert.IsTrue(host.TryApplyPersistencePayload(bytes, out d), d.Message);
+            Assert.AreEqual(2UL, host.CurrentContext.Header.TickFrame.Tick.Value);
+            Assert.IsTrue(host.TryStep(0.25, out d), d.Message);
+            StandardDescriptors.TryCreate(type, $"State:{11UL:x16}{12UL:x16}", out var slotId);
+            Assert.IsTrue(host.CurrentContext.Layout.TryResolveSlot(StandardGraphState.SlotFor(slotId),
+                out StateSlot<GraphStateRecord<(float, (bool, byte))>> slot));
+            var record = host.CurrentContext.Read(slot);
+            Assert.AreEqual(4.5f, record.State.Item1);
+            Assert.IsTrue(record.State.Item2.Item1);
+            Assert.AreEqual(3UL, host.CurrentContext.Header.TickFrame.Tick.Value);
+        }
+
         [TestCase(typeof(ConfigMemoryProbeLogic))]
         [TestCase(typeof(ConfigOnlyProbe))]
         [TestCase(typeof(MemoryOnlyProbe))]
