@@ -1,3 +1,5 @@
+using System.Threading;
+using UnityEngine.TestTools;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -75,6 +77,79 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(2UL, edges.Single(x => x.TransitionRole == StateFlowTransitionRole.Winner).TransitionId.Low);
             Assert.IsTrue(host.TryStep(0.25, out _));
             Assert.AreEqual(3UL, host.ActivePaths[0].ActiveLeaf.Low);
+        }
+
+        [TestCase(2, 2, false, false, false, 76)]
+        [TestCase(2, 2, true, false, false, 100)]
+        [TestCase(3, 3, false, true, false, 76)]
+        [TestCase(3, 3, true, true, false, 100)]
+        [TestCase(3, 3, false, false, false, 100)]
+        [TestCase(3, 3, true, false, false, 100)]
+        [TestCase(3, 4, false, false, false, 76)]
+        [TestCase(3, 3, false, false, true, 100)]
+        public void DamageIsVisibleAtNextUnsealedTick(int source, int target, bool reverse, bool fallback,
+            bool cancel, int tenth)
+        {
+            if (fallback) StateGraphHostBatchPlayModeTests.InstallWorkers(3);
+            var a = CreateMailboxHost(driver: (StateGraphDriver)source, history: 4);
+            var b = CreateMailboxHost(driver: (StateGraphDriver)target, history: 4);
+            var sender = a.GraphInstanceId;
+            var receiver = b.GraphInstanceId;
+            int main = Thread.CurrentThread.ManagedThreadId, sendingThread = 0;
+            MailboxProbeLogic.Tick = (_, context) =>
+            {
+                if (context.TickFrame.Tick.Value != 10 ||
+                    context.PreviousContext.Header.Identity.GraphInstanceId != sender) return;
+                sendingThread = Thread.CurrentThread.ManagedThreadId;
+                context.Outbox.Publish(new MailboxDamage(receiver, 30));
+                if (cancel) throw new InvalidOperationException("Discard damage");
+            };
+            for (int tick = 1; tick <= 11; tick++)
+            {
+                Advance(reverse ? b : a);
+                Advance(reverse ? a : b);
+                Assert.AreEqual((ulong)tick, b.CurrentContext.Header.TickFrame.Tick.Value);
+                float hp = ReadMailboxAnyRecord<(float, byte)>(b, typeof(MailboxProbeLogic), 1).State.Item1;
+                Assert.AreEqual(tick < 10 || cancel ? 100 : tick == 10 ? tenth : 76, hp);
+                void Advance(StateGraphHost host)
+                {
+                    if (host.Driver == StateGraphDriver.Manual) Assert.IsTrue(host.TryStep(0.1, out _));
+                    else host.TryAutomaticStep(0.1, tick);
+                }
+            }
+            Assert.AreEqual(source == 2 || fallback, sendingThread == main);
+            Assert.AreEqual(cancel, a.Fault.IsFaulted);
+            Assert.AreEqual(cancel ? 9UL : 11UL, a.CurrentContext.Revision.Value);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void DestroyDuringPublicationDiscardsOnlyTheUncommittedPeer()
+        {
+            var a = CreateMailboxHost(driver: StateGraphDriver.ExperimentalParallelUpdate);
+            var b = CreateMailboxHost(driver: StateGraphDriver.ExperimentalParallelUpdate);
+            var c = CreateMailboxHost(driver: StateGraphDriver.ExperimentalParallelUpdate);
+            var ids = new List<int>();
+            a.TryAutomaticStep(0.1, 1);
+            var damage = new MailboxDamage(c.GraphInstanceId, 30);
+            CoCoEventBus.Publish(ref damage);
+            bool denied = false;
+            MailboxProbeLogic.Tick = (_, context) => context.Outbox.Publish(new MailboxNotice
+                { Value = (int)context.PreviousContext.Header.Identity.GraphInstanceId.Value });
+            _mailboxAgent.Subscribe((ref MailboxNotice notice) =>
+            {
+                ids.Add(notice.Value);
+                if (ids.Count != 1) return;
+                denied = !b.TryStop(out _);
+                UnityEngine.Object.DestroyImmediate(b.gameObject);
+            });
+            c.TryAutomaticStep(0.1, 2);
+            Assert.IsTrue(denied);
+            Assert.AreEqual(RuntimeLifecycleState.Disposed, b.Lifecycle);
+            CollectionAssert.AreEqual(new[] { (int)a.GraphInstanceId.Value, (int)c.GraphInstanceId.Value }, ids);
+            Assert.AreEqual(76, ReadMailboxAnyRecord<(float, byte)>(c, typeof(MailboxProbeLogic), 1).State.Item1);
+            a.TryAutomaticStep(0.1, 3);
+            Assert.AreEqual(3UL, c.CurrentContext.Revision.Value);
         }
 
         [TestCase(1)]
@@ -356,7 +431,8 @@ namespace CoCoFlow.Tests.StateGraph
 
         private StateGraphHost CreateMailboxHost(bool plain = false, bool adapters = true,
             bool transition = false, int outboxCapacity = 32, bool twoLayers = false, int history = 0,
-            bool any = false, Action<StateGraphLayerRecord> configure = null)
+            bool any = false, Action<StateGraphLayerRecord> configure = null,
+            StateGraphDriver driver = StateGraphDriver.Manual)
         {
             var provider = HostProjectBindings.Provider;
             if (provider == null)
@@ -414,7 +490,7 @@ namespace CoCoFlow.Tests.StateGraph
             _objects.Add(gameObject);
             var host = gameObject.AddComponent<StateGraphHost>();
             SetField(host, "autoStart", false);
-            SetField(host, "driver", StateGraphDriver.Manual);
+            SetField(host, "driver", driver);
             SetField(host, "stateGraphAsset", asset);
             if (configure != null) SetField(host, "traceCapacity", 32);
             SetField(host, "eventOutboxCapacity", outboxCapacity);

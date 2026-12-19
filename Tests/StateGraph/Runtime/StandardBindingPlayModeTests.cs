@@ -290,6 +290,7 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(StandardDescriptors.TryCreate(type, type.Name, out var id));
             var asset = ScriptableObject.CreateInstance<StateGraphAsset>();
             _objects.Add(asset);
+            SetField(asset, "graphId", new SerializedId128(0xd8762fb278d242ecUL, 0x8436f0e02ff31aebUL));
             asset.EnsureAssetIdentity("123456789abcdef0123456789abcdef0");
             var layer = new StateGraphLayerRecord(new SerializedId128(21, 22), "Base");
             layer.InitialStateId = new SerializedId128(11, 12);
@@ -366,7 +367,7 @@ namespace CoCoFlow.Tests.StateGraph
 
         private static void SetField(object target, string field, object value)
         {
-            typeof(StateGraphHost).GetField(
+            target.GetType().GetField(
                     field,
                     System.Reflection.BindingFlags.Instance |
                     System.Reflection.BindingFlags.NonPublic)

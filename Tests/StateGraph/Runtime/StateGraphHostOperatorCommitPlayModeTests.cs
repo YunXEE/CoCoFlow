@@ -81,8 +81,31 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(host.CurrentContext.Read(slot), Is.EqualTo(6));
         }
 
-        [Test]
-        public void OperatorFailureAfterWorldMutationKeepsOldAuthorityAndMarksCorrection()
+        private sealed class CaptureProbe : IActivationMemoryStateBinding<HostTestMemory, int>
+        {
+            private readonly OperatorCommitHostMemoryBinding _binding = new OperatorCommitHostMemoryBinding();
+            internal static int ThreadId;
+            public ulong SemanticFingerprint => _binding.SemanticFingerprint;
+            public bool TryCapture(HostTestMemory memory, out int state, out CoCoDiagnostic d)
+            {
+                ThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                return _binding.TryCapture(memory, out state, out d);
+            }
+            public bool TryPrepareRestore(in int state, HostTestMemory memory, out CoCoDiagnostic d) =>
+                _binding.TryPrepareRestore(state, memory, out d);
+        }
+
+        private static bool Advance(StateGraphHost host, bool batch, out CoCoDiagnostic diagnostic)
+        {
+            if (!batch) return host.TryStep(0.02d, out diagnostic);
+            host.TryAutomaticStep(0.02d, 1);
+            diagnostic = host.LastDiagnostic;
+            return diagnostic.IsNone;
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OperatorFailureAfterWorldMutationKeepsOldAuthorityAndMarksCorrection(bool batch)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallProvider(ids);
@@ -95,11 +118,14 @@ namespace CoCoFlow.Tests.StateGraph
             runtimeOperator.FailAfterWorldMutation = true;
             SetOperators(host, runtimeOperator);
 
+            if (batch) SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
             Require(host.TryStart(out CoCoDiagnostic start), start);
-            Assert.That(host.TryStep(0.02d, out CoCoDiagnostic failure), Is.False);
+            Assert.That(Advance(host, batch, out CoCoDiagnostic failure), Is.False);
 
             Assert.That(failure.IsError, Is.True);
             Assert.That(runtimeOperator.ExecuteCount, Is.EqualTo(1));
+            Assert.AreEqual(!batch, CaptureProbe.ThreadId == System.Threading.Thread.CurrentThread.ManagedThreadId);
+            Assert.AreEqual(System.Threading.Thread.CurrentThread.ManagedThreadId, runtimeOperator.ThreadId);
             Assert.That(gameObject.transform.localPosition.x, Is.EqualTo(17f));
             Assert.That(host.CurrentContext.IsAlive, Is.False);
             Assert.That(GetRuntime(host).Clock.Tick.Value, Is.Zero);
@@ -170,6 +196,41 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(listener.DisposeAccepted, Is.True);
             Assert.That(listener.LifecycleDuringPublish, Is.EqualTo(RuntimeLifecycleState.Running));
             Assert.That(host.Lifecycle, Is.EqualTo(RuntimeLifecycleState.Disposed));
+        }
+
+        [Test]
+        public void PublishFailurePreservesTheCommittedTickAndSequences()
+        {
+            var ids = OperatorCommitTestIds.Create();
+            InstallProvider(ids);
+            var host = CreateHost(ids, out var go, eventOutboxCapacity: 4);
+            SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
+            SetField(host, "temporalHistoryCapacity", 4);
+            var op = go.AddComponent<OutboxOperator>();
+            op.Configure(host, ids);
+            SetOperators(host, op);
+            Require(host.TryStart(out var start), start);
+            var listener = new PublishLifecycleListener(host);
+            var check = typeof(CoCoEventBus).GetProperty("IsDestroyedListener", BindingFlags.Static | BindingFlags.NonPublic);
+            var previous = (Predicate<object>)check.GetValue(null);
+            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventA>>(listener);
+            try
+            {
+                check.SetValue(null, new Predicate<object>(target => ReferenceEquals(target, listener)
+                    ? throw new InvalidOperationException("Publication failed") : previous?.Invoke(target) == true));
+                host.TryAutomaticStep(0.02, 1);
+            }
+            finally
+            {
+                check.SetValue(null, previous);
+                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventA>>(listener);
+            }
+            Assert.AreEqual(CoCoDiagnosticCode.EventPublishFailed, host.Fault.Diagnostic.Code);
+            Assert.AreEqual(1UL, GetRuntime(host).Clock.Tick.Value);
+            Assert.AreEqual(1UL, host.CurrentContext.Revision.Value);
+            Assert.AreEqual(1, host.TemporalState.Count);
+            Assert.AreEqual(2UL, ReadLastEventSequence(GetTransaction(host)));
+            Assert.Zero(GetTransaction(host).Outbox.Count);
         }
 
         [Test]
@@ -612,8 +673,9 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(high.ExecuteCount, Is.Zero);
         }
 
-        [Test]
-        public void GraphCaptureIntegrityFailureKeepsStagedOperationTraceBeforeCancellation()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GraphCaptureIntegrityFailureKeepsStagedOperationTraceBeforeCancellation(bool batch)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallClaimProvider(ids);
@@ -624,10 +686,11 @@ namespace CoCoFlow.Tests.StateGraph
             high.Configure(ids);
             SetOperators(host, low, high);
 
+            if (batch) SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
             Require(host.TryStart(out CoCoDiagnostic start), start);
             OperatorCommitClaimMemoryBinding.MutateMemoryOnCapture = true;
 
-            Assert.That(host.TryStep(0.02d, out CoCoDiagnostic failure), Is.False);
+            Assert.That(Advance(host, batch, out CoCoDiagnostic failure), Is.False);
             Assert.That(failure.IsError, Is.True);
             Assert.That(low.ExecuteCount, Is.Zero);
             Assert.That(high.ExecuteCount, Is.Zero);
@@ -2224,14 +2287,14 @@ namespace CoCoFlow.Tests.StateGraph
                 return builder.TryBindGraphStateSlot<
                     HostTestMemory,
                     int,
-                    OperatorCommitHostMemoryBinding>(
+                    CaptureProbe>(
                     ids.LayerId,
                     ids.StateId,
                     ids.GraphStateBlockId,
                     ids.FirstGraphStateSlotId,
                     first,
                     OperatorCommitGraphContextFixture.FirstStateDefaultFingerprint,
-                    new OperatorCommitHostMemoryBinding(),
+                    new CaptureProbe(),
                     out diagnostic);
             }
 
@@ -3234,6 +3297,7 @@ namespace CoCoFlow.Tests.StateGraph
             public int ExecuteCount { get; private set; }
             public int PreviousValue { get; private set; }
             public bool PreviousHadCommittedFrame { get; private set; }
+            internal int ThreadId;
             public bool FailAfterWorldMutation { get; set; }
             public bool AttemptUnauthorizedOutcome { get; set; }
 
@@ -3288,6 +3352,7 @@ namespace CoCoFlow.Tests.StateGraph
                 out OperatorOutcome outcome)
             {
                 ExecuteCount++;
+                ThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
                 PreviousHadCommittedFrame = context.PreviousContext.HasCommittedFrame;
                 if (!context.PreviousContext.Layout.TryResolveSlot(
                         _slotId,
