@@ -603,6 +603,8 @@ namespace CoCoFlow.Tests.StateGraph
         [TestCase(0)]
         [TestCase(1)]
         [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
         public void SuspendedDebugStepRunsOneScaledTickForEveryDriver(
             int driverValue)
         {
@@ -771,6 +773,47 @@ namespace CoCoFlow.Tests.StateGraph
                     Assert.That(first.Release(), Is.True);
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ExperimentalCallbacksStayInTheirOwnGroup()
+        {
+            var ids = HostTestIds.Create();
+            Require(HostProjectBindings.TryInstall(new HostTestBindingProvider(ids), out _));
+            var graph = CreateAsset(ids, false);
+            var update = CreateHost(graph, StateGraphDriver.ExperimentalParallelUpdate, 4);
+            var fixedStep = CreateHost(graph, StateGraphDriver.ExperimentalParallelFixedUpdate, 4);
+            var manual = CreateHost(graph, StateGraphDriver.Manual, 4);
+            foreach (var host in new[] { update, fixedStep, manual }) Require(host.TryStart(out _));
+            for (int i = 0; i < 2; i++)
+            {
+                yield return null;
+                ulong revision = update.CurrentContext.Revision.Value;
+                Assert.Greater(revision, 0UL);
+                InvokePrivateCallback(update, "Update");
+                Assert.AreEqual(revision, update.CurrentContext.Revision.Value);
+                yield return new WaitForFixedUpdate();
+                revision = fixedStep.CurrentContext.Revision.Value;
+                Assert.Greater(revision, 0UL);
+                InvokePrivateCallback(fixedStep, "FixedUpdate");
+                Assert.AreEqual(revision, fixedStep.CurrentContext.Revision.Value);
+                Assert.IsFalse(manual.CurrentContext.IsAlive);
+            }
+        }
+
+        [Test]
+        public void OverflowPrecedesBatchCapture()
+        {
+            var ids = HostTestIds.Create();
+            Require(HostProjectBindings.TryInstall(new HostTestBindingProvider(ids), out _));
+            var host = CreateHost(CreateAsset(ids, true), StateGraphDriver.ExperimentalParallelUpdate, 1);
+            Require(host.TryStart(out _));
+            var packet = Packet(ids, host.GraphInstanceId, host.GraphInstanceId, 1, 3, EventReliability.Reliable);
+            Assert.AreEqual(InboxEnqueueResult.Accepted, host.TryEnqueueLocal(packet));
+            Assert.AreEqual(InboxEnqueueResult.ReliableOverflowFaultRequired, host.TryEnqueueLocal(packet));
+            host.TryAutomaticStep(0.1, 1);
+            Assert.AreEqual(CoCoDiagnosticCode.MailboxOverflow, host.Fault.Diagnostic.Code);
+            Assert.IsFalse(host.CurrentContext.IsAlive);
         }
 
         [UnityTest]

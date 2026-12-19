@@ -30,6 +30,7 @@ namespace CoCoFlow.Runtime.StateGraph
     {
         internal static readonly FieldInfo[] Fields = StateFields.Fields(typeof(TLogic), typeof(StateMemoryAttribute));
         internal static readonly TState Initial = (TState)PackValue(new TLogic(), typeof(TState), 0);
+        private static readonly ulong FieldPrefix = ComputeFieldPrefix();
         internal static FieldMemoryTransfer<TState> Transfer;
         internal TState Value = Initial;
 
@@ -41,13 +42,19 @@ namespace CoCoFlow.Runtime.StateGraph
         public void Load(StateLogic logic) => Transfer(logic, ref Value, true);
         public void Store(StateLogic logic) => Transfer(logic, ref Value, false);
 
-        internal static ulong Fingerprint(FieldMemory<TLogic, TState> memory)
+        private static ulong ComputeFieldPrefix()
         {
             ulong hash = FrozenConfigHash.OffsetBasis;
             foreach (var field in Fields)
                 FrozenConfigHash.AddScalar(ref hash, typeof(string), field.Name);
+            return hash;
+        }
+
+        internal static ulong Fingerprint(FieldMemory<TLogic, TState> memory)
+        {
+            ulong hash = FieldPrefix;
             foreach (byte value in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref memory.Value, 1)))
-                FrozenConfigHash.Add(ref hash, value);
+                FrozenConfigHash.AddWidenedByte(ref hash, value);
             return FrozenConfigHash.Complete(hash);
         }
 

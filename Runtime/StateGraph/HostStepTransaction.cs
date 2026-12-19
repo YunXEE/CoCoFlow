@@ -60,7 +60,8 @@ namespace CoCoFlow.Runtime.StateGraph
         private ulong _nextRestoreToken;
         private ulong _activeRestoreToken;
         private ulong _lastEventSequence;
-        private bool _stagedTraceAppended;
+        private ulong _capturedToken;
+        private CoCoDiagnostic _captureFailure;
         private bool _isDisposed;
 
         private HostStepTransaction(IHostEventPublication publication, GraphInstanceId graphInstanceId,
@@ -252,7 +253,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _nextTransactionToken++;
             _activeToken = _nextTransactionToken;
             _activeTickFrame = tickFrame;
-            _stagedTraceAppended = false;
             Outbox.Clear();
             _operators.BeginStep(Outbox);
             _trace?.Append(StateFlowTraceEntry.Tick(
@@ -263,22 +263,24 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        internal void AppendStagedTrace(
-            StateGraphInstance runtime,
-            in StagedGraphStep stagedStep)
+        internal void CaptureGraph(StateGraphInstance runtime, in StagedGraphStep stagedStep, bool cancelled)
         {
-            if (_stagedTraceAppended || runtime == null || _activeToken == 0UL ||
-                !stagedStep.IsValid || stagedStep.TickFrame != _activeTickFrame)
+            if (_activeToken == 0UL || _capturedToken == _activeToken ||
+                !ReferenceEquals(stagedStep.Runtime, runtime) || !stagedStep.IsValid ||
+                stagedStep.TickFrame != _activeTickFrame)
             {
+                _captureFailure = ContextError(CoCoDiagnosticCode.CommitPreparationFailed, "Invalid Graph capture token.");
                 return;
             }
 
-            runtime.AppendStagedTransitionTrace(
-                _trace,
-                stagedStep,
-                _activePreviousContextTrace);
+            // Trace the staged operations even if capture or its first integrity check fails.
+            runtime.AppendStagedTransitionTrace(_trace, stagedStep, _activePreviousContextTrace);
             AppendStagedOperationTrace(stagedStep);
-            _stagedTraceAppended = true;
+            if (cancelled) return;
+            _capturedToken = _activeToken;
+            if (!runtime.TryCaptureGraphContext(_contextCapture, stagedStep, _contextArena.Previous,
+                    _preparedContext, _activeToken, out _captureFailure) && !_captureFailure.IsError)
+                _captureFailure = ContextError(CoCoDiagnosticCode.ContextCaptureFailed, "Graph Context capture failed.");
         }
 
         internal bool TryFinalizeAndCommit(
@@ -298,7 +300,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 runtime == null ||
                 bindings == null ||
                 temporal == null || scene == null ||
-                _activeToken == 0UL ||
+                _activeToken == 0UL || _capturedToken != _activeToken ||
+                !ReferenceEquals(stagedStep.Runtime, runtime) || runtime.GraphInstanceId != _graphInstanceId ||
                 !_preparedContext.IsValid ||
                 !stagedStep.IsValid ||
                 stagedStep.TickFrame != _activeTickFrame)
@@ -310,16 +313,9 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            AppendStagedTrace(runtime, stagedStep);
-
-            if (!runtime.TryCaptureGraphContext(
-                    _contextCapture,
-                    stagedStep,
-                    _contextArena.Previous,
-                    _preparedContext,
-                    _activeToken,
-                    out diagnostic))
+            if (_captureFailure.IsError)
             {
+                diagnostic = _captureFailure;
                 CancelCandidate(diagnostic);
                 return false;
             }
@@ -1164,8 +1160,9 @@ namespace CoCoFlow.Runtime.StateGraph
             _preparedContext = default;
             _activeTickFrame = default;
             _activePreviousContextTrace = default;
+            _capturedToken = 0UL;
+            _captureFailure = default;
             _activeToken = 0UL;
-            _stagedTraceAppended = false;
         }
 
         private void ClearPreparedRestore()
