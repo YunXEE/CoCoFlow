@@ -154,6 +154,19 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
+        public void StandardBindingDiscoversCameraOperatorWithoutExplicitAssembly()
+        {
+            var gameplay = typeof(CameraProbeLogic).Assembly;
+            var damage = typeof(DamageOperator).Assembly;
+            var locomotion = typeof(LocomotionOperator).Assembly;
+            var explicitCamera = HostBindingProvider.Build(new[]
+                { gameplay, damage, locomotion, typeof(CameraOperator).Assembly });
+            var discovered = HostBindingProvider.Build(new[] { gameplay, damage, locomotion });
+
+            Assert.AreEqual(explicitCamera.Catalog.Fingerprint, discovered.Catalog.Fingerprint);
+        }
+
+        [Test]
         public void MissingModeNamesTheSection()
         {
             var error = Assert.Throws<InvalidOperationException>(() =>

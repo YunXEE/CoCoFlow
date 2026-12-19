@@ -98,7 +98,8 @@ namespace CoCoFlow.Runtime.StateGraph
             foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
                 string assemblyName = assembly.GetName().Name ?? string.Empty;
-                if (assemblyName.StartsWith("CoCoFlow.Runtime.Modules", StringComparison.Ordinal) &&
+                if ((assemblyName.StartsWith("CoCoFlow.Runtime.Modules", StringComparison.Ordinal) ||
+                     assemblyName == "CoCoFlow.Runtime.Camera") &&
                     !moduleAssemblies.Contains(assembly))
                 {
                     moduleAssemblies.Add(assembly);
