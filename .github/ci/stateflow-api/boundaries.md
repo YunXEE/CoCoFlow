@@ -7,6 +7,8 @@
 | CoCoFlow.Runtime.Core | Runtime/Core | 服务、事件、日志与诊断 |
 | CoCoFlow.Runtime.StateGraph.Contracts | Runtime/StateGraph/Contracts | 纯 C# State、Intent、Operation 和只读帧 |
 | CoCoFlow.Runtime.Input.Contracts | Runtime/Input/Contracts | 输入动作、原始记录与一次采样的值 |
+| CoCoFlow.Runtime.Camera.Contracts | Runtime/Camera/Contracts | 无引擎依赖的输出位姿、离散机位请求和存档快照 |
+| CoCoFlow.Runtime.Camera | Runtime/Camera | 场景组件、机位调度和 Cinemachine 对接 |
 | CoCoFlow.Runtime.StateGraph | Runtime/StateGraph | Unity 图资产、Host、来源及 Operator 绑定 |
 
 0.4.10 原纯程序集的 GUID 随 Contracts 保留，原 Host 程序集的 GUID 随 Unity 侧保留。按程序集名引用的项目需要更新 asmdef 并重编译。原先导入 `CoCoFlow.Runtime.StateGraphHost` 的场景代码现在导入 `CoCoFlow.Runtime.StateGraph`。
@@ -41,6 +43,10 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 | `GraphAssetCompiler(cache)`、`GetOrAdd`、`Clear` 和 `Shared` | 项目将资产交给 Host；Editor 和 Host 使用包内编译器及缓存。 |
 
 ## 验证入口
+
+[Camera 玩法样例](CameraApi.cs) 读取 `CameraIntentContract` 的六个值，写齐 `CameraOperation` 的五项属性，再向快照追加和读取机位。同一玩法程序集逐项引用 `CameraIntentData` 和 `CameraOperationSection` 时，每次只允许对应名称的 CS0234。
+
+玩法编译只增加 Camera 纯契约引用。组件签名和 XML 由 Unity 编译产物核对，场景绑定由 Camera 和 Host 联合测试覆盖。
 
 [Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。`python3 .github/ci/check_stateflow_api.py` 由 `CI Static / gate` 执行并定位失效的调用。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为模式缺失、非法和属性传模式报告 COCOOP001。其 Unity 引用 shim 只用于编译检查。
 

@@ -1,15 +1,28 @@
 # Module: Camera
 
-> **Maturity: Mature** · Documentation baseline: `0.4.3` · Updated 2026-10-15
->
-> The module originated in 0.3.9. Its current Runtime API is stable and usable;
-> that history does not make it transitional or scheduled for replacement.
+> **Maturity: Mature** · Target version `0.4.12` · Updated 2026-12-20
 
 Camera is a local presentation module for Unity 6 and Cinemachine. It gathers
 `CameraRig` instances, selects one available rig by priority, and applies that
 rig's priority to its current Cinemachine virtual camera. It does not replace
 Cinemachine's orbit, damping, collision, composition, blend, or Timeline
 features.
+
+## Migrating to 0.4.12
+
+1. Components moved from `Runtime/Modules/Camera` to `Runtime/Camera`. Change
+   `CoCoFlow.Runtime.Modules.Camera` to `CoCoFlow.Runtime.Camera` in imports,
+   qualified names, assembly references by name and stored type strings.
+   Script and assembly GUIDs are unchanged. Verify scene and prefab bindings
+   before saving. Keep existing numeric rig and camera mappings.
+2. State code still references the engine-free `CoCoFlow.Runtime.Camera.Contracts`
+   assembly under `Runtime/Camera/Contracts`. Replace `CameraIntentData` with
+   `CameraIntentContract` in source interfaces, generic arguments, `[Intent]`
+   properties and explicit `out` parameters. Keep `CameraOperation`.
+3. Recompile all consumers. The package provides no old-name aliases. Standard
+   single-source binding derives its ID from the payload type. This can change
+   the Context layout even for graphs sharing the same catalog. Loading an old
+   save can return `InvalidFrameLayout`. Keep original saves for migration tests.
 
 ## Runtime model
 
@@ -44,6 +57,9 @@ has a camera for its current mode. Higher priority wins. If two candidates have
 the same priority, the one registered later wins. Every refresh clears the
 configured cameras of all registered rigs to priority `0`, then assigns the
 winning camera its rig priority.
+Registering the same rig again preserves its place in the tie order.
+`ActiveRigChanged` fires after the selection changes, including a switch to
+another camera on the same rig. The Brain may still be blending at that point.
 
 `SetSchedulingSuspended(true)` clears all rig priorities and reports no active
 rig. This is the handoff point for Timeline or another authored camera system.
@@ -132,8 +148,9 @@ assembly; MonoBehaviour sources and operators remain in the Camera module.
 
 ```csharp
 using CoCoFlow.Runtime.Camera.Contracts;
+using CoCoFlow.Runtime.StateGraph;
 
-[Intent] public CameraIntentData Camera { get; set; }
+[Intent] public CameraIntentContract Camera { get; set; }
 [Operation] public CameraOperation CameraControl { get; set; }
 
 // Inside a State callback: write all five for each request.
@@ -144,10 +161,13 @@ CameraControl.CameraId = 2003;
 CameraControl.SchedulingEnabled = true;
 ```
 
-CameraIntentData exposes world PositionX/Y/Z and RotationX/Y/Z (Euler degrees).
+CameraIntentContract exposes world PositionX/Y/Z (Unity units) and RotationX/Y/Z
+(Euler degrees). An inactive source, missing Director or missing output camera
+makes `TrySample` return false with a default pose.
 CameraOperation is a discrete five-property request, not a collection of Slots.
 Write all five properties: omitted properties do not retain the previous Tick's
-values. A Tick with no writes leaves scheduling alone and still captures state.
+values. An available but disabled request leaves scheduling alone and still
+captures state. Failure to retrieve the request entry rejects execution.
 Multiple writers follow existing per-field coalescing; changing RigId repeatedly
 in one Tick does not submit multiple Rig commands. Missing targets reject the
 request with a diagnostic and never create cameras. SchedulingEnabled controls

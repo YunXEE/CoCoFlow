@@ -77,7 +77,8 @@ no-op for projects that do not use the standard path.
 
 Standard Intent binding matches each Host source by its exact
 IIntentFrameSource<T> payload type, not list position. InputIntentContract uses the
-Host-local InputIntent; CameraIntentData uses CameraIntent. Missing, extra,
+Host-local InputIntent. Use `CameraIntentContract` for both the State's
+`[Intent]` property and the `CameraIntent` source payload. Missing, extra,
 duplicate or ambiguous sources reject startup. Each Host owns its source handles.
 
 For a single source, mark the State property `[Intent]` and supply an

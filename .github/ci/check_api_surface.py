@@ -14,6 +14,10 @@ from collect_api_surface import MODULES, git
 BASELINES = Path(__file__).resolve().parent / "api-baselines"
 INITIAL_BASE = "2109648955b8b7da2fe744ad2d12be4048dc0e87"
 INITIAL_BRANCH = "refactor/0.4.11-P007-core-tests"
+CAMERA_BASE = "f0f0245569d9135170bb962a843ea9673939c27b"
+CAMERA_BRANCH = "refactor/0.4.12-P005-camera"
+# D0412-005-02, recorded from 47de0f78cc87cb87f80d601c8bace4b2af0543e2 on Unity 6000.3.27f2.
+CAMERA_SHA256 = "2054a443cd98305664371be1097838d2859d944f9cfbe6cee21385dca9b3e24a"
 PLACEHOLDER = re.compile(r"^(?:todo\b|tbd\b|fixme\b|placeholder\b|待补|占位)", re.I)
 
 
@@ -87,12 +91,17 @@ def collect_lists(inputs, owners, verify_tree=True):
     inherits = {}
     for module, assemblies in MODULES.items():
         for assembly in assemblies:
-            fingerprints = provenance["assemblies"][assembly]["inputs"]
+            source = provenance["assemblies"].get(assembly)
+            if not source or source.get("module") != module:
+                raise ValueError(f"{assembly}: missing or misassigned {module} input")
+            fingerprints = source["inputs"]
             for suffix in (".dll", ".xml", ".json"):
                 path = inputs / (assembly + suffix)
-                if hashlib.sha256(path.read_bytes()).hexdigest() != fingerprints[path.name]:
+                if hashlib.sha256(path.read_bytes()).hexdigest() != fingerprints.get(path.name):
                     raise ValueError(f"{path}: artifact differs from the collection record")
             entries = json.loads((inputs / (assembly + ".json")).read_text(encoding="utf-8"))
+            if not entries:
+                raise ValueError(f"{assembly}: no API entries")
             documents = read_docs(inputs / (assembly + ".xml"), assembly)
             all_docs.update(documents)
             for entry in entries:
@@ -136,6 +145,23 @@ def approved_ref(base, head, head_branch, base_branch):
     return base
 
 
+def camera_reference(args, baseline, relative):
+    # A failed Git lookup must not be treated as an absent target list.
+    if git("ls-tree", "--full-tree", "--name-only", args.base, "--", relative):
+        return args.base
+    route = args.head_branch, args.base_branch
+    if route == (CAMERA_BRANCH, "dev/0.4.12") and args.base == CAMERA_BASE:
+        reference = None
+    elif route == ("dev/0.4.12", "master"):
+        reference = args.head
+    else:
+        raise ValueError(f"Camera: no approved initial list for {route} at {args.base}")
+    digest = hashlib.sha256(baseline.read_bytes()).hexdigest()
+    if digest != CAMERA_SHA256:
+        raise ValueError(f"Camera: expected initial SHA-256 {CAMERA_SHA256}, got {digest}")
+    return reference
+
+
 def check(args):
     owners = unique(((assembly, name), group) for assembly, name, group in json_lines(BASELINES / "StateGraph.types.jsonl"))
     records, docs, all_docs, inherits = collect_lists(args.inputs, owners)
@@ -151,9 +177,12 @@ def check(args):
         if args.mode == "api":
             approved = unique((tuple(row[:2]), row) for row in json_lines(baseline))
             errors.extend(compare(module, approved, actual))
-            if reference:
-                relative = baseline.relative_to(BASELINES.parents[2]).as_posix()
-                target_rows = subprocess.check_output(["git", "show", f"{reference}:{relative}"], text=True)
+            relative = baseline.relative_to(BASELINES.parents[2]).as_posix()
+            ref = camera_reference(args, baseline, relative) if module == "Camera" else reference
+            if ref:
+                target_rows = subprocess.check_output(["git", "show", f"{ref}:{relative}"])
+                if module == "Camera" and ref != args.base and hashlib.sha256(target_rows).hexdigest() != CAMERA_SHA256:
+                    errors.append(f"Camera: initial release source {ref} differs from approved SHA-256")
                 target = unique((tuple(row[:2]), row) for row in map(json.loads, target_rows.splitlines()))
                 errors.extend(compare(module + " target", target, approved))
         else:
