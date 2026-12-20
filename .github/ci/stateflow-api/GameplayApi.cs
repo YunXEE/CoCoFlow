@@ -7,13 +7,37 @@ using CoCoFlow.Runtime.StateGraph;
 // 外部纯玩法程序集通过这个样例编译状态、输入和输出属性，持续验证公开合同。
 namespace CoCoFlow.CI
 {
+    #region Public API
+    public struct ExternalHit
+    {
+        public string Skill;
+        public float? Scale;
+        public List<string> Tags;
+    }
+
+    public interface IExternalIntent : IIntentContract
+    {
+        ExternalHit? Hit { get; }
+        int[] Targets { get; }
+    }
+
+    /// <summary>为外部编译样例声明连续输出，用生成视图向框架写入整数。</summary>
+    public interface IExternalOperation : IOperation<Continuous>
+    {
+        int Value { get; set; }
+        ExternalHit? Hit { get; set; }
+        int[] Targets { get; set; }
+    }
+
+    public interface IExternalTrigger : IOperation<Discrete>
+    {
+        List<ExternalHit> Events { get; set; }
+    }
+
     /// <summary>模拟只引用纯合同的项目状态，同时使用输入、输出、配置、收件和转换请求。</summary>
     [State("ExternalState", ProvidesActionProgress = true)]
     public sealed class ExternalState : StateLogic, IStateEnter, IStateUpdate, IStateExit, ICoCoEventListener<ExternalHit>
     {
-
-        #region Public API
-
         [Intent] public InputIntentContract Input { get; set; }
         [Intent] public IExternalIntent CustomIntent { get; set; }
         [Operation] public IExternalOperation Output { get; set; }
@@ -72,34 +96,8 @@ namespace CoCoFlow.CI
             double inputTime = record.InputTime;
         }
 
-        /// <summary>让外部状态通过公开回调取回该激活的类型化记忆。</summary>
         private sealed class ExternalMemory : StateActivationMemory { }
 
         #endregion
-    }
-
-    public struct ExternalHit
-    {
-        public string Skill;
-        public float? Scale;
-        public List<string> Tags;
-    }
-
-    public interface IExternalIntent : IIntentContract
-    {
-        ExternalHit? Hit { get; }
-        int[] Targets { get; }
-    }
-
-    public interface IExternalOperation : IOperation<Continuous>
-    {
-        int Value { get; set; }
-        ExternalHit? Hit { get; set; }
-        int[] Targets { get; set; }
-    }
-
-    public interface IExternalTrigger : IOperation<Discrete>
-    {
-        List<ExternalHit> Events { get; set; }
     }
 }

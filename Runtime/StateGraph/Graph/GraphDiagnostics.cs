@@ -4,6 +4,8 @@ using CoCoFlow.Runtime.Core;
 // 编译与资产校验保留诊断的层、节点、出边及字段位置，图编辑器据此定位错误。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>区分诊断所指的图、层、节点、转换及其他声明。</summary>
     public enum GraphElementKind
     {
@@ -156,4 +158,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(GraphDiagnostic left, GraphDiagnostic right) =>
             !left.Equals(right);
     }
+
+    #endregion
 }

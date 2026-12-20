@@ -105,7 +105,6 @@ namespace CoCoFlow.Generators
             return code.ToString();
         }
 
-        /// <summary>收集可参与生成的接口语法，供语义检查解析实际符号。</summary>
         private sealed class OperationDeclarations : ISyntaxReceiver
         {
             internal readonly List<InterfaceDeclarationSyntax> Declarations = new List<InterfaceDeclarationSyntax>();

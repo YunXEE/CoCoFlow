@@ -6,6 +6,7 @@ using CoCoFlow.Runtime.Modules.Locomotion;
 using NUnit.Framework;
 using UnityEngine;
 
+// 检查移动状态的单步计算和移动契约的字段布局。
 namespace CoCoFlow.Tests.Runtime.Locomotion
 {
     /// <summary>
@@ -15,6 +16,8 @@ namespace CoCoFlow.Tests.Runtime.Locomotion
     /// </summary>
     public sealed class LocomotionStateMathTests
     {
+        #region Internal Logic
+
         private static LocoConfig Config() => new LocoConfig
         {
             Gravity = -9.81f,
@@ -55,6 +58,23 @@ namespace CoCoFlow.Tests.Runtime.Locomotion
             UseGravity = true,
             GravityScale = 1f,
         };
+
+        private static void AssertField(
+            OperationShape shape,
+            int denseIndex,
+            string name,
+            Type valueType)
+        {
+            Assert.That(denseIndex, Is.InRange(0, shape.FieldCount - 1));
+            OperationFieldShape field = shape.Fields[denseIndex];
+            Assert.AreEqual(denseIndex, field.DenseIndex);
+            Assert.AreEqual(name, field.Name);
+            Assert.AreEqual(valueType, field.ValueType);
+        }
+
+        #endregion
+
+        #region Public API
 
         [Test]
         public void GroundedStickAppliesMinusTwo()
@@ -232,17 +252,6 @@ namespace CoCoFlow.Tests.Runtime.Locomotion
             AssertField(shape, LocomotionOperationFields.VerticalImpulse, nameof(ILocomotionOperation.VerticalImpulse), typeof(float));
         }
 
-        private static void AssertField(
-            OperationShape shape,
-            int denseIndex,
-            string name,
-            Type valueType)
-        {
-            Assert.That(denseIndex, Is.InRange(0, shape.FieldCount - 1));
-            OperationFieldShape field = shape.Fields[denseIndex];
-            Assert.AreEqual(denseIndex, field.DenseIndex);
-            Assert.AreEqual(name, field.Name);
-            Assert.AreEqual(valueType, field.ValueType);
-        }
+        #endregion
     }
 }

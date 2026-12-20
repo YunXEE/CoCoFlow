@@ -16,6 +16,8 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
         IHostPersistenceRestoreOperator,
         IHostTemporalRestoreOperator
     {
+        #region Internal Logic
+
         [OperatorDefinition]
         private static HostOperatorDefinition Definition { get; } =
             HostOperatorDefinition.For<LocomotionOperator, ILocomotionOperation, LocomotionState>(
@@ -28,10 +30,33 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
         private CharacterController _controller;
         private CoCoDiagnostic _lastDiagnostic;
 
-        public OperatorDescriptor Descriptor => Definition.Descriptor;
-        public CoCoDiagnostic LastDiagnostic => _lastDiagnostic;
+        private void Reset()
+        {
+            _controller = GetComponent<CharacterController>();
+        }
+
+        private LocoConfig ResolveConfig()
+        {
+            return config != null
+                ? config.ToConfig()
+                : LocoConfig.Default;
+        }
+
+        private OperatorOutcome Reject(string message)
+        {
+            _lastDiagnostic = CoCoDiagnostic.Error(
+                CoCoDiagnosticDomain.Operator,
+                CoCoDiagnosticCode.OperatorExecutionFailed,
+                message);
+            return OperatorOutcome.Rejected(_lastDiagnostic);
+        }
+
+        #endregion
 
         #region Public API
+
+        public OperatorDescriptor Descriptor => Definition.Descriptor;
+        public CoCoDiagnostic LastDiagnostic => _lastDiagnostic;
 
         /// <summary>从恢复的移动槽重建角色位置和控制状态，无法取得有效快照时返回 false 和诊断。</summary>
         public bool TryRestore(
@@ -149,33 +174,6 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
             outcome = OperatorOutcome.Success;
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
-
-        private void Reset()
-        {
-            _controller = GetComponent<CharacterController>();
-        }
-
-        private LocoConfig ResolveConfig()
-        {
-            return config != null
-                ? config.ToConfig()
-                : LocoConfig.Default;
-        }
-
-        private OperatorOutcome Reject(string message)
-        {
-            _lastDiagnostic = CoCoDiagnostic.Error(
-                CoCoDiagnosticDomain.Operator,
-                CoCoDiagnosticCode.OperatorExecutionFailed,
-                message);
-            return OperatorOutcome.Rejected(_lastDiagnostic);
-        }
-
-        #endregion
     }
 
     /// <summary>保存一次移动计算采用的重力、转向与着地参数。</summary>
@@ -342,4 +340,6 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
                     state.RotationQW));
         }
     }
+
+    #endregion
 }

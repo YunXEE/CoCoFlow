@@ -25,21 +25,15 @@ A fence clears pending changes and increments `FenceGeneration`.
 
 StateLogic declares `[Intent] public InputIntentContract Input { get; set; }`.
 `Count`, `TryGet` and `TryFind` read changes followed by current state.
-`InputIntentContract.ActiveMap` and `RawInputRecord.Action` are standard
-`string` values. `TryFind(string, RawInputPhase, out RawInputRecord)` compares
-the entire name with `StringComparison.Ordinal` and returns the first matching
-phase and name. Chinese characters and long names are preserved. `Move` and
-`move` are distinct, as are null and the empty string. Producers of custom
-snapshots must keep the backing arrays immutable after delivery.
+`ActiveMap` and `RawInputRecord.Action` use full-length strings. For example,
+`Input.TryFind("移动", RawInputPhase.Held, out var held)` returns the first
+match by phase and ordinal name. Case matters, and null differs from `""`.
 
-```csharp
-string map = Input.ActiveMap;
-if (Input.TryFind("移动", RawInputPhase.Held, out var held))
-{
-    string action = held.Action;
-    float horizontal = held.ValueX;
-}
-```
+Producers constructing their own `InputIntentContract` supply read-only views of
+arrays they keep immutable after delivery. Code that used the slot setters
+must migrate to the constructor. With managed array references, the payload
+can no longer be used as an argument to an `unmanaged`-constrained generic.
+Use direct Reader queries or Action events in place of `TryReadLatest`.
 
 ## Convenience and event surface
 

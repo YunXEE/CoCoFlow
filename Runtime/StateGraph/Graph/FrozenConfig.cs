@@ -8,6 +8,8 @@ using CoCoFlow.Runtime.Core;
 // 项目 freezer 按 schema 写节点配置，编译器封存为只读快照，供多个实例安全共享。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>以类型区分节点配置的冻结布局，防止跨 schema 读写。</summary>
     public interface IFrozenConfigSchema
     {
@@ -16,9 +18,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>在冻结配置 schema 中定位一个可序列化字段。</summary>
     public readonly struct FrozenConfigFieldId : IEquatable<FrozenConfigFieldId>
     {
-
-        #region Public API
-
         public ulong High { get; }
         public ulong Low { get; }
         public bool IsValid => High != 0UL || Low != 0UL;
@@ -66,17 +65,11 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(FrozenConfigFieldId left, FrozenConfigFieldId right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private FrozenConfigFieldId(ulong high, ulong low)
         {
             High = high;
             Low = low;
         }
-
-        #endregion
     }
 
     /// <summary>将一个标量配置字段绑定到所属 schema 和固定索引。</summary>
@@ -84,9 +77,6 @@ namespace CoCoFlow.Runtime.StateGraph
         IEquatable<FrozenConfigField<TSchema, TValue>>
         where TSchema : struct, IFrozenConfigSchema
     {
-
-        #region Public API
-
         public FrozenConfigFieldId FieldId { get; }
         public bool IsValid => FieldId.IsValid;
 
@@ -108,16 +98,10 @@ namespace CoCoFlow.Runtime.StateGraph
             FrozenConfigField<TSchema, TValue> left,
             FrozenConfigField<TSchema, TValue> right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal FrozenConfigField(FrozenConfigFieldId fieldId)
         {
             FieldId = fieldId;
         }
-
-        #endregion
     }
 
     /// <summary>将一个配置数组字段绑定到所属 schema 和元素类型。</summary>
@@ -125,9 +109,6 @@ namespace CoCoFlow.Runtime.StateGraph
         IEquatable<FrozenConfigArrayField<TSchema, TElement>>
         where TSchema : struct, IFrozenConfigSchema
     {
-
-        #region Public API
-
         public FrozenConfigFieldId FieldId { get; }
         public bool IsValid => FieldId.IsValid;
 
@@ -150,16 +131,10 @@ namespace CoCoFlow.Runtime.StateGraph
             FrozenConfigArrayField<TSchema, TElement> left,
             FrozenConfigArrayField<TSchema, TElement> right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal FrozenConfigArrayField(FrozenConfigFieldId fieldId)
         {
             FieldId = fieldId;
         }
-
-        #endregion
     }
 
     /// <summary>收集单值与数组字段并分配稳定的配置槽位。</summary>
@@ -173,8 +148,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool _isFrozen;
 
         public bool IsFrozen => _isFrozen;
-
-        #region Public API
 
         /// <summary>在 schema 冻结前登记值字段并返回类型化句柄，标识重复或类型不支持时返回 false。</summary>
         public bool TryAddField<TValue>(
@@ -228,10 +201,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         private bool TryAdd(
             FrozenConfigFieldId fieldId,
             Type valueType,
@@ -277,8 +246,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 CoCoDiagnosticDomain.State,
                 CoCoDiagnosticCode.InvalidFrozenConfig,
                 message);
-
-        #endregion
     }
 
     /// <summary>保存已封存字段的声明，用来创建与该布局相符的写入器。</summary>
@@ -292,8 +259,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int FieldCount => _definitions.Length;
         public ulong Fingerprint { get; }
         public bool IsValid => Fingerprint != 0UL;
-
-        #region Internal Logic
 
         internal FrozenConfigSchema(FrozenConfigFieldDefinition[] definitions)
         {
@@ -335,9 +300,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal FrozenConfigWriter<TSchema> CreateWriter() =>
             new FrozenConfigWriter<TSchema>(this);
-
-        #endregion
-
     }
 
     /// <summary>在封存前接收合法字段值，并将可变输入复制到只读配置快照。</summary>
@@ -352,8 +314,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public bool IsSealed => _isSealed;
         public bool HasFailed => !_failure.IsNone;
-
-        #region Public API
 
         /// <summary>将单值写入匹配的冻结字段，字段无效、类型不符或重复写入时返回 false 并提供诊断。</summary>
         public bool TryWrite<TValue>(
@@ -406,10 +366,6 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnostic = CoCoDiagnostic.None;
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal FrozenConfigWriter(FrozenConfigSchema<TSchema> schema)
         {
@@ -518,8 +474,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 CoCoDiagnosticDomain.State,
                 CoCoDiagnosticCode.InvalidFrozenConfig,
                 message);
-
-        #endregion
     }
 
     /// <summary>向 Logic 暴露冻结配置的数组元素，读者无法修改快照中的原数组。</summary>
@@ -529,8 +483,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public int Count => _items.Length;
 
-        #region Public API
-
         public T this[int index] => CoCoDataValue.Copy(_items[index]);
 
         /// <summary>按冻结时的顺序读取元素，每次读取独立复制可变成员。</summary>
@@ -538,7 +490,7 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             for (int index = 0; index < Count; index++) yield return this[index];
         }
-
+        /// <summary>按冻结时保留的顺序遍历元素，不向调用方暴露原可变数组。</summary>
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
         void IFrozenArrayValue.AddToHash(ref ulong hash)
@@ -550,18 +502,19 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal FrozenArray(IReadOnlyList<T> items)
         {
+            if (items == null)
+            {
+                throw new ArgumentNullException(nameof(items));
+            }
+
             _items = new T[items.Count];
             for (int index = 0; index < _items.Length; index++)
+            {
                 _items[index] = CoCoDataValue.Copy(items[index]);
+            }
         }
-
-        #endregion
     }
 
     /// <summary>由项目或标准绑定实现，将可编辑的节点配置转换为指定 schema 的值。</summary>
@@ -590,8 +543,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => SchemaType != null &&
                                SchemaFingerprint != 0UL &&
                                Fingerprint != 0UL;
-
-        #region Public API
 
         /// <summary>按同一 schema 的单值字段取值，快照无效或字段不匹配时返回 false。</summary>
         public bool TryRead<TSchema, TValue>(
@@ -630,10 +581,6 @@ namespace CoCoFlow.Runtime.StateGraph
             values = (FrozenArray<TElement>)_values[index];
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         private FrozenConfigSnapshot(
             Type schemaType,
@@ -721,11 +668,12 @@ namespace CoCoFlow.Runtime.StateGraph
             definition = null;
             return false;
         }
-
-        #endregion
     }
 
-    /// <summary>记录一个冻结字段的稳定 ID、类型、位置和标量或数组种类。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal sealed class FrozenConfigFieldDefinition
     {
         public FrozenConfigFieldDefinition(
@@ -751,20 +699,17 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>把不同元素类型的冻结数组接入公共的指纹和元素复制路径。</summary>
     internal interface IFrozenArrayValue
     {
         void AddToHash(ref ulong hash);
     }
 
-    /// <summary>根据字段类型和内容计算冻结配置的稳定指纹。</summary>
     internal static class FrozenConfigHash
     {
         public const ulong OffsetBasis = 14695981039346656037UL;
         private const ulong Prime = 1099511628211UL;
         private const ulong Prime8 = unchecked(Prime * Prime * Prime * Prime * Prime * Prime * Prime * Prime);
 
-        // Add(ulong) consumes the low byte first. Its seven zero bytes only multiply the hash.
         internal static void AddWidenedByte(ref ulong hash, byte value) =>
             hash = unchecked((hash ^ value) * Prime8);
 
@@ -799,7 +744,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public static void AddScalar(ref ulong hash, Type type, object value)
         {
-            if (!type.IsEnum && !type.IsPrimitive && type != typeof(decimal) && type != typeof(string))
+            if (!StateFields.IsConfigScalar(type))
             {
                 foreach (byte item in CoCoDataValue.For(type).Encode(value)) AddWidenedByte(ref hash, item);
                 return;
@@ -918,7 +863,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        /// <summary>将单精度值的位模式用于精确的内容散列。</summary>
         [StructLayout(LayoutKind.Explicit)]
         private struct SingleBits
         {
@@ -926,4 +870,6 @@ namespace CoCoFlow.Runtime.StateGraph
             [FieldOffset(0)] public uint Bits;
         }
     }
+
+    #endregion
 }

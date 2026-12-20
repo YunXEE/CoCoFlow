@@ -1,10 +1,13 @@
 using CoCoFlow.Runtime.Input.Contracts;
 using NUnit.Framework;
 
+// 检查输入名称、采样顺序和重复动作的查找结果。
 namespace CoCoFlow.Tests.Editor.Input
 {
     public sealed class RawInputContractTests
     {
+        #region Public API
+
         [Test]
         public void FullNamesRemainDistinctEvenWhenLegacyKeysCollide()
         {
@@ -58,6 +61,10 @@ namespace CoCoFlow.Tests.Editor.Input
             Assert.IsTrue(intent.TryFind("Move", RawInputPhase.Held, out _));
         }
 
+        #endregion
+
+        #region Internal Logic
+
         private static RawInputRecord Record(string action, RawInputPhase phase, ulong sequence = 0) =>
             new RawInputRecord
             {
@@ -65,5 +72,7 @@ namespace CoCoFlow.Tests.Editor.Input
                 Phase = phase,
                 Sequence = sequence
             };
+
+        #endregion
     }
 }

@@ -1,9 +1,11 @@
 using System;
 using CoCoFlow.Runtime.Core;
 
+// 根据已冻结的 Context 布局编码和解码宿主的持久帧。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>保存持久帧的图身份、时钟和已编码的 Context 数据。</summary>
+    #region Internal Logic
+
     internal readonly struct StateGraphPersistenceEnvelope
     {
         private readonly byte[] _payload;
@@ -42,7 +44,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 : ReadOnlySpan<byte>.Empty;
     }
 
-    /// <summary>根据已冻结的 Context 布局编码和解码宿主的持久帧。</summary>
     internal sealed class HostPersistenceFrameCodec
     {
         private const uint Magic = 0x43534750U;
@@ -365,4 +366,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     : code,
                 message);
     }
+
+    #endregion
 }

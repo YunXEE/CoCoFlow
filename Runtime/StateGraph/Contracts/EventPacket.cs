@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 
 // 发送方把类型化载荷与路由、目标、可靠性和序号一并传给接收实例，收件箱按这些信息选择队列。
+// Host 入队时直接从这里复制一次，避免经公开读取路径额外复制。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>区分给指定图实例和按声明广播的事件。</summary>
     public enum EventDeliveryMode
     {
@@ -44,9 +47,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>携带定向或广播事件的身份、时间线、顺序及投递信息。</summary>
     public readonly struct GraphEventEnvelope : IEquatable<GraphEventEnvelope>
     {
-
-        #region Public API
-
         public EventTypeId EventTypeId { get; }
         public EventDomainId EventDomainId { get; }
         public GraphInstanceId SourceGraphInstanceId { get; }
@@ -161,10 +161,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(GraphEventEnvelope left, GraphEventEnvelope right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private GraphEventEnvelope(
             EventTypeId eventTypeId,
             EventDomainId eventDomainId,
@@ -192,16 +188,11 @@ namespace CoCoFlow.Runtime.StateGraph
             ActivationId = activationId;
             CorrelationId = correlationId;
         }
-
-        #endregion
     }
 
     /// <summary>将路由信封和一个不可变的类型化载荷一同交给接收方。</summary>
     public readonly struct EventPacket<TEvent>
     {
-
-        #region Public API
-
         public GraphEventEnvelope Envelope { get; }
         /// <summary>读取封存的值，每次都复制可修改的数组和列表。</summary>
         public TEvent Payload => CoCoDataValue.Copy(PayloadSnapshot);
@@ -223,11 +214,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
-        // Host 入队时直接从这里复制一次，避免经公开读取路径额外复制。
         internal readonly TEvent PayloadSnapshot;
 
         private EventPacket(GraphEventEnvelope envelope, TEvent payload)
@@ -235,7 +221,7 @@ namespace CoCoFlow.Runtime.StateGraph
             Envelope = envelope;
             PayloadSnapshot = CoCoDataValue.Copy(payload);
         }
-
-        #endregion
     }
+
+    #endregion
 }

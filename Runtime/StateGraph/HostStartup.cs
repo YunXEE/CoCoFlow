@@ -8,6 +8,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>在发布实例前准备图、接线、事务和历史，并在失败时释放已取得的资源。</summary>
     internal sealed class HostStartup
     {
+        #region Internal Logic
         internal StateGraphInstance Instance;
         internal HostRuntimeBindings Bindings;
         internal HostStepTransaction Transaction;
@@ -100,7 +101,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     Cancelled(guard, out diagnostic))
                     return false;
 
-                candidate.ListenerTypes = HostEvents.FindListeners(graph);
+                candidate.ListenerTypes = HostBindingProvider.EventListenerTypes(graph);
                 ready = candidate;
                 return true;
             }
@@ -316,5 +317,6 @@ namespace CoCoFlow.Runtime.StateGraph
             if (descriptor.AuthoringConfigType == typeof(FieldConfig))
                 state.Config = state.Config as FieldConfig ?? new FieldConfig();
         }
+        #endregion
     }
 }

@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
     /// <summary>实体在 Host 中的生命周期阶段。</summary>
     public enum EntityLifecycleState
     {
@@ -26,8 +27,6 @@ namespace CoCoFlow.Runtime.StateGraph
     [Serializable]
     public class LifecycleContext
     {
-        #region Public API
-
         /// <summary>当前生命周期阶段。</summary>
         public EntityLifecycleState State => state;
 
@@ -87,12 +86,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #endregion
-
-        #region Internal Logic
-
         [SerializeField] private EntityLifecycleState state = EntityLifecycleState.Uninitialized;
-
-        #endregion
     }
+    #endregion
 }

@@ -6,6 +6,7 @@ namespace CoCoFlow.Tests.Editor.Core
 {
     public sealed class CoCoLifecycleDiagnosticContractTests
     {
+        #region Public API
 
         [Test]
         public void DiagnosticCodesCoverFrozenContractFailures()
@@ -295,5 +296,6 @@ namespace CoCoFlow.Tests.Editor.Core
                 "Missing information code."));
         }
 
+        #endregion
     }
 }

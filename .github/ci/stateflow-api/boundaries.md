@@ -24,19 +24,25 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 | 执行器写 `Execute(float deltaTime)`，或声明嵌套 `struct State` 并写 `Execute(float deltaTime, ref State state)`。 | 有状态的执行器从上次提交读取结果。实现对应恢复接口、提供 `Restore(in State state)` 并在 Host 启用后，恢复时应用所选状态。 |
 | Logic 直接实现 `ICoCoEventListener<T>.OnEvent(in T value)`。普通脚本还需显式调用 `CoCoEventBus.Subscribe<T>` 和 `Unsubscribe<T>`。 | 普通订阅即时回调。Host 按序封存来件，活跃的监听状态在 Update 前逐条接收。 |
 | 用 `CoCoEventBus.Publish(value)` 发布。普通脚本用 `replyTo` 附上订阅地址，需要定向回复时将 `Sender` 中的地址传入 `to`。 | 普通脚本独立调用即时发布。Logic 和 Operator 的同步调用成功提交后按序发布，取消不发。Host 自动附上自己的地址。失效地址不转广播。 |
+| 在 Host 的 Intent Sources 配置 `IIntentFrameSource<T>.TrySample(in TickFrame, out T)`，State 用 `[Intent]` 声明同一 `T`。 | 标准目录从 State 声明发现载荷，Host 匹配源并注入冻结的 Intent。单来源从类型派生 ID。需要合并多来源的模块可用 `IntentRegistrationAttribute` 和 `HostIntentRegistration` 声明 reducer 与容量。 |
+| Operator 以 `OwnOutcome<T>(block, slot, projection, restorePolicy, defaultValue, fingerprint)` 声明拥有的槽。 | 标准目录登记形状，Host 按同一声明绑定默认值与恢复策略，写入仍经过事务与所有权检查。使用 Operator 的恢复投影时，在 Host 的 Operator Recovery 中启用相应模式。 |
 
-原始输入的 `InputIntentContract.ActiveMap` 与 `RawInputRecord.Action` 均为 `string`。
-`TryFind` 按 Ordinal 区分完整名称，按阶段在 Changes 和 Current 中取首条。
-成功提交后只推进当前 Host 的采样游标。
+`InputIntentContract.ActiveMap` 与 `RawInputRecord.Action` 均为 `string`。`TryFind` 按 Ordinal 比较完整名称，依次在 `Changes` 和 `Current` 中取首条名称与阶段均匹配的记录。成功提交后只推进当前 Host 的采样游标。
 
 `HostProjectBindings.TryInstall` 可安装 `HostBindingProvider.Build(...)` 或 `BuildForAssemblyOf<T>()` 构建的标准目录。图编辑器及 Host 在包内编译资产并返回诊断。`Host.TryStart`、`TryStep(double, out CoCoDiagnostic)`、`TrySuspend`、`TryResume`、`TryStop`、`TryDispose`、Temporal/Persistence 入口和 `CurrentContext` 保持公开。Context 帧的引用寿命仍由 `Retain`、`Release` 配对管理。
 
-## 迁移
+## 迁移旧调用
 
-重编译作者程序集，在图和场景中核对当前类型、显式组件引用和先后顺序。
-删除旧图事件声明、过滤组件和逐条读取批次的代码，改用监听接口。
-配置和记忆中的可变数据按内容保存，场景对象留在执行器中。
-参见[调用样例](../../../Docs/StateGraphRuntime.md#standard-binding-startup)。
+| 原路径 | 迁移 |
+| --- | --- |
+| `IHostBindingProvider`、Host Binding Builder 和独立 Registrar | 让标准 Host 和 Editor 从 State 与 Operator 声明组装。项目的 `RegisterCatalog`、`TryBindOperation` 和 `TryBindContextSlot` 接线可删。 |
+| 图事件声明、过滤组件、Inbox 和 Outbox | 删除旧声明和过滤组件。State 实现 `ICoCoEventListener<T>` 收件，State 和 Operator 用 `CoCoEventBus.Publish` 发件。 |
+| `IntentFrameLayout.TryCreateRuntime`、帧采集和 `TryBindSource` | 提供 `IIntentFrameSource<T>`，在 State 的 Intent 属性中取得本步采样值。 |
+| Operation 帧的 `TryBegin`、`TryFinalize`、`Commit` 和 `Cancel` | State 在当前回调给 Operation 属性赋值。Operator 和 Context 生产方通过框架提供的视图读取该步输出。 |
+| `StateGraphInstance.TryCreate` 和 `TryStageStep` | Unity 使用 `Host.TryStep`。纯 C# 自驱动调用需迁移到 Unity Host 或独立维护调用方。 |
+| `GraphAssetCompiler(cache)`、`GetOrAdd`、`Clear` 和 `Shared` | 项目将资产交给 Host；Editor 和 Host 使用包内编译器及缓存。 |
+
+参照[调用样例](../../../Docs/StateGraphRuntime.md#standard-binding-startup)重编译作者程序集，在图和场景中核对类型、组件引用和先后顺序。配置和记忆中的可变数据按内容保存，场景对象留在执行器中。
 
 ## 验证入口
 

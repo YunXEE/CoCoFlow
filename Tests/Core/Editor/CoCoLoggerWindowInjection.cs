@@ -11,6 +11,8 @@ namespace CoCoFlow.Tests.Editor.Core
     /// </summary>
     public static class CoCoLoggerWindowInjection
     {
+        #region Internal Logic
+
         private const string MenuRoot = "CoCoFlow/Tests/Logger Console Injection";
 
         [MenuItem(MenuRoot + "/Standard (3 levels x5 + 3 unknown modules)")]
@@ -55,5 +57,7 @@ namespace CoCoFlow.Tests.Editor.Core
             };
             CoCoEventBus.Publish(logEvent);
         }
+
+        #endregion
     }
 }

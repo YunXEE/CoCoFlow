@@ -8,6 +8,7 @@ using CoCoFlow.Runtime.StateGraph;
 // Player 构建前扫描玩法类型和已生成的 Operation 视图，提供链接器所需的保留条目。
 namespace CoCoFlow.Editor.PlayerMetadata
 {
+    #region Public API
     /// <summary>将反射取得的类型名转换成 Player 链接器可识别的拼写。</summary>
     public static class PlayerOperationMetadataNaming
     {
@@ -56,9 +57,6 @@ namespace CoCoFlow.Editor.PlayerMetadata
     /// <summary>从指定的项目程序集和操作声明收集 Player 构建所需的元数据。</summary>
     public sealed class PlayerOperationMetadataScanner : MarshalByRefObject
     {
-
-        #region Public API
-
         /// <summary>扫描提供的程序集并按程序集和类型名输出已去重的保留项，同时返回加载或声明错误。</summary>
         public PlayerOperationMetadataResult Scan(
             string assemblyDirectory,
@@ -258,11 +256,7 @@ namespace CoCoFlow.Editor.PlayerMetadata
                 return;
             }
 
-            if (type.IsArray)
-            {
-                CollectValueTypes(type.GetElementType(), entries, visited);
-                return;
-            }
+            while (type.IsArray) type = type.GetElementType();
 
             if (type.IsGenericType)
             {

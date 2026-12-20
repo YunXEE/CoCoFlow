@@ -61,8 +61,6 @@ namespace CoCoFlow.Editor.Core
         private bool _pendingRefresh;
         private IVisualElementScheduledItem _scheduledRefresh;
 
-        #region Window Lifecycle
-
         private void OnEnable()
         {
             _data.PreloadKnownModules();
@@ -98,10 +96,6 @@ namespace CoCoFlow.Editor.Core
                 RefreshNow();
             }
         }
-
-        #endregion
-
-        #region UI Construction
 
         private void BuildToolbar()
         {
@@ -273,10 +267,6 @@ namespace CoCoFlow.Editor.Core
             row.Q<Label>("message-label").text = logEvent.Message;
         }
 
-        #endregion
-
-        #region Refresh Scheduling and Display
-
         private void MarkDirty()
         {
             _pendingRefresh = true;
@@ -351,10 +341,6 @@ namespace CoCoFlow.Editor.Core
             _logList.style.display = empty ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
-        #endregion
-
-        #region Localization
-
         private void OnLanguageChanged()
         {
             RebuildLocalizedTexts();
@@ -397,8 +383,6 @@ namespace CoCoFlow.Editor.Core
                 default: return CoCoEditorLocalization.Text("Log", "日志");
             }
         }
-
-        #endregion
 
         #endregion
     }

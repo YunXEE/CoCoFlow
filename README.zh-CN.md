@@ -97,14 +97,10 @@ Ordered Intent sources          CoCoEventBus.Publish
 
 每个 Actor 独占自己的 Runtime 状态。StateLogic 读取不可变的 Tick 输入，更新激活
 Memory，写入已声明的 Operation，并暂存待发送事件。Host 在启动前校验绑定。
-Logic 和执行器的事件只在整个 Actor 事务成功提交后发布。普通脚本在主线程独立
-调用时即时发布。活跃监听状态在下一次可接收的 Update 前逐条处理来件。
-
-0.4.12 使用 `IOperation<Continuous>` 或 `IOperation<Discrete>` 声明输出接口。
-Logic 在对应属性上写 `[Operation]`。输入接口继承 `IIntentContract`。
-来源与执行器分别用 `partial` 组件实现这些接口，在 Host 列表指定顺序。
-参见[输入与输出示例](Docs/StateGraphRuntime.md#standard-binding-startup)
-和[定向回信示例](Docs/StateGraphRuntime.md#directed-replies)。
+普通脚本独立调用 `CoCoEventBus.Publish` 时即时发布。Logic 和执行器调用时，
+Host 在整个 Actor 事务提交后按序发布，取消时保留上次提交的状态。
+参见 [0.4.12 绑定方式](Docs/StateGraphRuntime.md#standard-binding-startup)
+和[定向回信](Docs/StateGraphRuntime.md#directed-replies)。
 
 Temporal Restore 是同会话、精确 Layout 的恢复。持久化存档使用独立的 Persistence
 Schema；两者不是同一种 Wire Format。

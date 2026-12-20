@@ -12,6 +12,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>在读取 Unity 托管配置后计算内容指纹并生成纯配置快照。</summary>
     internal sealed class GraphAssetConfigFreezer
     {
+        #region Internal Logic
         private readonly GraphDescriptorCatalog catalog;
 
         internal GraphAssetConfigFreezer(GraphDescriptorCatalog catalog)
@@ -474,5 +475,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
             }
         }
+        #endregion
     }
 }

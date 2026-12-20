@@ -7,6 +7,8 @@ using CoCoFlow.Runtime.Core;
 // 目录与 Host 装配 Context 块、槽、默认值及恢复策略，实例按冻结布局读写帧。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>区分图、Operator 与 Host 在 Context 布局中各自拥有的数据块。</summary>
     public enum StateBlockOwner
     {
@@ -30,8 +32,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => _layout != null && LayoutId.IsValid && LayoutVersion > 0U &&
                                LayoutSchemaHash != 0UL && BlockId.IsValid && DenseIndex >= 0 &&
                                Owner >= StateBlockOwner.Graph && Owner <= StateBlockOwner.Host;
-
-        #region Public API
 
         /// <summary>按<c>layout</c>、<c>LayoutId</c>、<c>LayoutVersion</c>、<c>LayoutSchemaHash</c>、<c>BlockId</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(StateBlockHandle other)
@@ -57,10 +57,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(StateBlockHandle left, StateBlockHandle right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal StateBlockHandle(
             ContextFrameLayout layout,
             StateBlockId blockId,
@@ -82,8 +78,6 @@ namespace CoCoFlow.Runtime.StateGraph
             LayoutId == layout.LayoutId &&
             LayoutVersion == layout.Version &&
             LayoutSchemaHash == layout.SchemaHash;
-
-        #endregion
     }
 
     /// <summary>标记槽值会被哪个持久化或时间恢复投影捕获。</summary>
@@ -138,60 +132,6 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryDecode(ReadOnlySpan<byte> source, out TValue value, out int bytesRead);
     }
 
-    /// <summary>供框架按运行时类型调用已注册的槽值编解码器。</summary>
-    internal interface IContextValueCodecAdapter
-    {
-        CodecDescriptor Descriptor { get; }
-        Type ValueType { get; }
-        ulong ValueTypeHash { get; }
-        int MaxEncodedSize { get; }
-        object UntypedCodec { get; }
-        bool TryEncode(ContextBuffer source, int sourceOffset, Span<byte> destination, out int bytesWritten);
-        bool TryDecode(ReadOnlySpan<byte> source, ContextBuffer destination, int destinationOffset, out int bytesRead);
-    }
-
-    /// <summary>将一个具体值类型的编解码器适配到框架注册表。</summary>
-    internal sealed class ContextValueCodecAdapter<TValue> : IContextValueCodecAdapter
-    {
-        private readonly IContextValueCodec<TValue> _codec;
-
-        public ContextValueCodecAdapter(IContextValueCodec<TValue> codec)
-        {
-            _codec = codec;
-        }
-
-        public CodecDescriptor Descriptor => _codec.Descriptor;
-        public Type ValueType => typeof(TValue);
-        public ulong ValueTypeHash => StateFlowSchemaHash.HashType(typeof(TValue));
-        public int MaxEncodedSize => _codec.MaxEncodedSize;
-        public object UntypedCodec => _codec;
-
-        public bool TryEncode(
-            ContextBuffer source,
-            int sourceOffset,
-            Span<byte> destination,
-            out int bytesWritten)
-        {
-            TValue value = StateFlowTypeRules.Read<TValue>(source, sourceOffset);
-            return _codec.TryEncode(in value, destination, out bytesWritten);
-        }
-
-        public bool TryDecode(
-            ReadOnlySpan<byte> source,
-            ContextBuffer destination,
-            int destinationOffset,
-            out int bytesRead)
-        {
-            if (!_codec.TryDecode(source, out TValue value, out bytesRead))
-            {
-                return false;
-            }
-
-            StateFlowTypeRules.Write(destination, destinationOffset, value);
-            return true;
-        }
-    }
-
     /// <summary>按值类型、稳定标识和版本登记与冻结 Context 编解码器。</summary>
     public sealed class ContextCodecRegistry
     {
@@ -203,8 +143,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public bool IsFrozen => _frozen;
         public int Count => _bindings.Count;
-
-        #region Public API
 
         /// <summary>在冻结前登记与值类型对应的编码器，重复或无效注册时返回 false 并说明原因。</summary>
         public bool TryRegister<TValue>(
@@ -268,10 +206,6 @@ namespace CoCoFlow.Runtime.StateGraph
             codec = (IContextValueCodec<TValue>)adapter.UntypedCodec;
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal bool TryResolve(
             CodecDescriptor descriptor,
@@ -366,8 +300,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public override int GetHashCode() =>
                 unchecked((Descriptor.GetHashCode() * 397) ^ (ValueType?.GetHashCode() ?? 0));
         }
-
-        #endregion
     }
 
     /// <summary>从已恢复的依赖值重建声明为派生的槽。</summary>
@@ -380,9 +312,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>将指定恢复步骤中可读的依赖槽提供给重建器。</summary>
     public readonly struct DerivedStateReadContext
     {
-
-        #region Public API
-
         /// <summary>从已声明的依赖槽读取重建所需的值。未声明依赖或类型不匹配时返回 false。</summary>
         public bool TryRead<TValue>(StateSlotId slotId, out TValue value)
         {
@@ -396,10 +325,6 @@ namespace CoCoFlow.Runtime.StateGraph
             value = StateFlowTypeRules.Read<TValue>(_buffer, slot.ByteOffset);
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         private readonly ContextFrameLayout _layout;
         private readonly ContextBuffer _buffer;
@@ -432,49 +357,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return false;
         }
-
-        #endregion
-    }
-
-    /// <summary>将无类型的恢复调度接到已登记的派生值类型。</summary>
-    internal interface IDerivedStateRebuilderAdapter
-    {
-        Type ValueType { get; }
-        bool TryRebuild(
-            ContextFrameLayout layout,
-            ContextBuffer buffer,
-            StateSlotDescriptor descriptor);
-    }
-
-    /// <summary>调用泛型重建器并把结果写回对应的派生槽。</summary>
-    internal sealed class DerivedStateRebuilderAdapter<TValue> : IDerivedStateRebuilderAdapter
-    {
-        private readonly IDerivedStateRebuilder<TValue> _rebuilder;
-
-        public DerivedStateRebuilderAdapter(IDerivedStateRebuilder<TValue> rebuilder)
-        {
-            _rebuilder = rebuilder;
-        }
-
-        public Type ValueType => typeof(TValue);
-
-        public bool TryRebuild(
-            ContextFrameLayout layout,
-            ContextBuffer buffer,
-            StateSlotDescriptor descriptor)
-        {
-            var context = new DerivedStateReadContext(
-                layout,
-                buffer,
-                descriptor.DerivedDependencyArray);
-            if (!_rebuilder.TryRebuild(in context, out TValue value))
-            {
-                return false;
-            }
-
-            StateFlowTypeRules.Write(buffer, descriptor.ByteOffset, value);
-            return true;
-        }
     }
 
     /// <summary>将某个类型的 Context 值定位到冻结布局中的槽位。</summary>
@@ -493,8 +375,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                LayoutSchemaHash != 0UL && SlotId.IsValid && DenseIndex >= 0 &&
                                ByteOffset >= 0 && ByteSize > 0;
 
-        #region Public API
-
         /// <summary>按<c>layout</c>、<c>LayoutId</c>、<c>LayoutVersion</c>、<c>LayoutSchemaHash</c>、<c>SlotId</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(StateSlot<TValue> other)
         {
@@ -510,10 +390,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public override bool Equals(object obj) => obj is StateSlot<TValue> other && Equals(other);
         /// <summary>为哈希集合计算与<c>layout</c>、<c>LayoutId</c>、<c>LayoutVersion</c>、<c>LayoutSchemaHash</c>、<c>SlotId</c>的相等判定一致的散列值。</summary>
         public override int GetHashCode() => unchecked((LayoutId.GetHashCode() * 397) ^ DenseIndex);
-
-        #endregion
-
-        #region Internal Logic
 
         internal StateSlot(
             ContextFrameLayout layout,
@@ -538,8 +414,6 @@ namespace CoCoFlow.Runtime.StateGraph
             LayoutId == layout.LayoutId &&
             LayoutVersion == layout.Version &&
             LayoutSchemaHash == layout.SchemaHash;
-
-        #endregion
     }
 
     /// <summary>记录槽位的所有者、值类型、默认值、投影及恢复合同。</summary>
@@ -560,8 +434,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal StateSlotId[] DerivedDependencyArray => _derivedDependencies;
         internal IDerivedStateRebuilderAdapter DerivedRebuilder { get; }
         internal ContextBuffer DefaultBytes { get; }
-
-        #region Internal Logic
 
         internal StateSlotDescriptor(
             StateSlotId slotId,
@@ -591,24 +463,15 @@ namespace CoCoFlow.Runtime.StateGraph
             DerivedRebuilder = derivedRebuilder;
             DefaultBytes = defaultBytes;
         }
-
-        #endregion
     }
 
     /// <summary>描述一个拥有者可写的数据块及其中的槽位。</summary>
     public sealed class StateBlockDescriptor
     {
-
-        #region Public API
-
         public StateBlockId BlockId { get; }
         public StateBlockOwner Owner { get; }
         public int DenseIndex { get; }
         public IReadOnlyList<StateSlotDescriptor> Slots { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal StateBlockDescriptor(
             StateBlockId blockId,
@@ -621,16 +484,11 @@ namespace CoCoFlow.Runtime.StateGraph
             DenseIndex = denseIndex;
             Slots = Array.AsReadOnly(slots);
         }
-
-        #endregion
     }
 
     /// <summary>收集块与槽的声明，校验所有权、身份和布局后生成只读布局。</summary>
     public sealed class ContextFrameLayoutBuilder
     {
-
-        #region Public API
-
         /// <summary>在冻结前把有稳定标识和所有者的数据块加入布局。重复或无效声明时返回 false。</summary>
         public bool TryAddBlock(
             StateBlockId blockId,
@@ -813,10 +671,6 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnosticCode = CoCoDiagnosticCode.None;
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         private readonly List<BlockRegistration> _blocks = new List<BlockRegistration>();
         private readonly Dictionary<StateBlockId, BlockRegistration> _blocksById =
@@ -1108,8 +962,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public ContextBuffer DefaultBytes { get; }
             public int DenseIndex { get; set; }
         }
-
-        #endregion
     }
 
     /// <summary>为实例分配固定的帧布局，按稳定 ID 解析类型化槽和块。</summary>
@@ -1129,8 +981,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public IReadOnlyList<StateSlotDescriptor> Slots { get; }
         public IReadOnlyList<int> DerivedOrder { get; }
         public int ByteSize => _defaultBuffer.Length;
-
-        #region Public API
 
         /// <summary>根据稳定块 ID 在冻结布局中查找块，找不到时返回 false。</summary>
         public bool TryResolveBlock(StateBlockId blockId, out StateBlockHandle block)
@@ -1167,10 +1017,6 @@ namespace CoCoFlow.Runtime.StateGraph
             slot = default;
             return false;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal ContextFrameLayout(
             FrameLayoutId layoutId,
@@ -1334,7 +1180,102 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool IsSameInstance(ContextFrameLayout other) => ReferenceEquals(this, other);
-
-        #endregion
     }
+
+    #endregion
+
+    #region Internal Logic
+
+    internal interface IContextValueCodecAdapter
+    {
+        CodecDescriptor Descriptor { get; }
+        Type ValueType { get; }
+        ulong ValueTypeHash { get; }
+        int MaxEncodedSize { get; }
+        object UntypedCodec { get; }
+        bool TryEncode(ContextBuffer source, int sourceOffset, Span<byte> destination, out int bytesWritten);
+        bool TryDecode(ReadOnlySpan<byte> source, ContextBuffer destination, int destinationOffset, out int bytesRead);
+    }
+
+    internal sealed class ContextValueCodecAdapter<TValue> : IContextValueCodecAdapter
+    {
+        private readonly IContextValueCodec<TValue> _codec;
+
+        public ContextValueCodecAdapter(IContextValueCodec<TValue> codec)
+        {
+            _codec = codec;
+        }
+
+        public CodecDescriptor Descriptor => _codec.Descriptor;
+        public Type ValueType => typeof(TValue);
+        public ulong ValueTypeHash => StateFlowSchemaHash.HashType(typeof(TValue));
+        public int MaxEncodedSize => _codec.MaxEncodedSize;
+        public object UntypedCodec => _codec;
+
+        public bool TryEncode(
+            ContextBuffer source,
+            int sourceOffset,
+            Span<byte> destination,
+            out int bytesWritten)
+        {
+            TValue value = StateFlowTypeRules.Read<TValue>(source, sourceOffset);
+            return _codec.TryEncode(in value, destination, out bytesWritten);
+        }
+
+        public bool TryDecode(
+            ReadOnlySpan<byte> source,
+            ContextBuffer destination,
+            int destinationOffset,
+            out int bytesRead)
+        {
+            if (!_codec.TryDecode(source, out TValue value, out bytesRead))
+            {
+                return false;
+            }
+
+            StateFlowTypeRules.Write(destination, destinationOffset, value);
+            return true;
+        }
+    }
+
+    internal interface IDerivedStateRebuilderAdapter
+    {
+        Type ValueType { get; }
+        bool TryRebuild(
+            ContextFrameLayout layout,
+            ContextBuffer buffer,
+            StateSlotDescriptor descriptor);
+    }
+
+    internal sealed class DerivedStateRebuilderAdapter<TValue> : IDerivedStateRebuilderAdapter
+    {
+        private readonly IDerivedStateRebuilder<TValue> _rebuilder;
+
+        public DerivedStateRebuilderAdapter(IDerivedStateRebuilder<TValue> rebuilder)
+        {
+            _rebuilder = rebuilder;
+        }
+
+        public Type ValueType => typeof(TValue);
+
+        public bool TryRebuild(
+            ContextFrameLayout layout,
+            ContextBuffer buffer,
+            StateSlotDescriptor descriptor)
+        {
+            var context = new DerivedStateReadContext(
+                layout,
+                buffer,
+                descriptor.DerivedDependencyArray);
+            if (!_rebuilder.TryRebuild(in context, out TValue value))
+            {
+                return false;
+            }
+
+            StateFlowTypeRules.Write(buffer, descriptor.ByteOffset, value);
+            return true;
+        }
+    }
+
+    #endregion
 }

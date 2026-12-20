@@ -7,6 +7,7 @@ using CoCoFlow.Runtime.Core;
 // 标准 Provider 扫描项目给定的程序集，把状态、输入与输出登记进目录并为 Host 建立运行时绑定。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>为框架提供已冻结的图目录和每个实例的接线。</summary>
     internal interface IHostBindingProvider
     {
@@ -16,7 +17,9 @@ namespace CoCoFlow.Runtime.StateGraph
             HostBindingBuilder builder,
             out CoCoDiagnostic diagnostic);
     }
+    #endregion
 
+    #region Public API
     /// <summary>扫描项目状态与依赖，向图编译器提供目录并向 Host 提供实例工厂。</summary>
     public sealed class HostBindingProvider :
         IHostBindingProvider
@@ -37,8 +40,6 @@ namespace CoCoFlow.Runtime.StateGraph
             assemblies.SelectMany(GetLoadableTypes).Any(type => type != null && !type.IsAbstract &&
                 typeof(StateLogic).IsAssignableFrom(type) && type.IsDefined(typeof(StateAttribute), false));
 
-        #region Public API
-
         /// <summary>可供各图编译共用的已冻结项目描述目录。</summary>
         public GraphDescriptorCatalog Catalog => _catalog;
 
@@ -55,10 +56,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <returns>从给定程序集发现并冻结的项目绑定。声明非法或冲突时抛出异常。</returns>
         public static HostBindingProvider Build(
             IReadOnlyList<System.Reflection.Assembly> assemblies) => Build(assemblies, null);
-
-        #endregion
-
-        #region Internal Logic
 
         bool IHostBindingProvider.TryConfigure(HostBindingBuilder host,
             out CoCoDiagnostic diagnostic) => TryConfigure(host, out diagnostic);
@@ -81,7 +78,8 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal static HostBindingProvider Build(
             IReadOnlyList<System.Reflection.Assembly> assemblies,
-            IReadOnlyDictionary<StateDescriptorId, Type> aliases, IReadOnlyList<UnityEngine.MonoBehaviour> components = null)
+            IReadOnlyDictionary<StateDescriptorId, Type> aliases,
+            IReadOnlyList<UnityEngine.MonoBehaviour> components = null)
         {
             var builder = new GraphDescriptorCatalogBuilder();
             var operationIdsByType =
@@ -132,6 +130,7 @@ namespace CoCoFlow.Runtime.StateGraph
                             throw new InvalidOperationException($"Invalid Operator definition {type.FullName}.{property.Name}.");
 
                         definition.RegisterCatalog(builder, operationIdsByType);
+                        bool bound = components == null || components.Any(c => c != null && c.GetType() == type);
                         foreach (var operation in definition.Operations)
                         {
                             var contract = operation.OperationType;
@@ -145,8 +144,7 @@ namespace CoCoFlow.Runtime.StateGraph
                                 operationIdsByType.Add(contract, operation.OperationId);
                                 operationBinders.Add(operation.OperationId, definition);
                             }
-                            if (components == null || components.Any(c => c != null && c.GetType() == type))
-                                owners.Add(definition);
+                            if (bound) owners.Add(definition);
                         }
 
                         foreach (var block in definition.ContextBlocks)
@@ -226,8 +224,7 @@ namespace CoCoFlow.Runtime.StateGraph
                                 out var owners))
                         {
                             stateProvides.Add(providedId);
-                            foreach (var owner in owners)
-                                foreach (var block in owner.ContextBlocks) stateContextBlocks.Add(block);
+                            foreach (var owner in owners) stateContextBlocks.UnionWith(owner.ContextBlocks);
                         }
                         else
                         {
@@ -316,6 +313,21 @@ namespace CoCoFlow.Runtime.StateGraph
             return registrations;
         }
 
+        internal static HashSet<Type> EventListenerTypes(CompiledStateGraph graph)
+        {
+            var usedLogic = new HashSet<Type>();
+            foreach (var layer in graph.Layers)
+            foreach (var state in layer.States)
+                usedLogic.Add(state.Descriptor.LogicType);
+
+            var result = new HashSet<Type>();
+            foreach (var logic in usedLogic)
+            foreach (var contract in logic.GetInterfaces())
+                if (contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(ICoCoEventListener<>))
+                    result.Add(contract.GetGenericArguments()[0]);
+            foreach (var payload in result) CoCoDataValue.For(payload);
+            return result;
+        }
 
         internal bool TryConfigure(
             HostBindingBuilder bindingBuilder,
@@ -860,7 +872,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 code,
                 message);
         }
-
-        #endregion
     }
+    #endregion
 }

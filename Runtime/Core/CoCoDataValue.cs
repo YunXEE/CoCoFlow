@@ -12,12 +12,13 @@ using System.Runtime.CompilerServices;
 // 集合按值传递。字段顺序、可空标记和实际长度同时用于快照与读档校验。
 namespace CoCoFlow.Runtime.Core
 {
+    #region Internal Logic
+
     internal sealed class CoCoDataValue
     {
         private static readonly ConcurrentDictionary<Type, CoCoDataValue> Cache = new ConcurrentDictionary<Type, CoCoDataValue>();
         private readonly Type _type;
-        private readonly FieldInfo[] _fields;
-        private readonly CoCoDataValue[] _members;
+        private readonly (FieldInfo Field, CoCoDataValue Member)[] _members;
         private readonly CoCoDataValue _element;
         private readonly bool _optional;
         internal readonly bool Variable;
@@ -27,11 +28,8 @@ namespace CoCoFlow.Runtime.Core
             type.IsArray && type.IsSZArray ? type.GetElementType() :
             type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>) ? type.GetGenericArguments()[0] : null;
 
-        internal static CoCoDataValue For(Type type, string path = null)
-        {
-            if (Cache.TryGetValue(type, out var value)) return value;
-            return Cache.GetOrAdd(type, new CoCoDataValue(type, path ?? type.Name, new HashSet<Type>()));
-        }
+        internal static CoCoDataValue For(Type type, string path = null) =>
+            Cache.GetOrAdd(type, static (key, name) => new CoCoDataValue(key, name ?? key.Name, new HashSet<Type>()), path);
 
         internal static bool Supports(Type type)
         {
@@ -59,14 +57,11 @@ namespace CoCoFlow.Runtime.Core
             else if (!_type.IsValueType) throw Invalid();
             else if (!_type.IsPrimitive && !_type.IsEnum && _type != typeof(decimal))
             {
-                _fields = _type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
-                    .OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-                _members = new CoCoDataValue[_fields.Length];
-                for (int i = 0; i < _fields.Length; i++)
+                _members = _type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                    .OrderBy(f => f.Name, StringComparer.Ordinal)
+                    .Select(f => (f, new CoCoDataValue(f.FieldType, path + "." + f.Name, stack))).ToArray();
+                foreach (var (field, member) in _members)
                 {
-                    var field = _fields[i];
-                    var member = new CoCoDataValue(field.FieldType, path + "." + field.Name, stack);
-                    _members[i] = member;
                     Variable |= member.Variable;
                     Schema += "|" + field.Name + ":" + member.Schema;
                 }
@@ -112,10 +107,10 @@ namespace CoCoFlow.Runtime.Core
                 w.Write(list.Count);
                 foreach (var item in list) _element.Write(w, item);
             }
-            else if (_fields != null)
+            else if (_members != null)
             {
-                if (_fields.Length == 0) w.Write((byte)0);
-                for (int i = 0; i < _fields.Length; i++) _members[i].Write(w, _fields[i].GetValue(value));
+                if (_members.Length == 0) w.Write((byte)0);
+                foreach (var (field, member) in _members) member.Write(w, field.GetValue(value));
             }
             else if (value is string text)
             {
@@ -166,11 +161,11 @@ namespace CoCoFlow.Runtime.Core
                 items.CopyTo(array, 0);
                 return array;
             }
-            if (_fields != null)
+            if (_members != null)
             {
                 object result = Activator.CreateInstance(_type);
-                if (_fields.Length == 0 && r.ReadByte() != 0) throw new InvalidDataException();
-                for (int i = 0; i < _fields.Length; i++) _fields[i].SetValue(result, _members[i].Read(r));
+                if (_members.Length == 0 && r.ReadByte() != 0) throw new InvalidDataException();
+                foreach (var (field, member) in _members) field.SetValue(result, member.Read(r));
                 return result;
             }
             object scalar = Type.GetTypeCode(_type) switch
@@ -184,4 +179,6 @@ namespace CoCoFlow.Runtime.Core
             return _type.IsEnum ? Enum.ToObject(_type, scalar) : scalar;
         }
     }
+
+    #endregion
 }

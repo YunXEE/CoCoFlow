@@ -7,15 +7,15 @@ using System.Reflection;
 using CoCoFlow.Runtime.Core;
 
 // 图编辑器保存节点字段覆盖，标准 Host 冻结这些条目并在创建对应 Logic 时应用。
+// 数组、列表可含带集合的结构。先分配外层容器，再分配其成员，最后应用叶值。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>保存图节点覆盖的字段路径和值，由标准 freezer 转交给运行时 Logic。</summary>
     [Serializable]
     public sealed class FieldConfig : StateConfig
     {
-
-        #region Public API
-
         public string[] Values = Array.Empty<string>();
 
         /// <summary>替换该路径及子路径的节点覆盖，保留其他字段。显式 null 区别于未覆盖，不支持的类型抛出异常，已有配置保持原值。</summary>
@@ -52,9 +52,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>按指定 Logic 类型校验节点覆盖，并把独立的配置条目写入冻结快照。</summary>
         public sealed class Freezer : IConfigFreezer<FieldConfig, FieldConfigSchema>
         {
-
-            #region Public API
-
             /// <summary>选择用于验证节点覆盖的 Logic 类型，冻结时用该类型的实例检查字段与赋值。</summary>
             public Freezer(Type logicType) => this.logicType = logicType;
 
@@ -66,18 +63,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return writer.TryWriteArray(FieldConfigSchema.Values, source.Values, out diagnostic);
             }
 
-            #endregion
-
-            #region Internal Logic
-
             private readonly Type logicType;
-
-            #endregion
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal static bool ContainsPath(string entry, string path) =>
             entry.StartsWith(path + "=", StringComparison.Ordinal) ||
@@ -106,7 +93,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     Encode(path + "." + field.Name, field.GetValue(value), entries);
         }
 
-        // 数组、列表可含带集合的结构。先分配外层容器，再分配其成员，最后应用叶值。
         private static int CollectionOrder(string entry)
         {
             const string suffix = ".$count";
@@ -124,11 +110,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 if (text != "1" || type.IsValueType && inner == null) throw new FormatException("Invalid null: " + string.Join(".", path));
                 return null;
             }
-            if (inner != null)
-            {
-                type = inner;
-                value ??= Activator.CreateInstance(type);
-            }
+            type = inner ?? type;
             if (index == path.Length)
             {
                 if (!StateFields.IsConfigScalar(type)) throw new FormatException("Expected a Config leaf.");
@@ -152,25 +134,17 @@ namespace CoCoFlow.Runtime.StateGraph
             }
             FieldInfo field = type.GetField(path[index], BindingFlags.Public | BindingFlags.Instance);
             if (field == null || field.IsInitOnly) throw new FormatException("Invalid Config member: " + path[index]);
+            if (inner != null) value ??= Activator.CreateInstance(type);
             field.SetValue(value, SetPath(field.GetValue(value), field.FieldType, path, text, index + 1));
             return value;
         }
-
-        #endregion
     }
 
     /// <summary>声明存放字段配置条目数组的冻结布局。</summary>
     public struct FieldConfigSchema : IFrozenConfigSchema
     {
-
-        #region Public API
-
         public static readonly FrozenConfigArrayField<FieldConfigSchema, string> Values;
         public static readonly FrozenConfigSchema<FieldConfigSchema> Schema;
-
-        #endregion
-
-        #region Internal Logic
 
         static FieldConfigSchema()
         {
@@ -179,7 +153,7 @@ namespace CoCoFlow.Runtime.StateGraph
             builder.TryAddArrayField(id, out Values, out _);
             builder.TryFreeze(out Schema, out _);
         }
-
-        #endregion
     }
+
+    #endregion
 }

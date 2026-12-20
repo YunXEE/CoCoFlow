@@ -9,11 +9,12 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>执行场景 Operator，在回调期间授权 Outcome 与事件写入。</summary>
     internal sealed class HostOperatorRunner : IOperatorOutcomeSink, IDisposable
     {
+        #region Internal Logic
         private readonly OperatorBinding[] _operators;
         private readonly GraphInstanceId _graphInstanceId;
         private readonly ContextFrameLayout _contextLayout;
         private readonly HostOperatorClaims _claims;
-        private StateEvents _events;
+        private StateEvents _outbox;
         private PreparedContextCommit _preparedContext;
         private ulong _activeToken;
         private int _activeOperatorIndex = -1;
@@ -31,7 +32,7 @@ namespace CoCoFlow.Runtime.StateGraph
             _claims = claims;
         }
 
-        internal void BeginStep(StateEvents events) => _events = events;
+        internal void BeginStep(StateEvents outbox) => _outbox = outbox;
 
         internal int Count => _operators.Length;
         internal bool WorldMayBeDirty => _worldMayBeDirty;
@@ -149,7 +150,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 !stagedStep.IsValid ||
                 !previousContext.IsValid ||
                 !preparedContext.IsValid ||
-                _events == null)
+                _outbox == null)
             {
                 diagnostic = Error(
                     CoCoDiagnosticCode.OperatorExecutionFailed,
@@ -230,7 +231,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 _activeOperatorIndex = operatorIndex;
                 _currentOutcomeWriteCount = 0;
-                int eventCountBefore = _events.Count;
+                int outboxCountBefore = _outbox.Count;
                 _worldMayBeDirty = true;
                 bool executed;
                 try
@@ -242,7 +243,7 @@ namespace CoCoFlow.Runtime.StateGraph
                         stagedStep.OperationFrame,
                         this,
                         token);
-                    using var scope = new CoCoEventBus.Scope(_events);
+                    using var scope = new CoCoEventBus.Scope(_outbox);
                     executed = binding.Operator.TryExecute(context, out outcome);
                 }
                 catch (Exception)
@@ -255,7 +256,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     _activeOperatorIndex = -1;
                 }
 
-                int eventWrites = _events.Count - eventCountBefore;
+                int eventWrites = _outbox.Count - outboxCountBefore;
                 if (!executed ||
                     !outcome.IsValid ||
                     _outcomeWriteFault ||
@@ -381,7 +382,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private void ClearActiveTransaction()
         {
-            _events = null;
+            _outbox = null;
             _preparedContext = default;
             _activeToken = 0UL;
             _activeOperatorIndex = -1;
@@ -635,6 +636,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public Type ValueType { get; }
             public StateBlockHandle Block { get; }
         }
-
+        #endregion
     }
 }

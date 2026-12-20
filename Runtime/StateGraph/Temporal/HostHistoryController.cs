@@ -8,6 +8,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>持有历史环和已应用的预览位置，并发布准备好的历史条目。</summary>
     internal sealed class HostHistoryController : IDisposable
     {
+        #region Internal Logic
         private HostHistoryFrame _preview;
         private bool _disposed;
 
@@ -183,5 +184,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private static CoCoDiagnostic HistoryError(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Restore,
                 code == CoCoDiagnosticCode.None ? CoCoDiagnosticCode.InvalidRestoreMetadata : code, message);
+        #endregion
     }
 }

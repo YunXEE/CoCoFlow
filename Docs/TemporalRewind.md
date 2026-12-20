@@ -34,7 +34,7 @@ Graph Path/Memory, InstanceClock, and Claim state are mirrors exchanged with it 
 the same authority barrier.
 
 The Temporal Ring is not another authority and does not retain a ContextFrame.
-It contains fixed-capacity, preallocated projection payloads and immutable source
+It stores a fixed number of entries with variable-size payloads and immutable source
 metadata. Normal generation-scoped `ContextFrame.Retain()` and `Release()` remain
 valid public contracts; Temporal history simply does not use them.
 
@@ -54,14 +54,10 @@ transitive Stored/Derived dependencies are in the projection. Reset-to-default
 dependencies do not need payload bytes. Missing dependencies, incompatible
 Layout identity, or incompatible Codec configuration reject capture/restore.
 
-Each historical frame owns the encoded content of its variable-length fields.
-Strings retain their full text. Arrays and lists retain element order,
-duplicates and length. Null differs from an empty string or collection.
-An edit to the source list after a Tick does not mutate its history.
-The same value rules apply to durable saves, with a separate encoding.
-
-IntentFrame, pending or staged events, reply addresses, Trace payloads, Unity
-objects and cross-Actor consequences never enter the Ring.
+Each snapshot preserves text, array and list order, duplicates, and the
+difference between null and empty values. Later edits leave history intact.
+IntentFrame, queued events, reply addresses, Trace payloads, Unity objects, and
+cross-Actor consequences never enter the Ring.
 
 Each entry also records value-only source metadata:
 
@@ -121,7 +117,7 @@ bool TryCorrectWorld(out CoCoDiagnostic diagnostic)
 ```
 
 `HostHistoryState` exposes Mode, Capacity, Count, PreviewDepth, immutable
-current/preview metadata, rewind/restore dropped-input count, and whether the
+current/preview metadata, `RewindRestoreDropped` (currently zero), and whether the
 selection can Confirm. It does not expose mutable Frames, payload buffers,
 prepared candidates, arena handles, or long-lived history tokens.
 
@@ -196,7 +192,7 @@ Derived values, and invokes the binding with `Preview`. The logical Context,
 Graph, Clock, Claims, Revision, Epoch, Sequence and Trace remain
 unchanged. The cursor advances only after the binding succeeds.
 
-A missing or moved binding detected before Begin changes event queues rejects the
+If a configured binding is missing or has moved, Begin rejects the
 request without faulting the Host. The same preflight failure before the first
 Preview callback leaves the session clean and can still be cancelled without the
 binding. If an earlier Preview projection succeeded, losing the binding requires
@@ -226,7 +222,7 @@ validate source and selection generation
   -> validate Graph/Layout/Timeline/Clock metadata
   -> materialize Stored + Default + Derived Context candidate
   -> prepare Graph Path/Memory + Clock + Claim
-  -> prepare new-Epoch history branch head and event address invalidation
+  -> prepare new-Epoch history branch head
   -> IHostRestoreBinding.TryApply(Confirm)
   -> no-fail authority exchange
 ```
@@ -247,16 +243,9 @@ Temporal Mode to `Ready`. The next accepted positive-delta Tick resumes normal
 forward StateGraph execution.
 
 Restore itself consumes no OperationSequence or EventSequence and publishes no
-event or Trace entry. It does not call State, Condition, Transition,
-Operator, Actor capture, or Event code.
-
-## Event handling on timeline changes
-
-A rejected Temporal call leaves pending events intact. On success, Begin clears
-the existing backlog. No events enter the Host during preview. Cancel keeps
-the original Epoch and Confirm starts a new one. Neither path replays recorded
-events or reactivates an old address. Suspend also clears queued events.
-A stale reply is dropped even if the same graph is running again.
+event or Trace entry. Operator recovery applies saved state without executing
+new commands. Rejected Temporal calls preserve pending events. Suspend clears
+them and invalidates the Host address, just as Begin does.
 
 ## Failure and world Correction
 

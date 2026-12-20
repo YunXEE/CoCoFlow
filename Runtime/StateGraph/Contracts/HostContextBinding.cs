@@ -5,7 +5,8 @@ using CoCoFlow.Runtime.Core;
 // 场景组件声明自己负责的 Context 槽，Host 核对声明并在一次捕获期间提供限定的写入口。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>记录项目场景组件需要产生的槽、值类型及语义指纹。</summary>
+    #region Internal Logic
+
     internal readonly struct HostContextValueRequirement :
         IEquatable<HostContextValueRequirement>
     {
@@ -33,6 +34,27 @@ namespace CoCoFlow.Runtime.StateGraph
             unchecked((SlotId.GetHashCode() * 397) ^ (ValueType?.GetHashCode() ?? 0));
     }
 
+    internal interface IHostContextValueSink
+    {
+        bool IsActive(
+            ulong token,
+            IHostContextBinding binding);
+
+        void RejectWrite(
+            ulong token,
+            IHostContextBinding binding);
+
+        bool TryWrite<TValue>(
+            ulong token,
+            IHostContextBinding binding,
+            StateSlotId slotId,
+            in TValue value);
+    }
+
+    #endregion
+
+    #region Public API
+
     /// <summary>描述场景组件负责捕获的 Context 块与槽。</summary>
     public sealed class HostContextBindingDescriptor
     {
@@ -45,8 +67,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int ValueCount => _values.Length;
         public bool IsValid => _isValid;
         internal IReadOnlyList<HostContextValueRequirement> Values => _readOnlyValues;
-
-        #region Internal Logic
 
         internal HostContextBindingDescriptor(
             Type bindingType,
@@ -76,8 +96,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return false;
         }
-
-        #endregion
     }
 
     /// <summary>为项目组件收集槽声明并生成可核对的绑定描述。</summary>
@@ -88,8 +106,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool _isFrozen;
 
         public bool IsFrozen => _isFrozen;
-
-        #region Public API
 
         /// <summary>增加由本 Host 绑定产生的类型化槽声明。冻结后、标识无效或声明冲突时返回 false。</summary>
         public bool TryProduce<TValue>(
@@ -150,14 +166,8 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Context, code, message);
-
-        #endregion
     }
 
     /// <summary>由场景组件实现，向 Host 声明负责的槽并在捕获时提供值。</summary>
@@ -169,24 +179,6 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryCapture(
             in HostContextCaptureContext context,
             out CoCoDiagnostic diagnostic);
-    }
-
-    /// <summary>由 Host 检查本次捕获的槽所有权并接收类型化写入。</summary>
-    internal interface IHostContextValueSink
-    {
-        bool IsActive(
-            ulong token,
-            IHostContextBinding binding);
-
-        void RejectWrite(
-            ulong token,
-            IHostContextBinding binding);
-
-        bool TryWrite<TValue>(
-            ulong token,
-            IHostContextBinding binding,
-            StateSlotId slotId,
-            in TValue value);
     }
 
     /// <summary>限定场景组件在当前捕获期间可以写入的声明槽。</summary>
@@ -202,8 +194,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                _descriptor.IsValid &&
                                _sink != null &&
                                _sink.IsActive(_token, _binding);
-
-        #region Public API
 
         /// <summary>向本绑定声明的类型化槽暂存值，租约失效、槽归属或值类型不符时返回 false。</summary>
         public bool TryWrite<TValue>(
@@ -233,10 +223,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return RejectWrite();
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal HostContextWriter(
             IHostContextBinding binding,
             HostContextBindingDescriptor descriptor,
@@ -254,16 +240,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _sink?.RejectWrite(_token, _binding);
             return false;
         }
-
-        #endregion
     }
 
     /// <summary>向场景组件提供本次捕获的实例、Tick 与上一提交视图。</summary>
     public readonly struct HostContextCaptureContext
     {
-
-        #region Public API
-
         public GraphInstanceId GraphInstanceId { get; }
         public TickFrame TickFrame { get; }
         public ContextFrameReadView PreviousContext { get; }
@@ -272,10 +253,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                TickFrame.IsValid &&
                                PreviousContext.IsValid &&
                                Writer.IsValid;
-
-        #endregion
-
-        #region Internal Logic
 
         internal HostContextCaptureContext(
             GraphInstanceId graphInstanceId,
@@ -288,7 +265,7 @@ namespace CoCoFlow.Runtime.StateGraph
             PreviousContext = previousContext;
             Writer = writer;
         }
-
-        #endregion
     }
+
+    #endregion
 }

@@ -9,6 +9,7 @@ namespace CoCoFlow.Runtime.Camera
     [AddComponentMenu("CoCoFlow/Camera/Camera Intent")]
     public sealed partial class CameraIntent : MonoBehaviour, CameraIntentContract
     {
+        #region Internal Logic
         [SerializeField] private CameraDirector director;
 
         private bool Sample()
@@ -17,13 +18,11 @@ namespace CoCoFlow.Runtime.Camera
             Transform output = director.OutputCamera.transform;
             Vector3 position = output.position;
             Vector3 rotation = output.eulerAngles;
-            PositionX = position.x;
-            PositionY = position.y;
-            PositionZ = position.z;
-            RotationX = rotation.x;
-            RotationY = rotation.y;
-            RotationZ = rotation.z;
+            (PositionX, PositionY, PositionZ) = (position.x, position.y, position.z);
+            (RotationX, RotationY, RotationZ) = (rotation.x, rotation.y, rotation.z);
             return true;
         }
+
+        #endregion
     }
 }

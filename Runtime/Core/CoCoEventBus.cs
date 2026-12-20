@@ -6,6 +6,8 @@ using System.Collections.Generic;
 // 总线在主线程按事件类型同步派发，并按订阅优先级决定回调顺序。
 namespace CoCoFlow.Runtime.Core
 {
+    #region Public API
+
     /// <summary>处理一条事件的独立数据副本。</summary>
     public delegate void CoCoEventCallback<T>(in T value);
 
@@ -30,53 +32,11 @@ namespace CoCoFlow.Runtime.Core
         public override int GetHashCode() => _key == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_key);
     }
 
-    internal interface ICoCoEventSink
-    {
-        void Stage<T>(T value, CoCoEventAddress? to, CoCoEventAddress? replyTo);
-    }
-
-    internal interface ICoCoEventReceiver
-    {
-        void Accept<T>(T value, CoCoEventAddress? to, CoCoEventAddress? replyTo);
-    }
-
     /// <summary>在主线程按订阅优先级派发事件，以弱引用持有监听者。</summary>
     public static class CoCoEventBus
     {
-        internal static Predicate<object> IsDestroyedListener { get; set; }
-
-        private static readonly List<ICoCoEventReceiver> Receivers = new List<ICoCoEventReceiver>();
-        internal static void AddReceiver(ICoCoEventReceiver receiver) => Receivers.Add(receiver);
-        internal static void RemoveReceiver(ICoCoEventReceiver receiver) => Receivers.Remove(receiver);
-
-        // 只有当前同步调用栈可以写入候选帧，异步延续不继承发件权限。
-        [ThreadStatic] private static ICoCoEventSink _sink;
-        [ThreadStatic] private static CoCoEventAddress? _sender;
-
-        internal readonly struct Scope : IDisposable
-        {
-            private readonly ICoCoEventSink _previousSink;
-            private readonly CoCoEventAddress? _previousSender;
-
-            internal Scope(ICoCoEventSink sink, CoCoEventAddress? sender = null)
-            {
-                _previousSink = _sink;
-                _previousSender = _sender;
-                _sink = sink;
-                _sender = sender;
-            }
-
-            public void Dispose()
-            {
-                _sink = _previousSink;
-                _sender = _previousSender;
-            }
-        }
-
-        #region Public API
-
         /// <summary>当前回调所收事件的回信地址。回调外或来件未附地址时为空。</summary>
-        public static CoCoEventAddress? Sender => _sender;
+        public static CoCoEventAddress? Sender => _current.Sender;
 
         /// <summary>以弱引用订阅事件并返回回信地址。调用方须持有监听者。优先级高的先执行，同级按订阅顺序执行。</summary>
         /// <remarks>派发期间新增的同类型订阅在最外层派发结束后生效。</remarks>
@@ -84,6 +44,7 @@ namespace CoCoFlow.Runtime.Core
         {
             if (listener == null) return default;
             CoCoDataValue.For(typeof(T));
+
             var list = EventContext<T>.Subscribers;
             int index = Find(list, listener);
             if (index >= 0) return list[index].Address;
@@ -94,11 +55,18 @@ namespace CoCoFlow.Runtime.Core
             var newNode = new EventContext<T>.SubNode
             {
                 Priority = priority,
-                ListenerRef = new WeakReference<ICoCoEventListener<T>>(listener)
+                ListenerRef = new WeakReference<ICoCoEventListener<T>>(listener),
+                IsPendingRemove = false
             };
 
-            if (EventContext<T>.IsBroadcasting) pending.Add(newNode);
-            else InsertIntoSubscribers(newNode);
+            if (EventContext<T>.IsBroadcasting)
+            {
+                pending.Add(newNode);
+            }
+            else
+            {
+                InsertIntoSubscribers(newNode);
+            }
             return newNode.Address;
         }
 
@@ -106,6 +74,7 @@ namespace CoCoFlow.Runtime.Core
         public static void Unsubscribe<T>(ICoCoEventListener<T> listener)
         {
             if (listener == null) return;
+
             var pending = EventContext<T>.PendingAdds;
             int index = Find(pending, listener);
             if (index >= 0) pending.RemoveAt(index);
@@ -127,9 +96,9 @@ namespace CoCoFlow.Runtime.Core
         public static void Publish<T>(T value, CoCoEventAddress? to = null, CoCoEventAddress? replyTo = null)
         {
             CoCoDataValue.For(typeof(T));
-            if (_sink != null)
+            if (_current.Sink != null)
             {
-                _sink.Stage(value, to, replyTo);
+                _current.Sink.Stage(value, to, replyTo);
                 return;
             }
 
@@ -137,6 +106,7 @@ namespace CoCoFlow.Runtime.Core
             var snapshot = CoCoDataValue.Copy(value);
             EventContext<T>.BroadcastDepth++;
             var list = EventContext<T>.Subscribers;
+
             try
             {
                 // 先让所有 Host 记录收件顺序，防止普通回调中的嵌套发布超车。
@@ -144,36 +114,72 @@ namespace CoCoFlow.Runtime.Core
                 for (int i = 0; i < list.Count; i++)
                 {
                     var node = list[i];
-                    if (node.IsPendingRemove || (to.HasValue && !node.Address.Equals(to.Value))) continue;
-                    if (!node.ListenerRef.TryGetTarget(out var listener) || IsDestroyedListener?.Invoke(listener) == true)
+                    if (node.IsPendingRemove) continue;
+                    if (to.HasValue && !node.Address.Equals(to.Value)) continue;
+
+                    if (node.ListenerRef.TryGetTarget(out var listener))
+                    {
+                        if (IsDestroyedListener?.Invoke(listener) == true)
+                        {
+                            MarkNodeForRemoval(i, ref node);
+                            continue;
+                        }
+                        var copy = CoCoDataValue.Copy(snapshot);
+                        try
+                        {
+                            using var scope = new Scope(null, replyTo);
+                            listener.OnEvent(in copy);
+                        }
+                        catch (Exception ex)
+                        {
+                            string error = $"[EventBus] 执行 {typeof(T).Name} 回调时发生异常: {ex}";
+                            if (typeof(T) == typeof(CoCoLogEvent)) CoCoLog.ErrorSink?.Invoke(error);
+                            else CoCoLog.Error(error);
+                        }
+                    }
+                    else
                     {
                         MarkNodeForRemoval(i, ref node);
-                        continue;
-                    }
-                    var copy = CoCoDataValue.Copy(snapshot);
-                    try
-                    {
-                        using var scope = new Scope(null, replyTo);
-                        listener.OnEvent(in copy);
-                    }
-                    catch (Exception ex)
-                    {
-                        string error = $"[EventBus] 执行 {typeof(T).Name} 回调时发生异常: {ex}";
-                        if (typeof(T) == typeof(CoCoLogEvent)) CoCoLog.ErrorSink?.Invoke(error);
-                        else CoCoLog.Error(error);
                     }
                 }
             }
             finally
             {
-                if (--EventContext<T>.BroadcastDepth == 0 &&
-                    (EventContext<T>.PendingAdds.Count > 0 || EventContext<T>.NeedsCleanup)) Flush<T>();
+                EventContext<T>.BroadcastDepth--;
+                if (EventContext<T>.BroadcastDepth == 0)
+                {
+                    if (EventContext<T>.PendingAdds.Count > 0 || EventContext<T>.NeedsCleanup)
+                    {
+                        Flush<T>();
+                    }
+                }
             }
         }
 
         #endregion
 
+        // 只有当前同步调用栈可以写入候选帧，异步延续不继承发件权限。
         #region Internal Logic
+
+        [ThreadStatic] private static (ICoCoEventSink Sink, CoCoEventAddress? Sender) _current;
+        internal static Predicate<object> IsDestroyedListener { get; set; }
+
+        private static readonly List<ICoCoEventReceiver> Receivers = new List<ICoCoEventReceiver>();
+        internal static void AddReceiver(ICoCoEventReceiver receiver) => Receivers.Add(receiver);
+        internal static void RemoveReceiver(ICoCoEventReceiver receiver) => Receivers.Remove(receiver);
+
+        internal readonly struct Scope : IDisposable
+        {
+            private readonly (ICoCoEventSink Sink, CoCoEventAddress? Sender) _previous;
+
+            internal Scope(ICoCoEventSink sink, CoCoEventAddress? sender = null)
+            {
+                _previous = _current;
+                _current = (sink, sender);
+            }
+
+            public void Dispose() => _current = _previous;
+        }
 
         private static int Find<T>(List<EventContext<T>.SubNode> list, ICoCoEventListener<T> listener)
         {
@@ -250,7 +256,17 @@ namespace CoCoFlow.Runtime.Core
                 pendingAdds.Clear();
             }
         }
-
-        #endregion
     }
+
+    internal interface ICoCoEventSink
+    {
+        void Stage<T>(T value, CoCoEventAddress? to, CoCoEventAddress? replyTo);
+    }
+
+    internal interface ICoCoEventReceiver
+    {
+        void Accept<T>(T value, CoCoEventAddress? to, CoCoEventAddress? replyTo);
+    }
+
+    #endregion
 }

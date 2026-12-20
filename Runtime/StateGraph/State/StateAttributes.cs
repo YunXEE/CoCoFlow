@@ -3,6 +3,7 @@ using System;
 // 玩法在 Logic、字段及属性上声明状态名、进度、输入和配置。标准 Provider 在启动前扫描这些标记。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
     /// <summary>指示标准绑定在回调前将该步的输入载荷注入属性。</summary>
     [AttributeUsage(AttributeTargets.Property, Inherited = false)]
     public sealed class IntentAttribute : Attribute
@@ -40,4 +41,5 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>标记随激活记忆捕获和还原的纯数据玩法字段。</summary>
     public sealed class MemoryAttribute : StateMemoryAttribute { }
+    #endregion
 }

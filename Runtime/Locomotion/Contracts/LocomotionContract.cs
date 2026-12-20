@@ -5,25 +5,41 @@ using CoCoFlow.Runtime.StateGraph;
 // State 通过移动合同写入平移、跳跃和施力，移动 Operator 按预定义字段和标识应用本步输出。
 namespace CoCoFlow.Runtime.Locomotion.Contracts
 {
+    #region Public API
+
     /// <summary>让 State 逐步写入移动速度、跳跃或施力，由 LocomotionOperator 消费。</summary>
     public interface ILocomotionOperation : IOperation<Continuous>
     {
-        float MoveX { get; set; }
-        float MoveZ { get; set; }
-        float ForcedX { get; set; }
-        float ForcedZ { get; set; }
-        bool UseGravity { get; set; }
-        float GravityScale { get; set; }
-        bool JumpRequested { get; set; }
-        bool LaunchForced { get; set; }
-        float VerticalImpulse { get; set; }
-        float LookX { get; set; }
-        float LookZ { get; set; }
-        bool InstantRotation { get; set; }
-        bool TeleportRequested { get; set; }
+                float MoveX { get; set; }
+
+                float MoveZ { get; set; }
+
+                float ForcedX { get; set; }
+
+                float ForcedZ { get; set; }
+
+                bool UseGravity { get; set; }
+
+                float GravityScale { get; set; }
+
+                bool JumpRequested { get; set; }
+
+                bool LaunchForced { get; set; }
+
+                float VerticalImpulse { get; set; }
+
+                float LookX { get; set; }
+
+                float LookZ { get; set; }
+
+                bool InstantRotation { get; set; }
+
+                bool TeleportRequested { get; set; }
+
         float TeleportX { get; set; }
         float TeleportY { get; set; }
         float TeleportZ { get; set; }
+
         float TeleportRotationX { get; set; }
         float TeleportRotationY { get; set; }
         float TeleportRotationZ { get; set; }
@@ -46,52 +62,6 @@ namespace CoCoFlow.Runtime.Locomotion.Contracts
         public float RotationQZ;
         public float RotationQW;
         public bool IsGrounded;
-    }
-
-    /// <summary>为移动操作、Operator 和可恢复状态槽提供固定标识。</summary>
-    public static class LocoContractIds
-    {
-        private const ulong High = 0x434F434F4C4F434FUL;
-
-        public const ulong OperationSemanticFingerprint = 0x4C4F434F00001001UL;
-
-        public static OperationId OperationId { get; }
-        public static OperatorId OperatorId { get; }
-        public static StateBlockId StateBlockId { get; }
-        public static StateSlotId StateSlotId { get; }
-
-        #region Internal Logic
-
-        static LocoContractIds()
-        {
-            if (!OperationId.TryCreate(
-                    High,
-                    1UL,
-                    out OperationId operationId) ||
-                !OperatorId.TryCreate(
-                    High,
-                    2UL,
-                    out OperatorId operatorId) ||
-                !StateBlockId.TryCreate(
-                    High,
-                    3UL,
-                    out StateBlockId blockId) ||
-                !StateSlotId.TryCreate(
-                    High,
-                    4UL,
-                    out StateSlotId slotId))
-            {
-                throw new InvalidOperationException(
-                    "Locomotion contract ids must be valid.");
-            }
-
-            OperationId = operationId;
-            OperatorId = operatorId;
-            StateBlockId = blockId;
-            StateSlotId = slotId;
-        }
-
-        #endregion
     }
 
     /// <summary>约定移动 Operation 各字段在帧布局中的索引。</summary>
@@ -135,5 +105,53 @@ namespace CoCoFlow.Runtime.Locomotion.Contracts
             operation.LaunchForced = true;
             operation.VerticalImpulse = verticalImpulse;
         }
+    }
+
+    /// <summary>为移动操作、Operator 和可恢复状态槽提供固定标识。</summary>
+    public static class LocoContractIds
+    {
+        public const ulong OperationSemanticFingerprint = 0x4C4F434F00001001UL;
+
+        public static OperationId OperationId { get; }
+        public static OperatorId OperatorId { get; }
+        public static StateBlockId StateBlockId { get; }
+        public static StateSlotId StateSlotId { get; }
+
+        #endregion
+
+        #region Internal Logic
+
+        private const ulong High = 0x434F434F4C4F434FUL;
+
+        static LocoContractIds()
+        {
+            if (!OperationId.TryCreate(
+                    High,
+                    1UL,
+                    out OperationId operationId) ||
+                !OperatorId.TryCreate(
+                    High,
+                    2UL,
+                    out OperatorId operatorId) ||
+                !StateBlockId.TryCreate(
+                    High,
+                    3UL,
+                    out StateBlockId blockId) ||
+                !StateSlotId.TryCreate(
+                    High,
+                    4UL,
+                    out StateSlotId slotId))
+            {
+                throw new InvalidOperationException(
+                    "Locomotion contract ids must be valid.");
+            }
+
+            OperationId = operationId;
+            OperatorId = operatorId;
+            StateBlockId = blockId;
+            StateSlotId = slotId;
+        }
+
+        #endregion
     }
 }

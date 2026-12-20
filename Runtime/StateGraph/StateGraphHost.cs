@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>选择由 Update、FixedUpdate 或显式调用推进此宿主。</summary>
     internal enum StateGraphDriver
     {
@@ -14,13 +15,13 @@ namespace CoCoFlow.Runtime.StateGraph
         ExperimentalParallelUpdate = 3,
         ExperimentalParallelFixedUpdate = 4
     }
+    #endregion
 
+    #region Public API
     /// <summary>将场景组件绑定到一个独立的图实例，持有该实例的事务、事件订阅与历史。</summary>
     [DisallowMultipleComponent]
     public sealed class StateGraphHost : MonoBehaviour
     {
-        #region Public API
-
         /// <summary>Inspector 中配置的图资产，各实例分别持有运行状态。</summary>
         public StateGraphAsset StateGraphAsset => stateGraphAsset;
 
@@ -330,10 +331,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return result;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         [SerializeField] private StateGraphAsset stateGraphAsset;
         [SerializeField] private StateGraphDriver driver = StateGraphDriver.Update;
@@ -2216,7 +2213,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             public bool IsCommitCancellationRequested => _host._destroyRequested;
         }
-
-        #endregion
     }
+    #endregion
 }

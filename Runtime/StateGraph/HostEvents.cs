@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 
+// 仅对图中实际监听的类型收件。是否活跃由下一拍的状态路径决定。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    // 仅对图中实际监听的类型收件。是否活跃由下一拍的状态路径决定。
     internal sealed class HostEvents : ICoCoEventReceiver, IDisposable
     {
+        #region Internal Logic
         private readonly StateGraphHost _host;
         private readonly HashSet<Type> _listeners;
         private readonly StateEvents _events;
@@ -19,21 +20,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _events = events;
             _capacity = capacity;
             if (_listeners.Count != 0) CoCoEventBus.AddReceiver(this);
-        }
-
-        internal static HashSet<Type> FindListeners(CompiledStateGraph graph)
-        {
-            var result = new HashSet<Type>();
-            foreach (var layer in graph.Layers)
-            foreach (var state in layer.States)
-            foreach (var contract in state.Descriptor.LogicType.GetInterfaces())
-            {
-                if (!contract.IsGenericType || contract.GetGenericTypeDefinition() != typeof(ICoCoEventListener<>)) continue;
-                var payload = contract.GetGenericArguments()[0];
-                CoCoDataValue.For(payload);
-                result.Add(payload);
-            }
-            return result;
         }
 
         internal bool Listens<T>() => _listeners.Contains(typeof(T));
@@ -59,5 +45,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoEventBus.RemoveReceiver(this);
             Invalidate();
         }
+        #endregion
     }
 }

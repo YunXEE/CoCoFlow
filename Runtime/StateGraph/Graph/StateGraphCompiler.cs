@@ -5,6 +5,8 @@ using CoCoFlow.Runtime.Core;
 // Host 和图编辑器调用纯编译器，验证拓扑、描述符和布局，返回可共享的图或带位置的诊断。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>汇总编译诊断和成功时可被实例使用的不可变图。</summary>
     public sealed class StateGraphCompileResult
     {
@@ -31,8 +33,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #region Internal Logic
-
         internal StateGraphCompileResult(
             CompiledStateGraph graph,
             ulong contentFingerprint,
@@ -42,11 +42,12 @@ namespace CoCoFlow.Runtime.StateGraph
             ContentFingerprint = contentFingerprint;
             _diagnostics = Array.AsReadOnly((GraphDiagnostic[])diagnostics.Clone());
         }
-
-        #endregion
     }
 
-    /// <summary>验证纯图输入和冻结目录，并产出可共享的运行拓扑。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal sealed class StateGraphCompiler
     {
         public const uint CurrentSchemaVersion = 1U;
@@ -72,7 +73,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 context.Diagnostics.ToArray());
         }
 
-        /// <summary>保存一次编译中的源索引、诊断和要件汇总。</summary>
         private sealed class CompilationContext
         {
             private readonly StateGraphSource _source;
@@ -1411,7 +1411,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>从实际的图合同计算各输入、输出和数据帧的布局标识。</summary>
     internal static class GraphLayoutIdentity
     {
         public static FrameLayoutId Create<T>(
@@ -1451,4 +1450,6 @@ namespace CoCoFlow.Runtime.StateGraph
             GraphCatalogHash.Add(ref low, value ^ 0xA0761D6478BD642FUL);
         }
     }
+
+    #endregion
 }

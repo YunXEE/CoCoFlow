@@ -7,12 +7,11 @@ using System.Runtime.InteropServices;
 // 图状态生产方和 Operator 从框架提供的视图读取候选活动路径、输出和上一份已提交的 Context。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>表示一个节点在提交帧中的激活身份、路径标志、时间和项目状态值。</summary>
     public readonly struct GraphStateRecord<TState> : IEquatable<GraphStateRecord<TState>>
     {
-
-        #region Public API
-
         public LayerId LayerId { get; }
         public StateId StateId { get; }
         public bool IsOnActivePath { get; }
@@ -133,10 +132,6 @@ namespace CoCoFlow.Runtime.StateGraph
             GraphStateRecord<TState> left,
             GraphStateRecord<TState> right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private GraphStateRecord(
             LayerId layerId,
             StateId stateId,
@@ -161,8 +156,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static bool IsFiniteNonNegative(double value) =>
             !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0d;
-
-        #endregion
     }
 
     /// <summary>在激活记忆与 Context 中可保存的状态值之间执行捕获和恢复。</summary>
@@ -199,9 +192,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>保存一项 Operator 占用的持有者及其激活身份，供下一步或恢复使用。</summary>
     public readonly struct OperatorClaimState : IEquatable<OperatorClaimState>
     {
-
-        #region Public API
-
         public OperatorClaimId ClaimId { get; }
         public OperationId OperationId { get; }
         public OperatorId OwnerOperatorId { get; }
@@ -286,10 +276,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperatorClaimState left,
             OperatorClaimState right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private OperatorClaimState(
             OperatorClaimId claimId,
             OperationId operationId,
@@ -301,24 +287,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OwnerOperatorId = ownerOperatorId;
             ActivationId = activationId;
         }
-
-        #endregion
-    }
-
-    /// <summary>在候选令牌有效时提供活动叶与图状态记录。</summary>
-    internal interface IStagedGraphReadSource
-    {
-        bool IsActive(ulong token);
-
-        bool TryGetActiveLeaf(
-            ulong token,
-            LayerId layerId,
-            out StateId stateId);
-
-        bool TryGetState<TState>(
-            ulong token,
-            StateId stateId,
-            out GraphStateRecord<TState> state);
     }
 
     /// <summary>让 Context 生产方在准备阶段读取同一候选的图状态。</summary>
@@ -328,8 +296,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly ulong _token;
 
         public bool IsValid => _source != null && _source.IsActive(_token);
-
-        #region Public API
 
         /// <summary>读取候选中指定层的当前活动叶，视图失效或层不存在时返回 false。</summary>
         public bool TryGetActiveLeaf(
@@ -359,10 +325,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return _source.TryGetState(_token, stateId, out state) && state.IsValid;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal StagedGraphReadView(
             IStagedGraphReadSource source,
             ulong token)
@@ -370,16 +332,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _source = source;
             _token = token;
         }
-
-        #endregion
     }
 
     /// <summary>向图槽生产方提供当前实例、上一提交及本步的图与 Operation 视图。</summary>
     public readonly struct GraphContextCaptureContext
     {
-
-        #region Public API
-
         public GraphInstanceId GraphInstanceId { get; }
         public TickFrame TickFrame { get; }
         public ContextFrameReadView PreviousContext { get; }
@@ -412,10 +369,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return OperationFrame.TryGet(handle, out entry);
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal GraphContextCaptureContext(
             GraphInstanceId graphInstanceId,
             in TickFrame tickFrame,
@@ -429,8 +382,6 @@ namespace CoCoFlow.Runtime.StateGraph
             StagedGraph = stagedGraph;
             OperationFrame = operationFrame;
         }
-
-        #endregion
     }
 
     /// <summary>区分帧头描述的输入、输出和 Context 数据。</summary>
@@ -508,9 +459,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>将步进身份与帧种类、布局标识关联，供读写两端校验。</summary>
     public readonly struct StateFlowFrameHeader : IEquatable<StateFlowFrameHeader>
     {
-
-        #region Public API
-
         public StateFlowFrameIdentity Identity { get; }
         public FrameLayoutId LayoutId { get; }
         public uint LayoutVersion { get; }
@@ -600,10 +548,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(StateFlowFrameHeader left, StateFlowFrameHeader right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private StateFlowFrameHeader(
             StateFlowFrameIdentity identity,
             FrameLayoutId layoutId,
@@ -617,8 +561,6 @@ namespace CoCoFlow.Runtime.StateGraph
             LayoutSchemaHash = layoutSchemaHash;
             TickFrame = tickFrame;
         }
-
-        #endregion
     }
 
     /// <summary>记录某一实例已经成功提交的 Context 修订号。</summary>
@@ -657,9 +599,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>保存 Context 的生成方式及恢复所依据的帧身份。</summary>
     public readonly struct ContextFrameOrigin : IEquatable<ContextFrameOrigin>
     {
-
-        #region Public API
-
         public ContextFrameOriginKind Kind { get; }
         public GraphInstanceId SourceGraphInstanceId { get; }
         public TimelineEpoch SourceTimelineEpoch { get; }
@@ -706,10 +645,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>为哈希集合计算与<c>Kind</c>、<c>SourceGraphInstanceId</c>、<c>SourceTimelineEpoch</c>、<c>SourceTick</c>、<c>SourceRevision</c>的相等判定一致的散列值。</summary>
         public override int GetHashCode() => unchecked(((int)Kind * 397) ^ SourceRevision.GetHashCode());
 
-        #endregion
-
-        #region Internal Logic
-
         private ContextFrameOrigin(
             ContextFrameOriginKind kind,
             GraphInstanceId sourceGraphInstanceId,
@@ -738,8 +673,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 sourceRevision);
             return origin.IsValid ? origin : default;
         }
-
-        #endregion
     }
 
     /// <summary>提供按类型化槽读取 Context 数据的公共合同。</summary>
@@ -752,21 +685,9 @@ namespace CoCoFlow.Runtime.StateGraph
         T Read<T>(StateSlot<T> slot);
     }
 
-    /// <summary>向回调提供指定代次的已提交槽值和帧头，帧存储本身由实例管理。</summary>
-    internal interface ICommittedContextReadSource
-    {
-        StateFlowFrameHeader Header { get; }
-        ContextRevision Revision { get; }
-        ContextFrameOrigin Origin { get; }
-        bool IsAlive(ulong generation);
-        TValue Read<TValue>(StateSlot<TValue> slot);
-    }
-
     /// <summary>框架传给回调的上一提交视图，首次提交前读取布局默认值。</summary>
     public readonly struct ContextFrameReadView : IContextFrame, IEquatable<ContextFrameReadView>
     {
-        #region Public API
-
         public StateFlowFrameHeader Header => HasCommittedFrame ? _source.Header : default;
         public ContextRevision Revision => HasCommittedFrame ? _source.Revision : default;
         public ContextFrameOrigin Origin => HasCommittedFrame ? _source.Origin : default;
@@ -800,10 +721,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>两端来自不同布局、存储或代次时返回 true。</summary>
         public static bool operator !=(ContextFrameReadView left, ContextFrameReadView right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private readonly ContextFrameLayout _layout;
         private readonly ICommittedContextReadSource _source;
         private readonly ulong _generation;
@@ -815,7 +732,35 @@ namespace CoCoFlow.Runtime.StateGraph
             _source = source;
             _generation = generation;
         }
-
-        #endregion
     }
+
+    #endregion
+
+    #region Internal Logic
+
+    internal interface IStagedGraphReadSource
+    {
+        bool IsActive(ulong token);
+
+        bool TryGetActiveLeaf(
+            ulong token,
+            LayerId layerId,
+            out StateId stateId);
+
+        bool TryGetState<TState>(
+            ulong token,
+            StateId stateId,
+            out GraphStateRecord<TState> state);
+    }
+
+    internal interface ICommittedContextReadSource
+    {
+        StateFlowFrameHeader Header { get; }
+        ContextRevision Revision { get; }
+        ContextFrameOrigin Origin { get; }
+        bool IsAlive(ulong generation);
+        TValue Read<TValue>(StateSlot<TValue> slot);
+    }
+
+    #endregion
 }

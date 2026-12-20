@@ -5,838 +5,10 @@ using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.Core;
 
 // 实例管理 Context 帧存储、写入租约以及提交和恢复凭据，Host 在整步屏障应用准备好的结果。
+// 变长槽只共享已封存的字节。读取时解码到本次调用的独立值。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>提供某一投影恢复 Context 时所需的帧身份和槽值。</summary>
-    internal readonly struct ProjectionRestoreSource
-    {
-        public ProjectionRestoreSource(
-            GraphInstanceId graphInstanceId,
-            TimelineId timelineId,
-            ClockDomainId clockDomainId,
-            ExecutionSequence executionSequence,
-            TimelineEpoch timelineEpoch,
-            TimelineTick tick,
-            ContextRevision revision)
-        {
-            GraphInstanceId = graphInstanceId;
-            TimelineId = timelineId;
-            ClockDomainId = clockDomainId;
-            ExecutionSequence = executionSequence;
-            TimelineEpoch = timelineEpoch;
-            Tick = tick;
-            Revision = revision;
-        }
-
-        public GraphInstanceId GraphInstanceId { get; }
-        public TimelineId TimelineId { get; }
-        public ClockDomainId ClockDomainId { get; }
-        public ExecutionSequence ExecutionSequence { get; }
-        public TimelineEpoch TimelineEpoch { get; }
-        public TimelineTick Tick { get; }
-        public ContextRevision Revision { get; }
-        public bool IsValid => GraphInstanceId.IsValid && TimelineId.IsValid &&
-                               ClockDomainId.IsValid && Revision.IsValid;
-    }
-
-    /// <summary>按布局和 codec 编解码指定投影的数据，并核验恢复身份。</summary>
-    internal sealed class ContextProjectionCodec
-    {
-        private const uint Magic = 0x43434650U;
-        private const uint FormatVersion = 2U;
-        private const int HeaderSize = 108;
-        private const int EntryHeaderSize = 48;
-
-        private readonly ContextFrameLayout _layout;
-        private readonly ContextCodecRegistry _registry;
-        private readonly ProjectionSlotBinding[] _bindings;
-
-        private ContextProjectionCodec(
-            ContextFrameLayout layout,
-            ContextCodecRegistry registry,
-            ContextProjection projection,
-            ProjectionSlotBinding[] bindings,
-            int maxEncodedSize)
-        {
-            _layout = layout;
-            _registry = registry;
-            Projection = projection;
-            _bindings = bindings;
-            MaxEncodedSize = maxEncodedSize;
-        }
-
-        public ContextFrameLayout Layout => _layout;
-        public ContextProjection Projection { get; }
-        public int MaxEncodedSize { get; }
-
-        public static bool TryCreate(
-            ContextFrameLayout layout,
-            ContextCodecRegistry registry,
-            ContextProjection projection,
-            out ContextProjectionCodec codec,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            if (layout == null ||
-                (projection != ContextProjection.Temporal &&
-                 projection != ContextProjection.Durable))
-            {
-                codec = null;
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                return false;
-            }
-
-            if (registry == null || !registry.IsFrozen)
-            {
-                codec = null;
-                diagnosticCode = CoCoDiagnosticCode.RegistryNotFrozen;
-                return false;
-            }
-
-            if (!layout.HasProjectionDependencyClosure(projection))
-            {
-                codec = null;
-                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            var bindings = new List<ProjectionSlotBinding>();
-            long maxEncodedSize = HeaderSize;
-            for (int index = 0; index < layout.Slots.Count; index++)
-            {
-                StateSlotDescriptor slot = layout.Slots[index];
-                if ((slot.Projection & projection) == 0 ||
-                    slot.RestorePolicy != ContextRestorePolicy.Stored)
-                {
-                    continue;
-                }
-
-                IContextValueCodecAdapter adapter = null;
-                int maxValueSize = slot.ByteSize;
-                if (slot.Codec.UsesCustomCodec)
-                {
-                    if (!registry.TryResolve(
-                            slot.Codec,
-                            slot.ValueType,
-                            out adapter,
-                            out diagnosticCode))
-                    {
-                        codec = null;
-                        return false;
-                    }
-
-                    maxValueSize = adapter.MaxEncodedSize;
-                }
-
-                maxEncodedSize += EntryHeaderSize + (long)maxValueSize;
-                if (maxEncodedSize > int.MaxValue)
-                {
-                    codec = null;
-                    diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                    return false;
-                }
-
-                bindings.Add(new ProjectionSlotBinding(slot, adapter, maxValueSize));
-            }
-
-            codec = new ContextProjectionCodec(
-                layout,
-                registry,
-                projection,
-                bindings.ToArray(),
-                (int)maxEncodedSize);
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        internal int RequiredSize(ContextBuffer buffer)
-        {
-            int size = MaxEncodedSize;
-            if (buffer.Variable)
-                foreach (var binding in _bindings)
-                    if (binding.Variable) size = checked(size + buffer.Payload(binding.Slot.ByteOffset).Length);
-            return size;
-        }
-
-        public bool TryEncode(
-            ContextFrame frame,
-            Span<byte> destination,
-            out int bytesWritten,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            bytesWritten = 0;
-            if (!frame.IsAlive || !_layout.IsSameInstance(frame.Layout) ||
-                !frame.Header.HasExactLayoutIdentity ||
-                !_layout.HasExactIdentity(
-                    frame.Header.LayoutId,
-                    frame.Header.LayoutVersion,
-                    frame.Header.LayoutSchemaHash))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameHandle;
-                return false;
-            }
-
-            return TryEncodeCore(
-                frame.Header,
-                frame.Revision,
-                frame.Buffer,
-                destination,
-                out bytesWritten,
-                out diagnosticCode);
-        }
-
-        internal bool TryEncodeFinalized(
-            StateFlowFrameHeader header,
-            ContextRevision revision,
-            ContextBuffer buffer,
-            Span<byte> destination,
-            out int bytesWritten,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            bytesWritten = 0;
-            if (buffer == null ||
-                buffer.Length != _layout.ByteSize ||
-                !header.IsValid ||
-                header.Identity.Kind != StateFlowFrameKind.Context ||
-                !header.HasExactLayoutIdentity ||
-                !_layout.HasExactIdentity(
-                    header.LayoutId,
-                    header.LayoutVersion,
-                    header.LayoutSchemaHash) ||
-                !revision.IsValid)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameHandle;
-                return false;
-            }
-
-            return TryEncodeCore(
-                header,
-                revision,
-                buffer,
-                destination,
-                out bytesWritten,
-                out diagnosticCode);
-        }
-
-        private bool TryEncodeCore(
-            StateFlowFrameHeader header,
-            ContextRevision revision,
-            ContextBuffer buffer,
-            Span<byte> destination,
-            out int bytesWritten,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            bytesWritten = 0;
-            if (destination.Length < RequiredSize(buffer))
-            {
-                diagnosticCode = CoCoDiagnosticCode.CommitPreparationFailed;
-                return false;
-            }
-
-            int cursor = 0;
-            StateFlowBinary.WriteUInt32(destination, ref cursor, Magic);
-            StateFlowBinary.WriteUInt32(destination, ref cursor, FormatVersion);
-            StateFlowBinary.WriteUInt32(destination, ref cursor, (uint)Projection);
-            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.LayoutId.High);
-            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.LayoutId.Low);
-            StateFlowBinary.WriteUInt32(destination, ref cursor, _layout.Version);
-            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.SchemaHash);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.Identity.GraphInstanceId.Value);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.TickFrame.TimelineId.High);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.TickFrame.TimelineId.Low);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.TickFrame.ClockDomainId.Value);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.TickFrame.ExecutionSequence.Value);
-            StateFlowBinary.WriteUInt64(
-                destination,
-                ref cursor,
-                header.Identity.TimelineEpoch.Value);
-            StateFlowBinary.WriteUInt64(destination, ref cursor, header.Identity.Tick.Value);
-            StateFlowBinary.WriteUInt64(destination, ref cursor, revision.Value);
-            StateFlowBinary.WriteUInt32(destination, ref cursor, (uint)_bindings.Length);
-
-            for (int index = 0; index < _bindings.Length; index++)
-            {
-                ProjectionSlotBinding binding = _bindings[index];
-                StateSlotDescriptor slot = binding.Slot;
-                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.SlotId.High);
-                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.SlotId.Low);
-                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.Codec.CodecId.High);
-                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.Codec.CodecId.Low);
-                StateFlowBinary.WriteUInt32(destination, ref cursor, slot.Codec.Version);
-                StateFlowBinary.WriteUInt64(destination, ref cursor, binding.ValueTypeHash);
-                int lengthOffset = cursor;
-                StateFlowBinary.WriteUInt32(destination, ref cursor, 0U);
-
-                int payloadLength;
-                if (binding.Variable)
-                {
-                    var data = buffer.Payload(slot.ByteOffset);
-                    data.AsSpan().CopyTo(destination.Slice(cursor));
-                    payloadLength = data.Length;
-                }
-                else if (binding.Adapter == null)
-                {
-                    payloadLength = slot.ByteSize;
-                    new ReadOnlySpan<byte>(buffer.Bytes, slot.ByteOffset, slot.ByteSize)
-                        .CopyTo(destination.Slice(cursor, slot.ByteSize));
-                }
-                else if (!binding.Adapter.TryEncode(
-                             buffer,
-                             slot.ByteOffset,
-                             destination.Slice(cursor, binding.MaxValueSize),
-                             out payloadLength) ||
-                         payloadLength <= 0 ||
-                         payloadLength > binding.MaxValueSize)
-                {
-                    diagnosticCode = CoCoDiagnosticCode.UnknownCodec;
-                    return false;
-                }
-
-                int patchCursor = lengthOffset;
-                StateFlowBinary.WriteUInt32(destination, ref patchCursor, (uint)payloadLength);
-                cursor += payloadLength;
-            }
-
-            bytesWritten = cursor;
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        public bool TryDecodeAndPrepareRestore(
-            ReadOnlySpan<byte> source,
-            ContextFrameArena arena,
-            TickFrame resumedTickFrame,
-            out FinalizedContextCommit finalized,
-            out int bytesRead,
-            out ContextCommitStatus commitStatus,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            finalized = default;
-            bytesRead = 0;
-            commitStatus = ContextCommitStatus.RestoreFailed;
-            if (arena == null || !_layout.IsSameInstance(arena.Layout))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                return false;
-            }
-
-            if (!TryValidateSource(
-                    source,
-                    out ProjectionRestoreSource restoreSource,
-                    out int encodedLength,
-                    out diagnosticCode))
-            {
-                return false;
-            }
-
-            if (!arena.TryPrepareProjectionRestore(
-                    this,
-                    restoreSource,
-                    source.Slice(0, encodedLength),
-                    resumedTickFrame,
-                    out finalized,
-                    out commitStatus,
-                    out CoCoDiagnosticCode restoreDiagnostic))
-            {
-                diagnosticCode = restoreDiagnostic;
-                return false;
-            }
-
-            bytesRead = encodedLength;
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        internal bool TryDecodeAndPrepareImport(
-            ReadOnlySpan<byte> source,
-            ContextFrameArena arena,
-            TickFrame importedTickFrame,
-            out FinalizedContextCommit finalized,
-            out ProjectionRestoreSource restoreSource,
-            out int bytesRead,
-            out ContextCommitStatus commitStatus,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            finalized = default;
-            restoreSource = default;
-            bytesRead = 0;
-            commitStatus = ContextCommitStatus.RestoreFailed;
-            if (arena == null || !_layout.IsSameInstance(arena.Layout))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                return false;
-            }
-
-            if (!TryValidateSource(
-                    source,
-                    out restoreSource,
-                    out int encodedLength,
-                    out diagnosticCode))
-            {
-                return false;
-            }
-
-            if (!arena.TryPrepareProjectionImport(
-                    this,
-                    restoreSource,
-                    source.Slice(0, encodedLength),
-                    importedTickFrame,
-                    out finalized,
-                    out commitStatus,
-                    out CoCoDiagnosticCode restoreDiagnostic))
-            {
-                diagnosticCode = restoreDiagnostic;
-                return false;
-            }
-
-            bytesRead = encodedLength;
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        internal bool TryDecodePayload(
-            ReadOnlySpan<byte> source,
-            ContextBuffer destination,
-            out CoCoDiagnosticCode diagnosticCode,
-            IReadOnlyList<StateSlotDescriptor> retainedSlots = null,
-            ContextBuffer authority = null)
-        {
-            if (destination == null || destination.Length != _layout.ByteSize)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                return false;
-            }
-
-            _layout.CopyDefaultsTo(destination);
-            int cursor = HeaderSize;
-            for (int index = 0; index < _bindings.Length; index++)
-            {
-                ProjectionSlotBinding binding = _bindings[index];
-                cursor += EntryHeaderSize - sizeof(uint);
-                if (!StateFlowBinary.TryReadUInt32(source, ref cursor, out uint payloadLengthValue))
-                {
-                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                    return false;
-                }
-
-                int payloadLength = (int)payloadLengthValue;
-                ReadOnlySpan<byte> payload = source.Slice(cursor, payloadLength);
-                if (binding.Variable)
-                {
-                    var bytes = payload.ToArray();
-                    try { CoCoDataValue.For(binding.Slot.ValueType).Decode(bytes); }
-                    catch (Exception)
-                    {
-                        diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                        return false;
-                    }
-                    destination.Set(binding.Slot.ByteOffset, bytes);
-                }
-                else if (binding.Adapter == null)
-                {
-                    payload.CopyTo(new Span<byte>(
-                        destination.Bytes,
-                        binding.Slot.ByteOffset,
-                        binding.Slot.ByteSize));
-                }
-                else if (!binding.Adapter.TryDecode(
-                             payload,
-                             destination,
-                             binding.Slot.ByteOffset,
-                             out int bytesRead) ||
-                         bytesRead != payloadLength)
-                {
-                    diagnosticCode = CoCoDiagnosticCode.UnknownCodec;
-                    return false;
-                }
-
-                cursor += payloadLength;
-            }
-
-            _layout.CopyRetainedSlots(retainedSlots, authority, destination);
-            if (!_layout.TryRebuildDerived(destination))
-            {
-                diagnosticCode = CoCoDiagnosticCode.CommitPreparationFailed;
-                return false;
-            }
-
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        internal bool TryValidateSource(
-            ReadOnlySpan<byte> source,
-            out ProjectionRestoreSource restoreSource,
-            out int encodedLength,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            restoreSource = default;
-            encodedLength = 0;
-            int cursor = 0;
-            if (source.Length < HeaderSize ||
-                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint magic) ||
-                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint formatVersion) ||
-                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint projection) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutHigh) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutLow) ||
-                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint layoutVersion) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutSchemaHash) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong graphInstanceValue) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineHigh) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineLow) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong clockDomainValue) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong executionSequenceValue) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineEpochValue) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong tickValue) ||
-                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong revisionValue) ||
-                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint slotCount))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            if (magic != Magic || formatVersion != FormatVersion || projection != (uint)Projection)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            if (!FrameLayoutId.TryCreate(layoutHigh, layoutLow, out FrameLayoutId layoutId) ||
-                !_layout.HasExactIdentity(layoutId, layoutVersion, layoutSchemaHash))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
-                return false;
-            }
-
-            if (slotCount != (uint)_bindings.Length ||
-                !GraphInstanceId.TryCreate(graphInstanceValue, out GraphInstanceId graphInstanceId) ||
-                !TimelineId.TryCreate(timelineHigh, timelineLow, out TimelineId timelineId) ||
-                !ClockDomainId.TryCreate(clockDomainValue, out ClockDomainId clockDomainId))
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            var revision = new ContextRevision(revisionValue);
-            restoreSource = new ProjectionRestoreSource(
-                graphInstanceId,
-                timelineId,
-                clockDomainId,
-                new ExecutionSequence(executionSequenceValue),
-                new TimelineEpoch(timelineEpochValue),
-                new TimelineTick(tickValue),
-                revision);
-            if (!restoreSource.IsValid)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            for (int index = 0; index < _bindings.Length; index++)
-            {
-                ProjectionSlotBinding binding = _bindings[index];
-                if (!StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong slotHigh) ||
-                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong slotLow) ||
-                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong codecHigh) ||
-                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong codecLow) ||
-                    !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint codecVersion) ||
-                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong valueTypeHash) ||
-                    !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint payloadLengthValue))
-                {
-                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                    return false;
-                }
-
-                if (slotHigh != binding.Slot.SlotId.High || slotLow != binding.Slot.SlotId.Low)
-                {
-                    diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
-                    return false;
-                }
-
-                if (!TryValidateEncodedCodec(
-                        binding,
-                        codecHigh,
-                        codecLow,
-                        codecVersion,
-                        valueTypeHash,
-                        out diagnosticCode))
-                {
-                    return false;
-                }
-
-                if (payloadLengthValue > int.MaxValue)
-                {
-                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                    return false;
-                }
-
-                int payloadLength = (int)payloadLengthValue;
-                if (payloadLength <= 0 || (!binding.Variable && payloadLength > binding.MaxValueSize) ||
-                    (!binding.Variable && binding.Adapter == null && payloadLength != binding.Slot.ByteSize) ||
-                    payloadLength > source.Length - cursor)
-                {
-                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
-                    return false;
-                }
-
-                cursor += payloadLength;
-            }
-
-            encodedLength = cursor;
-            diagnosticCode = CoCoDiagnosticCode.None;
-            return true;
-        }
-
-        private bool TryValidateEncodedCodec(
-            ProjectionSlotBinding binding,
-            ulong codecHigh,
-            ulong codecLow,
-            uint codecVersion,
-            ulong valueTypeHash,
-            out CoCoDiagnosticCode diagnosticCode)
-        {
-            if (valueTypeHash != binding.ValueTypeHash)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
-                return false;
-            }
-
-            CodecDescriptor expected = binding.Slot.Codec;
-            if (codecHigh == expected.CodecId.High &&
-                codecLow == expected.CodecId.Low &&
-                codecVersion == expected.Version)
-            {
-                diagnosticCode = CoCoDiagnosticCode.None;
-                return true;
-            }
-
-            if (!CodecId.TryCreate(codecHigh, codecLow, out CodecId codecId))
-            {
-                diagnosticCode = expected.UsesCustomCodec
-                    ? CoCoDiagnosticCode.UnknownCodec
-                    : CoCoDiagnosticCode.InvalidRestoreMetadata;
-                return false;
-            }
-
-            diagnosticCode = _registry.Classify(
-                new CodecDescriptor(codecId, codecVersion),
-                binding.Slot.ValueType);
-            if (diagnosticCode == CoCoDiagnosticCode.None)
-            {
-                diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
-            }
-
-            return false;
-        }
-
-        /// <summary>将投影中的槽绑定到对应值类型及持久化编码器。</summary>
-        private sealed class ProjectionSlotBinding
-        {
-            public ProjectionSlotBinding(
-                StateSlotDescriptor slot,
-                IContextValueCodecAdapter adapter,
-                int maxValueSize)
-            {
-                Slot = slot;
-                Adapter = adapter;
-                MaxValueSize = maxValueSize;
-                ValueTypeHash = StateFlowSchemaHash.HashType(slot.ValueType);
-            }
-
-            public StateSlotDescriptor Slot { get; }
-            public IContextValueCodecAdapter Adapter { get; }
-            public int MaxValueSize { get; }
-            public bool Variable => Adapter == null && Slot.DefaultBytes.Variable;
-            public ulong ValueTypeHash { get; }
-        }
-    }
-
-    /// <summary>按存储索引与代次读取已物化并仍有效的 Context 帧。</summary>
-    internal interface IContextMaterializedReadSource
-    {
-        bool TryGetMaterializedRead(
-            ulong token,
-            out ContextFrameLayout layout,
-            out ContextBuffer buffer,
-            out StateFlowFrameHeader header,
-            out ContextRevision revision,
-            out ContextFrameOrigin origin);
-    }
-
-    /// <summary>在恢复准备期间按已校验的布局读取目标帧。</summary>
-    internal readonly struct ContextRestoreReadView
-    {
-        private readonly ContextFrame _source;
-        private readonly ContextFrameLayout _layout;
-        private readonly IContextMaterializedReadSource _materializedSource;
-        private readonly ulong _materializedToken;
-
-        internal ContextRestoreReadView(
-            ContextFrame source,
-            ContextFrameLayout layout)
-        {
-            _source = source;
-            _layout = source.IsAlive &&
-                      layout != null &&
-                      layout.IsSameInstance(source.Layout)
-                ? layout
-                : null;
-            _materializedSource = null;
-            _materializedToken = 0UL;
-        }
-
-        internal ContextRestoreReadView(
-            IContextMaterializedReadSource materializedSource,
-            ulong token)
-        {
-            _source = default;
-            _layout = null;
-            _materializedSource = materializedSource;
-            _materializedToken = token;
-        }
-
-        internal bool IsValid =>
-            TryResolve(
-                out _,
-                out _,
-                out _,
-                out _,
-                out _);
-
-        internal StateFlowFrameHeader Header =>
-            TryResolve(out _, out _, out StateFlowFrameHeader header, out _, out _)
-                ? header
-                : default;
-
-        internal ContextRevision Revision =>
-            TryResolve(out _, out _, out _, out ContextRevision revision, out _)
-                ? revision
-                : default;
-
-        internal ContextFrameOrigin Origin =>
-            TryResolve(out _, out _, out _, out _, out ContextFrameOrigin origin)
-                ? origin
-                : default;
-
-        internal ContextFrameLayout Layout =>
-            TryResolve(out ContextFrameLayout layout, out _, out _, out _, out _)
-                ? layout
-                : null;
-
-        internal bool TryRead<TValue>(
-            StateSlot<TValue> slot,
-            out TValue value)
-        {
-            value = default;
-            if (!TryResolve(
-                    out ContextFrameLayout layout,
-                    out ContextBuffer buffer,
-                    out _,
-                    out _,
-                    out _) ||
-                !slot.IsValid ||
-                !slot.IsFor(layout) ||
-                slot.DenseIndex < 0 ||
-                slot.DenseIndex >= layout.Slots.Count)
-            {
-                return false;
-            }
-
-            StateSlotDescriptor descriptor = layout.Slots[slot.DenseIndex];
-            if (descriptor.SlotId != slot.SlotId ||
-                descriptor.DenseIndex != slot.DenseIndex ||
-                descriptor.ValueType != typeof(TValue) ||
-                descriptor.ByteOffset != slot.ByteOffset ||
-                descriptor.ByteSize != slot.ByteSize ||
-                descriptor.ByteSize != StateFlowTypeRules.SizeOf<TValue>())
-            {
-                return false;
-            }
-
-            if (_materializedSource != null)
-            {
-                value = StateFlowTypeRules.Read<TValue>(buffer, slot.ByteOffset);
-                return true;
-            }
-
-            if (descriptor.RestorePolicy == ContextRestorePolicy.Stored)
-            {
-                value = _source.Read(slot);
-                return true;
-            }
-
-            if (descriptor.RestorePolicy == ContextRestorePolicy.ResetToDefault)
-            {
-                value = layout.ReadDefault(slot);
-                return true;
-            }
-
-            return false;
-        }
-
-        internal bool TryRead<TValue>(
-            StateSlotId slotId,
-            out TValue value)
-        {
-            value = default;
-            ContextFrameLayout layout = Layout;
-            return layout != null &&
-                   layout.TryResolveSlot(slotId, out StateSlot<TValue> slot) &&
-                   TryRead(slot, out value);
-        }
-
-        private bool TryResolve(
-            out ContextFrameLayout layout,
-            out ContextBuffer buffer,
-            out StateFlowFrameHeader header,
-            out ContextRevision revision,
-            out ContextFrameOrigin origin)
-        {
-            if (_materializedSource != null)
-            {
-                return _materializedSource.TryGetMaterializedRead(
-                    _materializedToken,
-                    out layout,
-                    out buffer,
-                    out header,
-                    out revision,
-                    out origin);
-            }
-
-            if (_layout != null &&
-                _source.IsAlive &&
-                _layout.IsSameInstance(_source.Layout))
-            {
-                layout = _layout;
-                buffer = _source.Buffer;
-                header = _source.Header;
-                revision = _source.Revision;
-                origin = _source.Origin;
-                return true;
-            }
-
-            layout = null;
-            buffer = null;
-            header = default;
-            revision = default;
-            origin = default;
-            return false;
-        }
-    }
+    #region Public API
 
     /// <summary>以存储区与代次标识一次已提交 Context，读者可延长其有效期。</summary>
     public readonly struct ContextFrame : IContextFrame, IEquatable<ContextFrame>
@@ -857,8 +29,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal ContextBuffer Buffer => IsAlive ? _storage.Buffer : null;
         internal ContextFrameReadView ReadView => new ContextFrameReadView(Layout, _storage, _generation);
-
-        #region Public API
 
         /// <summary>从仍存活的帧读取所属布局的类型化槽，帧已释放或句柄不匹配时抛出异常。</summary>
         /// <param name="slot">目标布局中的类型化槽或槽标识。</param>
@@ -905,10 +75,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <param name="right">右侧比较值。</param>
         public static bool operator !=(ContextFrame left, ContextFrame right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal ContextFrame(ContextFrameStorage storage, ulong generation)
         {
             _storage = storage;
@@ -925,138 +91,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             storage = null;
             return false;
-        }
-
-        #endregion
-    }
-
-    /// <summary>为帧池中的一项保存槽值、帧头与引用计数。</summary>
-    internal sealed class ContextFrameStorage : ICommittedContextReadSource
-    {
-        private int _externalRetainCount;
-        private bool _isArenaOwned;
-
-        public ContextFrameStorage(ContextFrameLayout layout)
-        {
-            Layout = layout ?? throw new ArgumentNullException(nameof(layout));
-            Buffer = layout.CreateBuffer();
-        }
-
-        public StateFlowFrameHeader Header { get; private set; }
-        public ContextRevision Revision { get; private set; }
-        public ContextFrameOrigin Origin { get; private set; }
-        public ContextFrameLayout Layout { get; }
-        public ContextBuffer Buffer { get; }
-        public ulong Generation { get; private set; }
-        public long RetainCount => (_isArenaOwned ? 1L : 0L) + _externalRetainCount;
-        public bool CanReuse => RetainCount == 0 && Generation != ulong.MaxValue;
-
-        public TValue Read<TValue>(StateSlot<TValue> slot)
-        {
-            if (!slot.IsValid || !slot.IsFor(Layout))
-                throw new InvalidOperationException("The ContextFrame or StateSlot handle is not valid for this read.");
-            return StateFlowTypeRules.Read<TValue>(Buffer, slot.ByteOffset);
-        }
-
-        public bool IsAlive(ulong generation) =>
-            generation != 0UL && generation == Generation && RetainCount > 0;
-
-        public bool TryPrepare(
-            StateFlowFrameHeader header,
-            ContextRevision revision,
-            ContextFrameOrigin origin,
-            ContextFrame source,
-            out ContextCommitStatus status)
-        {
-            if (!CanReuse)
-            {
-                status = ContextCommitStatus.CapacityExhausted;
-                return false;
-            }
-
-            Generation++;
-            Header = header;
-            Revision = revision;
-            Origin = origin;
-            _isArenaOwned = false;
-            _externalRetainCount = 0;
-
-            if (!source.IsAlive)
-            {
-                Layout.CopyDefaultsTo(Buffer);
-                status = ContextCommitStatus.None;
-                return true;
-            }
-
-            if (!source.TryGetStorage(out ContextFrameStorage sourceStorage) ||
-                !Layout.IsSameInstance(sourceStorage.Layout) ||
-                !source.Header.HasExactLayoutIdentity ||
-                !Layout.HasExactIdentity(
-                    source.Header.LayoutId,
-                    source.Header.LayoutVersion,
-                    source.Header.LayoutSchemaHash))
-            {
-                status = ContextCommitStatus.RestoreFailed;
-                return false;
-            }
-
-            if (origin.IsRestore)
-            {
-                if (!Layout.TryRestore(sourceStorage.Buffer, Buffer))
-                {
-                    status = ContextCommitStatus.DerivedRebuildFailed;
-                    return false;
-                }
-
-                status = ContextCommitStatus.None;
-                return true;
-            }
-
-            ContextBuffer.Copy(sourceStorage.Buffer, 0, Buffer, 0, Buffer.Length);
-            status = ContextCommitStatus.None;
-            return true;
-        }
-
-        public ContextFrame Seal()
-        {
-            _isArenaOwned = true;
-            return new ContextFrame(this, Generation);
-        }
-
-        public void ReleaseArenaOwnership()
-        {
-            _isArenaOwned = false;
-        }
-
-        public bool TryRetain(ulong generation)
-        {
-            if (!IsAlive(generation) || _externalRetainCount == int.MaxValue)
-            {
-                return false;
-            }
-
-            _externalRetainCount++;
-            return true;
-        }
-
-        public bool TryRelease(ulong generation)
-        {
-            if (generation == 0UL || generation != Generation || _externalRetainCount <= 0)
-            {
-                return false;
-            }
-
-            _externalRetainCount--;
-            return true;
-        }
-
-        public void Abandon()
-        {
-            Header = default;
-            Revision = default;
-            Origin = default;
-            _isArenaOwned = false;
-            _externalRetainCount = 0;
         }
     }
 
@@ -1094,9 +128,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>向持有者返回 Context 提交状态、诊断及成功生成的帧。</summary>
     public readonly struct ContextCommitResult
     {
-
-        #region Public API
-
         /// <summary>本次 Context 提交的结果状态。</summary>
         public ContextCommitStatus Status { get; }
         /// <summary>与此结果关联的 Context 帧。</summary>
@@ -1104,17 +135,11 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>本次提交结果为成功时为真。</summary>
         public bool Succeeded => Status == ContextCommitStatus.Succeeded;
 
-        #endregion
-
-        #region Internal Logic
-
         internal ContextCommitResult(ContextCommitStatus status, ContextFrame frame)
         {
             Status = status;
             Frame = frame;
         }
-
-        #endregion
     }
 
     /// <summary>在所属候选有效时将类型匹配的值写入允许的槽。</summary>
@@ -1129,8 +154,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>此值已初始化且满足该类型的身份或代次约束时为真。</summary>
         public bool IsValid => _arena != null && _arena.IsPreparationActive(_token) && _block.IsValid;
 
-        #region Public API
-
         /// <summary>在租约有效时将值写入该候选布局的槽，过期或槽不匹配时返回 false。</summary>
         /// <param name="slot">目标布局中的类型化槽或槽标识。</param>
         /// <param name="value">写入目标槽的值。</param>
@@ -1141,10 +164,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return IsValid && _arena.TryWrite(_token, _block, slot, value);
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal ContextFrameWriter(
             ContextFrameArena arena,
             ulong token,
@@ -1154,8 +173,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _token = token;
             _block = block;
         }
-
-        #endregion
     }
 
     /// <summary>标记通过验证的 Context 候选，供事务屏障复核其有效性。</summary>
@@ -1166,8 +183,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>此值已初始化且满足该类型的身份或代次约束时为真。</summary>
         public bool IsValid => _arena != null && _arena.IsPreparationActive(_token);
-
-        #region Internal Logic
 
         internal PreparedContextCommit(ContextFrameArena arena, ulong token)
         {
@@ -1209,8 +224,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 ? ContextCommitStatus.InvalidPreparation
                 : _arena.CancelPrepared(_token);
         }
-
-        #endregion
     }
 
     /// <summary>标记可在整步屏障应用或取消的 Context 提交。</summary>
@@ -1222,8 +235,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>此值已初始化且满足该类型的身份或代次约束时为真。</summary>
         public bool IsValid => _arena != null && _arena.IsFinalized(_token);
         internal bool IsCommitReady => _arena != null && _arena.IsCommitReady(_token);
-
-        #region Internal Logic
 
         internal FinalizedContextCommit(ContextFrameArena arena, ulong token)
         {
@@ -1302,8 +313,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 ? ContextCommitStatus.InvalidPreparation
                 : _arena.CancelFinalized(_token);
         }
-
-        #endregion
     }
 
     /// <summary>按布局复用 Context 帧存储，并管理候选写入、引用和恢复。</summary>
@@ -1338,8 +347,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool IsDisposed => _isDisposed;
         /// <summary>此存储可接纳的最大条目数。</summary>
         public int Capacity => _frames.Length;
-
-        #region Public API
 
         bool IContextMaterializedReadSource.TryGetMaterializedRead(
             ulong token,
@@ -1383,10 +390,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             DisposeCore();
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal ContextFrameArena(
             GraphInstanceId graphInstanceId,
@@ -2099,11 +1102,967 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return null;
         }
-
-        #endregion
     }
 
-    /// <summary>对比两帧的实例、时间线和执行顺序，供提交时验证。</summary>
+    #endregion
+
+    #region Internal Logic
+
+    internal readonly struct ProjectionRestoreSource
+    {
+        public ProjectionRestoreSource(
+            GraphInstanceId graphInstanceId,
+            TimelineId timelineId,
+            ClockDomainId clockDomainId,
+            ExecutionSequence executionSequence,
+            TimelineEpoch timelineEpoch,
+            TimelineTick tick,
+            ContextRevision revision)
+        {
+            GraphInstanceId = graphInstanceId;
+            TimelineId = timelineId;
+            ClockDomainId = clockDomainId;
+            ExecutionSequence = executionSequence;
+            TimelineEpoch = timelineEpoch;
+            Tick = tick;
+            Revision = revision;
+        }
+
+        public GraphInstanceId GraphInstanceId { get; }
+        public TimelineId TimelineId { get; }
+        public ClockDomainId ClockDomainId { get; }
+        public ExecutionSequence ExecutionSequence { get; }
+        public TimelineEpoch TimelineEpoch { get; }
+        public TimelineTick Tick { get; }
+        public ContextRevision Revision { get; }
+        public bool IsValid => GraphInstanceId.IsValid && TimelineId.IsValid &&
+                               ClockDomainId.IsValid && Revision.IsValid;
+    }
+
+    internal sealed class ContextProjectionCodec
+    {
+        private const uint Magic = 0x43434650U;
+        private const uint FormatVersion = 2U;
+        private const int HeaderSize = 108;
+        private const int EntryHeaderSize = 48;
+
+        private readonly ContextFrameLayout _layout;
+        private readonly ContextCodecRegistry _registry;
+        private readonly ProjectionSlotBinding[] _bindings;
+
+        private ContextProjectionCodec(
+            ContextFrameLayout layout,
+            ContextCodecRegistry registry,
+            ContextProjection projection,
+            ProjectionSlotBinding[] bindings,
+            int maxEncodedSize)
+        {
+            _layout = layout;
+            _registry = registry;
+            Projection = projection;
+            _bindings = bindings;
+            MaxEncodedSize = maxEncodedSize;
+        }
+
+        public ContextFrameLayout Layout => _layout;
+        public ContextProjection Projection { get; }
+        public int MaxEncodedSize { get; }
+
+        public static bool TryCreate(
+            ContextFrameLayout layout,
+            ContextCodecRegistry registry,
+            ContextProjection projection,
+            out ContextProjectionCodec codec,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            if (layout == null ||
+                (projection != ContextProjection.Temporal &&
+                 projection != ContextProjection.Durable))
+            {
+                codec = null;
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                return false;
+            }
+
+            if (registry == null || !registry.IsFrozen)
+            {
+                codec = null;
+                diagnosticCode = CoCoDiagnosticCode.RegistryNotFrozen;
+                return false;
+            }
+
+            if (!layout.HasProjectionDependencyClosure(projection))
+            {
+                codec = null;
+                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            var bindings = new List<ProjectionSlotBinding>();
+            long maxEncodedSize = HeaderSize;
+            for (int index = 0; index < layout.Slots.Count; index++)
+            {
+                StateSlotDescriptor slot = layout.Slots[index];
+                if ((slot.Projection & projection) == 0 ||
+                    slot.RestorePolicy != ContextRestorePolicy.Stored)
+                {
+                    continue;
+                }
+
+                IContextValueCodecAdapter adapter = null;
+                int maxValueSize = slot.ByteSize;
+                if (slot.Codec.UsesCustomCodec)
+                {
+                    if (!registry.TryResolve(
+                            slot.Codec,
+                            slot.ValueType,
+                            out adapter,
+                            out diagnosticCode))
+                    {
+                        codec = null;
+                        return false;
+                    }
+
+                    maxValueSize = adapter.MaxEncodedSize;
+                }
+
+                maxEncodedSize += EntryHeaderSize + (long)maxValueSize;
+                if (maxEncodedSize > int.MaxValue)
+                {
+                    codec = null;
+                    diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                    return false;
+                }
+
+                bindings.Add(new ProjectionSlotBinding(slot, adapter, maxValueSize));
+            }
+
+            codec = new ContextProjectionCodec(
+                layout,
+                registry,
+                projection,
+                bindings.ToArray(),
+                (int)maxEncodedSize);
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        internal int RequiredSize(ContextBuffer buffer)
+        {
+            int size = MaxEncodedSize;
+            if (buffer.Variable)
+                foreach (var binding in _bindings)
+                    if (binding.Variable) size = checked(size + buffer.Payload(binding.Slot.ByteOffset).Length);
+            return size;
+        }
+
+        public bool TryEncode(
+            ContextFrame frame,
+            Span<byte> destination,
+            out int bytesWritten,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            bytesWritten = 0;
+            if (!frame.IsAlive || !_layout.IsSameInstance(frame.Layout) ||
+                !frame.Header.HasExactLayoutIdentity ||
+                !_layout.HasExactIdentity(
+                    frame.Header.LayoutId,
+                    frame.Header.LayoutVersion,
+                    frame.Header.LayoutSchemaHash))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameHandle;
+                return false;
+            }
+
+            return TryEncodeCore(
+                frame.Header,
+                frame.Revision,
+                frame.Buffer,
+                destination,
+                out bytesWritten,
+                out diagnosticCode);
+        }
+
+        internal bool TryEncodeFinalized(
+            StateFlowFrameHeader header,
+            ContextRevision revision,
+            ContextBuffer buffer,
+            Span<byte> destination,
+            out int bytesWritten,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            bytesWritten = 0;
+            if (buffer == null ||
+                buffer.Length != _layout.ByteSize ||
+                !header.IsValid ||
+                header.Identity.Kind != StateFlowFrameKind.Context ||
+                !header.HasExactLayoutIdentity ||
+                !_layout.HasExactIdentity(
+                    header.LayoutId,
+                    header.LayoutVersion,
+                    header.LayoutSchemaHash) ||
+                !revision.IsValid)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameHandle;
+                return false;
+            }
+
+            return TryEncodeCore(
+                header,
+                revision,
+                buffer,
+                destination,
+                out bytesWritten,
+                out diagnosticCode);
+        }
+
+        private bool TryEncodeCore(
+            StateFlowFrameHeader header,
+            ContextRevision revision,
+            ContextBuffer buffer,
+            Span<byte> destination,
+            out int bytesWritten,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            bytesWritten = 0;
+            if (destination.Length < RequiredSize(buffer))
+            {
+                diagnosticCode = CoCoDiagnosticCode.CommitPreparationFailed;
+                return false;
+            }
+
+            int cursor = 0;
+            StateFlowBinary.WriteUInt32(destination, ref cursor, Magic);
+            StateFlowBinary.WriteUInt32(destination, ref cursor, FormatVersion);
+            StateFlowBinary.WriteUInt32(destination, ref cursor, (uint)Projection);
+            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.LayoutId.High);
+            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.LayoutId.Low);
+            StateFlowBinary.WriteUInt32(destination, ref cursor, _layout.Version);
+            StateFlowBinary.WriteUInt64(destination, ref cursor, _layout.SchemaHash);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.Identity.GraphInstanceId.Value);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.TickFrame.TimelineId.High);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.TickFrame.TimelineId.Low);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.TickFrame.ClockDomainId.Value);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.TickFrame.ExecutionSequence.Value);
+            StateFlowBinary.WriteUInt64(
+                destination,
+                ref cursor,
+                header.Identity.TimelineEpoch.Value);
+            StateFlowBinary.WriteUInt64(destination, ref cursor, header.Identity.Tick.Value);
+            StateFlowBinary.WriteUInt64(destination, ref cursor, revision.Value);
+            StateFlowBinary.WriteUInt32(destination, ref cursor, (uint)_bindings.Length);
+
+            for (int index = 0; index < _bindings.Length; index++)
+            {
+                ProjectionSlotBinding binding = _bindings[index];
+                StateSlotDescriptor slot = binding.Slot;
+                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.SlotId.High);
+                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.SlotId.Low);
+                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.Codec.CodecId.High);
+                StateFlowBinary.WriteUInt64(destination, ref cursor, slot.Codec.CodecId.Low);
+                StateFlowBinary.WriteUInt32(destination, ref cursor, slot.Codec.Version);
+                StateFlowBinary.WriteUInt64(destination, ref cursor, binding.ValueTypeHash);
+                int lengthOffset = cursor;
+                StateFlowBinary.WriteUInt32(destination, ref cursor, 0U);
+
+                int payloadLength;
+                if (binding.Variable)
+                {
+                    var data = buffer.Payload(slot.ByteOffset);
+                    data.AsSpan().CopyTo(destination.Slice(cursor));
+                    payloadLength = data.Length;
+                }
+                else if (binding.Adapter == null)
+                {
+                    payloadLength = slot.ByteSize;
+                    new ReadOnlySpan<byte>(buffer.Bytes, slot.ByteOffset, slot.ByteSize)
+                        .CopyTo(destination.Slice(cursor, slot.ByteSize));
+                }
+                else if (!binding.Adapter.TryEncode(
+                             buffer,
+                             slot.ByteOffset,
+                             destination.Slice(cursor, binding.MaxValueSize),
+                             out payloadLength) ||
+                         payloadLength <= 0 ||
+                         payloadLength > binding.MaxValueSize)
+                {
+                    diagnosticCode = CoCoDiagnosticCode.UnknownCodec;
+                    return false;
+                }
+
+                int patchCursor = lengthOffset;
+                StateFlowBinary.WriteUInt32(destination, ref patchCursor, (uint)payloadLength);
+                cursor += payloadLength;
+            }
+
+            bytesWritten = cursor;
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        public bool TryDecodeAndPrepareRestore(
+            ReadOnlySpan<byte> source,
+            ContextFrameArena arena,
+            TickFrame resumedTickFrame,
+            out FinalizedContextCommit finalized,
+            out int bytesRead,
+            out ContextCommitStatus commitStatus,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            finalized = default;
+            bytesRead = 0;
+            commitStatus = ContextCommitStatus.RestoreFailed;
+            if (arena == null || !_layout.IsSameInstance(arena.Layout))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                return false;
+            }
+
+            if (!TryValidateSource(
+                    source,
+                    out ProjectionRestoreSource restoreSource,
+                    out int encodedLength,
+                    out diagnosticCode))
+            {
+                return false;
+            }
+
+            if (!arena.TryPrepareProjectionRestore(
+                    this,
+                    restoreSource,
+                    source.Slice(0, encodedLength),
+                    resumedTickFrame,
+                    out finalized,
+                    out commitStatus,
+                    out CoCoDiagnosticCode restoreDiagnostic))
+            {
+                diagnosticCode = restoreDiagnostic;
+                return false;
+            }
+
+            bytesRead = encodedLength;
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        internal bool TryDecodeAndPrepareImport(
+            ReadOnlySpan<byte> source,
+            ContextFrameArena arena,
+            TickFrame importedTickFrame,
+            out FinalizedContextCommit finalized,
+            out ProjectionRestoreSource restoreSource,
+            out int bytesRead,
+            out ContextCommitStatus commitStatus,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            finalized = default;
+            restoreSource = default;
+            bytesRead = 0;
+            commitStatus = ContextCommitStatus.RestoreFailed;
+            if (arena == null || !_layout.IsSameInstance(arena.Layout))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                return false;
+            }
+
+            if (!TryValidateSource(
+                    source,
+                    out restoreSource,
+                    out int encodedLength,
+                    out diagnosticCode))
+            {
+                return false;
+            }
+
+            if (!arena.TryPrepareProjectionImport(
+                    this,
+                    restoreSource,
+                    source.Slice(0, encodedLength),
+                    importedTickFrame,
+                    out finalized,
+                    out commitStatus,
+                    out CoCoDiagnosticCode restoreDiagnostic))
+            {
+                diagnosticCode = restoreDiagnostic;
+                return false;
+            }
+
+            bytesRead = encodedLength;
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        internal bool TryDecodePayload(
+            ReadOnlySpan<byte> source,
+            ContextBuffer destination,
+            out CoCoDiagnosticCode diagnosticCode,
+            IReadOnlyList<StateSlotDescriptor> retainedSlots = null,
+            ContextBuffer authority = null)
+        {
+            if (destination == null || destination.Length != _layout.ByteSize)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                return false;
+            }
+
+            _layout.CopyDefaultsTo(destination);
+            int cursor = HeaderSize;
+            for (int index = 0; index < _bindings.Length; index++)
+            {
+                ProjectionSlotBinding binding = _bindings[index];
+                cursor += EntryHeaderSize - sizeof(uint);
+                if (!StateFlowBinary.TryReadUInt32(source, ref cursor, out uint payloadLengthValue))
+                {
+                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                    return false;
+                }
+
+                int payloadLength = (int)payloadLengthValue;
+                ReadOnlySpan<byte> payload = source.Slice(cursor, payloadLength);
+                if (binding.Variable)
+                {
+                    var bytes = payload.ToArray();
+                    try { CoCoDataValue.For(binding.Slot.ValueType).Decode(bytes); }
+                    catch (Exception)
+                    {
+                        diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                        return false;
+                    }
+                    destination.Set(binding.Slot.ByteOffset, bytes);
+                }
+                else if (binding.Adapter == null)
+                {
+                    payload.CopyTo(new Span<byte>(
+                        destination.Bytes,
+                        binding.Slot.ByteOffset,
+                        binding.Slot.ByteSize));
+                }
+                else if (!binding.Adapter.TryDecode(
+                             payload,
+                             destination,
+                             binding.Slot.ByteOffset,
+                             out int bytesRead) ||
+                         bytesRead != payloadLength)
+                {
+                    diagnosticCode = CoCoDiagnosticCode.UnknownCodec;
+                    return false;
+                }
+
+                cursor += payloadLength;
+            }
+
+            _layout.CopyRetainedSlots(retainedSlots, authority, destination);
+            if (!_layout.TryRebuildDerived(destination))
+            {
+                diagnosticCode = CoCoDiagnosticCode.CommitPreparationFailed;
+                return false;
+            }
+
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        internal bool TryValidateSource(
+            ReadOnlySpan<byte> source,
+            out ProjectionRestoreSource restoreSource,
+            out int encodedLength,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            restoreSource = default;
+            encodedLength = 0;
+            int cursor = 0;
+            if (source.Length < HeaderSize ||
+                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint magic) ||
+                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint formatVersion) ||
+                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint projection) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutHigh) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutLow) ||
+                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint layoutVersion) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong layoutSchemaHash) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong graphInstanceValue) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineHigh) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineLow) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong clockDomainValue) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong executionSequenceValue) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong timelineEpochValue) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong tickValue) ||
+                !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong revisionValue) ||
+                !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint slotCount))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            if (magic != Magic || formatVersion != FormatVersion || projection != (uint)Projection)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            if (!FrameLayoutId.TryCreate(layoutHigh, layoutLow, out FrameLayoutId layoutId) ||
+                !_layout.HasExactIdentity(layoutId, layoutVersion, layoutSchemaHash))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidFrameLayout;
+                return false;
+            }
+
+            if (slotCount != (uint)_bindings.Length ||
+                !GraphInstanceId.TryCreate(graphInstanceValue, out GraphInstanceId graphInstanceId) ||
+                !TimelineId.TryCreate(timelineHigh, timelineLow, out TimelineId timelineId) ||
+                !ClockDomainId.TryCreate(clockDomainValue, out ClockDomainId clockDomainId))
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            var revision = new ContextRevision(revisionValue);
+            restoreSource = new ProjectionRestoreSource(
+                graphInstanceId,
+                timelineId,
+                clockDomainId,
+                new ExecutionSequence(executionSequenceValue),
+                new TimelineEpoch(timelineEpochValue),
+                new TimelineTick(tickValue),
+                revision);
+            if (!restoreSource.IsValid)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            for (int index = 0; index < _bindings.Length; index++)
+            {
+                ProjectionSlotBinding binding = _bindings[index];
+                if (!StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong slotHigh) ||
+                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong slotLow) ||
+                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong codecHigh) ||
+                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong codecLow) ||
+                    !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint codecVersion) ||
+                    !StateFlowBinary.TryReadUInt64(source, ref cursor, out ulong valueTypeHash) ||
+                    !StateFlowBinary.TryReadUInt32(source, ref cursor, out uint payloadLengthValue))
+                {
+                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                    return false;
+                }
+
+                if (slotHigh != binding.Slot.SlotId.High || slotLow != binding.Slot.SlotId.Low)
+                {
+                    diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
+                    return false;
+                }
+
+                if (!TryValidateEncodedCodec(
+                        binding,
+                        codecHigh,
+                        codecLow,
+                        codecVersion,
+                        valueTypeHash,
+                        out diagnosticCode))
+                {
+                    return false;
+                }
+
+                if (payloadLengthValue > int.MaxValue)
+                {
+                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                    return false;
+                }
+
+                int payloadLength = (int)payloadLengthValue;
+                if (payloadLength <= 0 || (!binding.Variable && payloadLength > binding.MaxValueSize) ||
+                    (!binding.Variable && binding.Adapter == null && payloadLength != binding.Slot.ByteSize) ||
+                    payloadLength > source.Length - cursor)
+                {
+                    diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                    return false;
+                }
+
+                cursor += payloadLength;
+            }
+
+            encodedLength = cursor;
+            diagnosticCode = CoCoDiagnosticCode.None;
+            return true;
+        }
+
+        private bool TryValidateEncodedCodec(
+            ProjectionSlotBinding binding,
+            ulong codecHigh,
+            ulong codecLow,
+            uint codecVersion,
+            ulong valueTypeHash,
+            out CoCoDiagnosticCode diagnosticCode)
+        {
+            if (valueTypeHash != binding.ValueTypeHash)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
+                return false;
+            }
+
+            CodecDescriptor expected = binding.Slot.Codec;
+            if (codecHigh == expected.CodecId.High &&
+                codecLow == expected.CodecId.Low &&
+                codecVersion == expected.Version)
+            {
+                diagnosticCode = CoCoDiagnosticCode.None;
+                return true;
+            }
+
+            if (!CodecId.TryCreate(codecHigh, codecLow, out CodecId codecId))
+            {
+                diagnosticCode = expected.UsesCustomCodec
+                    ? CoCoDiagnosticCode.UnknownCodec
+                    : CoCoDiagnosticCode.InvalidRestoreMetadata;
+                return false;
+            }
+
+            diagnosticCode = _registry.Classify(
+                new CodecDescriptor(codecId, codecVersion),
+                binding.Slot.ValueType);
+            if (diagnosticCode == CoCoDiagnosticCode.None)
+            {
+                diagnosticCode = CoCoDiagnosticCode.InvalidStateSlot;
+            }
+
+            return false;
+        }
+
+        private sealed class ProjectionSlotBinding
+        {
+            public ProjectionSlotBinding(
+                StateSlotDescriptor slot,
+                IContextValueCodecAdapter adapter,
+                int maxValueSize)
+            {
+                Slot = slot;
+                Adapter = adapter;
+                MaxValueSize = maxValueSize;
+                ValueTypeHash = StateFlowSchemaHash.HashType(slot.ValueType);
+            }
+
+            public StateSlotDescriptor Slot { get; }
+            public IContextValueCodecAdapter Adapter { get; }
+            public int MaxValueSize { get; }
+            public bool Variable => Adapter == null && Slot.DefaultBytes.Variable;
+            public ulong ValueTypeHash { get; }
+        }
+    }
+
+    internal interface IContextMaterializedReadSource
+    {
+        bool TryGetMaterializedRead(
+            ulong token,
+            out ContextFrameLayout layout,
+            out ContextBuffer buffer,
+            out StateFlowFrameHeader header,
+            out ContextRevision revision,
+            out ContextFrameOrigin origin);
+    }
+
+    internal readonly struct ContextRestoreReadView
+    {
+        private readonly ContextFrame _source;
+        private readonly ContextFrameLayout _layout;
+        private readonly IContextMaterializedReadSource _materializedSource;
+        private readonly ulong _materializedToken;
+
+        internal ContextRestoreReadView(
+            ContextFrame source,
+            ContextFrameLayout layout)
+        {
+            _source = source;
+            _layout = source.IsAlive &&
+                      layout != null &&
+                      layout.IsSameInstance(source.Layout)
+                ? layout
+                : null;
+            _materializedSource = null;
+            _materializedToken = 0UL;
+        }
+
+        internal ContextRestoreReadView(
+            IContextMaterializedReadSource materializedSource,
+            ulong token)
+        {
+            _source = default;
+            _layout = null;
+            _materializedSource = materializedSource;
+            _materializedToken = token;
+        }
+
+        internal bool IsValid =>
+            TryResolve(
+                out _,
+                out _,
+                out _,
+                out _,
+                out _);
+
+        internal StateFlowFrameHeader Header =>
+            TryResolve(out _, out _, out StateFlowFrameHeader header, out _, out _)
+                ? header
+                : default;
+
+        internal ContextRevision Revision =>
+            TryResolve(out _, out _, out _, out ContextRevision revision, out _)
+                ? revision
+                : default;
+
+        internal ContextFrameOrigin Origin =>
+            TryResolve(out _, out _, out _, out _, out ContextFrameOrigin origin)
+                ? origin
+                : default;
+
+        internal ContextFrameLayout Layout =>
+            TryResolve(out ContextFrameLayout layout, out _, out _, out _, out _)
+                ? layout
+                : null;
+
+        internal bool TryRead<TValue>(
+            StateSlot<TValue> slot,
+            out TValue value)
+        {
+            value = default;
+            if (!TryResolve(
+                    out ContextFrameLayout layout,
+                    out ContextBuffer buffer,
+                    out _,
+                    out _,
+                    out _) ||
+                !slot.IsValid ||
+                !slot.IsFor(layout) ||
+                slot.DenseIndex < 0 ||
+                slot.DenseIndex >= layout.Slots.Count)
+            {
+                return false;
+            }
+
+            StateSlotDescriptor descriptor = layout.Slots[slot.DenseIndex];
+            if (descriptor.SlotId != slot.SlotId ||
+                descriptor.DenseIndex != slot.DenseIndex ||
+                descriptor.ValueType != typeof(TValue) ||
+                descriptor.ByteOffset != slot.ByteOffset ||
+                descriptor.ByteSize != slot.ByteSize ||
+                descriptor.ByteSize != StateFlowTypeRules.SizeOf<TValue>())
+            {
+                return false;
+            }
+
+            if (_materializedSource != null)
+            {
+                value = StateFlowTypeRules.Read<TValue>(buffer, slot.ByteOffset);
+                return true;
+            }
+
+            if (descriptor.RestorePolicy == ContextRestorePolicy.Stored)
+            {
+                value = _source.Read(slot);
+                return true;
+            }
+
+            if (descriptor.RestorePolicy == ContextRestorePolicy.ResetToDefault)
+            {
+                value = layout.ReadDefault(slot);
+                return true;
+            }
+
+            return false;
+        }
+
+        internal bool TryRead<TValue>(
+            StateSlotId slotId,
+            out TValue value)
+        {
+            value = default;
+            ContextFrameLayout layout = Layout;
+            return layout != null &&
+                   layout.TryResolveSlot(slotId, out StateSlot<TValue> slot) &&
+                   TryRead(slot, out value);
+        }
+
+        private bool TryResolve(
+            out ContextFrameLayout layout,
+            out ContextBuffer buffer,
+            out StateFlowFrameHeader header,
+            out ContextRevision revision,
+            out ContextFrameOrigin origin)
+        {
+            if (_materializedSource != null)
+            {
+                return _materializedSource.TryGetMaterializedRead(
+                    _materializedToken,
+                    out layout,
+                    out buffer,
+                    out header,
+                    out revision,
+                    out origin);
+            }
+
+            if (_layout != null &&
+                _source.IsAlive &&
+                _layout.IsSameInstance(_source.Layout))
+            {
+                layout = _layout;
+                buffer = _source.Buffer;
+                header = _source.Header;
+                revision = _source.Revision;
+                origin = _source.Origin;
+                return true;
+            }
+
+            layout = null;
+            buffer = null;
+            header = default;
+            revision = default;
+            origin = default;
+            return false;
+        }
+    }
+
+    internal sealed class ContextFrameStorage : ICommittedContextReadSource
+    {
+        private int _externalRetainCount;
+        private bool _isArenaOwned;
+
+        public ContextFrameStorage(ContextFrameLayout layout)
+        {
+            Layout = layout ?? throw new ArgumentNullException(nameof(layout));
+            Buffer = layout.CreateBuffer();
+        }
+
+        public StateFlowFrameHeader Header { get; private set; }
+        public ContextRevision Revision { get; private set; }
+        public ContextFrameOrigin Origin { get; private set; }
+        public ContextFrameLayout Layout { get; }
+        public ContextBuffer Buffer { get; }
+        public ulong Generation { get; private set; }
+        public long RetainCount => (_isArenaOwned ? 1L : 0L) + _externalRetainCount;
+        public bool CanReuse => RetainCount == 0 && Generation != ulong.MaxValue;
+
+        public TValue Read<TValue>(StateSlot<TValue> slot)
+        {
+            if (!slot.IsValid || !slot.IsFor(Layout))
+                throw new InvalidOperationException("The ContextFrame or StateSlot handle is not valid for this read.");
+            return StateFlowTypeRules.Read<TValue>(Buffer, slot.ByteOffset);
+        }
+
+        public bool IsAlive(ulong generation) =>
+            generation != 0UL && generation == Generation && RetainCount > 0;
+
+        public bool TryPrepare(
+            StateFlowFrameHeader header,
+            ContextRevision revision,
+            ContextFrameOrigin origin,
+            ContextFrame source,
+            out ContextCommitStatus status)
+        {
+            if (!CanReuse)
+            {
+                status = ContextCommitStatus.CapacityExhausted;
+                return false;
+            }
+
+            Generation++;
+            Header = header;
+            Revision = revision;
+            Origin = origin;
+            _isArenaOwned = false;
+            _externalRetainCount = 0;
+
+            if (!source.IsAlive)
+            {
+                Layout.CopyDefaultsTo(Buffer);
+                status = ContextCommitStatus.None;
+                return true;
+            }
+
+            if (!source.TryGetStorage(out ContextFrameStorage sourceStorage) ||
+                !Layout.IsSameInstance(sourceStorage.Layout) ||
+                !source.Header.HasExactLayoutIdentity ||
+                !Layout.HasExactIdentity(
+                    source.Header.LayoutId,
+                    source.Header.LayoutVersion,
+                    source.Header.LayoutSchemaHash))
+            {
+                status = ContextCommitStatus.RestoreFailed;
+                return false;
+            }
+
+            if (origin.IsRestore)
+            {
+                if (!Layout.TryRestore(sourceStorage.Buffer, Buffer))
+                {
+                    status = ContextCommitStatus.DerivedRebuildFailed;
+                    return false;
+                }
+
+                status = ContextCommitStatus.None;
+                return true;
+            }
+
+            ContextBuffer.Copy(sourceStorage.Buffer, 0, Buffer, 0, Buffer.Length);
+            status = ContextCommitStatus.None;
+            return true;
+        }
+
+        public ContextFrame Seal()
+        {
+            _isArenaOwned = true;
+            return new ContextFrame(this, Generation);
+        }
+
+        public void ReleaseArenaOwnership()
+        {
+            _isArenaOwned = false;
+        }
+
+        public bool TryRetain(ulong generation)
+        {
+            if (!IsAlive(generation) || _externalRetainCount == int.MaxValue)
+            {
+                return false;
+            }
+
+            _externalRetainCount++;
+            return true;
+        }
+
+        public bool TryRelease(ulong generation)
+        {
+            if (generation == 0UL || generation != Generation || _externalRetainCount <= 0)
+            {
+                return false;
+            }
+
+            _externalRetainCount--;
+            return true;
+        }
+
+        public void Abandon()
+        {
+            Header = default;
+            Revision = default;
+            Origin = default;
+            _isArenaOwned = false;
+            _externalRetainCount = 0;
+        }
+    }
+
     internal static class StateFlowTickOrder
     {
         public static bool IsStrictlyAfter(
@@ -2128,7 +2087,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>读写投影格式中的定宽整数，供保存与恢复共用。</summary>
     internal static class StateFlowBinary
     {
         public static void WriteUInt32(Span<byte> destination, ref int offset, uint value)
@@ -2175,7 +2133,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>计算稳定的布局与类型指纹，使保存和恢复按相同合同核验。</summary>
     internal static class StateFlowSchemaHash
     {
         private const ulong OffsetBasis = 14695981039346656037UL;
@@ -2289,7 +2246,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return hash == 0UL ? OffsetBasis : hash;
         }
 
-        /// <summary>按字段元数据次序遍历布局，供类型指纹采用一致顺序。</summary>
         private sealed class FieldMetadataOrder : IComparer<FieldInfo>
         {
             public static readonly FieldMetadataOrder Instance = new FieldMetadataOrder();
@@ -2329,7 +2285,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>判断帧值类型是否符合非托管或布局要求。</summary>
     internal static class StateFlowTypeRules
     {
         public static bool IsReferenceFreeValueType(Type valueType)
@@ -2368,39 +2323,39 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        private struct Cell<T> { public T Value; }
-
-        private static bool Variable<T>() => System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+        internal static bool ContainsReferences<T>() => System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>();
 
         public static T Read<T>(ContextBuffer buffer, int offset)
         {
-            if (Variable<T>()) return (T)CoCoDataValue.For(typeof(T)).Decode(buffer.Payload(offset));
-            Cell<T> cell = default;
-            var destination = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref cell, 1));
-            buffer.Bytes.AsSpan(offset, destination.Length).CopyTo(destination);
-            return cell.Value;
+            if (ContainsReferences<T>()) return (T)CoCoDataValue.For(typeof(T)).Decode(buffer.Payload(offset));
+            ValueTuple<T> value = default;
+            Span<byte> destination = MemoryMarshal.AsBytes(
+                MemoryMarshal.CreateSpan(ref value, 1));
+            new ReadOnlySpan<byte>(buffer.Bytes, offset, destination.Length).CopyTo(destination);
+            return value.Item1;
         }
 
         public static void Write<T>(ContextBuffer buffer, int offset, in T value)
         {
-            if (Variable<T>())
+            if (ContainsReferences<T>())
             {
                 buffer.Set(offset, CoCoDataValue.For(typeof(T)).Encode(value));
                 return;
             }
-            var cell = new Cell<T> { Value = value };
-            MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref cell, 1)).CopyTo(buffer.Bytes.AsSpan(offset));
+            var copy = ValueTuple.Create(value);
+            ReadOnlySpan<byte> source = MemoryMarshal.AsBytes(
+                MemoryMarshal.CreateReadOnlySpan(ref copy, 1));
+            source.CopyTo(new Span<byte>(buffer.Bytes, offset, source.Length));
         }
 
         public static int SizeOf<T>()
         {
-            if (Variable<T>()) return sizeof(int);
-            Cell<T> cell = default;
-            return MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref cell, 1)).Length;
+            if (ContainsReferences<T>()) return sizeof(int);
+            ValueTuple<T> value = default;
+            return MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref value, 1)).Length;
         }
     }
 
-    // 变长槽只共享已封存的字节。读取时解码到本次调用的独立值。
     internal sealed class ContextBuffer
     {
         internal readonly byte[] Bytes;
@@ -2424,4 +2379,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     target.Set(to + (pair.Key - from), pair.Value);
         }
     }
+
+    #endregion
 }

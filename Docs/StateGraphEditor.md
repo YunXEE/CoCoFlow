@@ -261,9 +261,6 @@ The overlay shows only the three manifests already produced by compilation:
 - `GraphOperationProvisionManifest`;
 - `ContextFrameStateRequirementManifest`.
 
-The Host discovers `ICoCoEventListener<T>` declarations on Logic. Event delivery
-requires no graph entries or extra scene components.
-
 Presets are ordinary Undoable authoring commands parameterized by compatible
 Catalog selections:
 
@@ -293,12 +290,10 @@ the concrete scene instances and their order; they do not replace Provider type
 authority. Inspector suggestions are advisory and remain unsaved until the user
 confirms them. Running configuration is read-only.
 
-Use the row arrows to move sources or Operators. Save the scene or prefab to
-persist the order. The top source has first choice for each non-null field.
-Distinct Operators can consume the same contract and run in displayed order.
-Recovery settings follow the component when its row moves.
+Use ↑ and ↓ to reorder components, then save the scene or prefab. Each field
+takes the first non-null value. Operators keep their recovery settings when moved.
 
-Validation rejects missing, extra, duplicate component, destroyed, type-incompatible,
+Validation rejects missing, extra, duplicate, destroyed, type-incompatible,
 out-of-boundary or nested-Host-crossing entries
 before Runtime publication. A failure keeps the Host in `Created` with no user
 callback, Tick, or event subscription.

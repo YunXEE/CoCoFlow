@@ -16,6 +16,7 @@ namespace CoCoFlow.Tests.Runtime.Camera
 {
     public class CameraModuleTests : InputTestFixture
     {
+        #region Public API
         [SetUp]
         public override void Setup()
         {
@@ -690,7 +691,9 @@ namespace CoCoFlow.Tests.Runtime.Camera
                 Assert.AreEqual(200 + i, rig.CameraId);
             }
         }
+        #endregion
 
+        #region Internal Logic
         private static DirectorFixture CreateDirectorFixture()
         {
             var rootObject = new GameObject("Camera Director Test");
@@ -953,5 +956,6 @@ namespace CoCoFlow.Tests.Runtime.Camera
                 Object.DestroyImmediate(_actions);
             }
         }
+        #endregion
     }
 }

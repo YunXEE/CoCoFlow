@@ -5,7 +5,8 @@ using CoCoFlow.Runtime.Core;
 // 将单个 Host 所用的图状态、玩法值和 Operator 占用映射到纯 Context 布局。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>区分图中的状态记录、派生玩法值与 Operator 占用。</summary>
+    #region Internal Logic
+
     internal enum GraphContextProducerKind
     {
         State = 1,
@@ -13,7 +14,6 @@ namespace CoCoFlow.Runtime.StateGraph
         Claim = 3
     }
 
-    /// <summary>把一个图内供值来源固定到同一份布局中的块和槽。</summary>
     internal interface IGraphContextProducerBinding
     {
         GraphContextProducerKind Kind { get; }
@@ -26,7 +26,6 @@ namespace CoCoFlow.Runtime.StateGraph
             out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>把实例的激活记忆映射到状态记录，并从已验证的恢复数据准备候选记忆。</summary>
     internal interface IGraphStateContextBinding : IGraphContextProducerBinding
     {
         LayerId LayerId { get; }
@@ -76,7 +75,6 @@ namespace CoCoFlow.Runtime.StateGraph
         void ClearCapture();
     }
 
-    /// <summary>从候选图与 Operation 读取数据，将其写入已声明的图槽。</summary>
     internal interface IGraphValueContextBinding : IGraphContextProducerBinding
     {
         bool TryCapture(
@@ -85,7 +83,6 @@ namespace CoCoFlow.Runtime.StateGraph
             out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>保存一个状态与它的记忆绑定。已捕获值只在本次采集凭据有效时可读。</summary>
     internal sealed class GraphStateContextBinding<TMemory, TState, TBinding> :
         IGraphStateContextBinding
         where TMemory : StateActivationMemory
@@ -395,7 +392,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Context, code, message);
     }
 
-    /// <summary>在当前图采集期间调用项目供值器，并检查写入目标。</summary>
     internal sealed class GraphValueContextBinding<TValue, TProducer> :
         IGraphValueContextBinding
         where TProducer : IGraphContextValueProducer<TValue>
@@ -484,7 +480,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Context, code, message);
     }
 
-    /// <summary>将一个 Operator 资源占用映射到可写的图槽。</summary>
     internal sealed class GraphClaimContextBinding : IGraphContextProducerBinding
     {
         internal GraphClaimContextBinding(
@@ -531,4 +526,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
     }
+
+    #endregion
 }

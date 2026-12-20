@@ -1,6 +1,8 @@
 // InputReader 原样记录动作名、阶段、数值、时间与序号。
 namespace CoCoFlow.Runtime.Input.Contracts
 {
+    #region Public API
+
     /// <summary>区分一条输入记录对应的动作开始、执行和取消。</summary>
     public enum RawInputPhase : byte
     {
@@ -18,6 +20,8 @@ namespace CoCoFlow.Runtime.Input.Contracts
         public float ValueY;
         public RawInputPhase Phase;
         public ulong Sequence;
-        public double InputTime;
+                public double InputTime;
     }
+
+    #endregion
 }

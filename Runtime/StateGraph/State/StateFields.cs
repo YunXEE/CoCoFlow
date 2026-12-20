@@ -11,6 +11,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>供标准绑定和节点编辑器识别可配置字段、记忆字段与可冻结的集合。</summary>
     internal static class StateFields
     {
+        #region Internal Logic
         internal static FieldInfo[] Fields(Type logic, Type attribute) => logic
             .GetFields(BindingFlags.Public | BindingFlags.Instance)
             .Where(field => field.IsDefined(attribute, false)).OrderBy(field => field.Name, StringComparer.Ordinal).ToArray();
@@ -91,5 +92,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 owner = owner.GetType().GetField(name).GetValue(owner);
             return owner;
         }
+        #endregion
     }
 }

@@ -8,6 +8,8 @@ using CoCoFlow.Runtime.Core;
 // Logic 声明要写的 Operation，目录登记接口和布局，Operator 通过类型化句柄读取本步条目。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>标记 State 可通过属性写入、Operator 可按同一接口读取的命令合同。</summary>
     public interface IOperation
     {
@@ -39,38 +41,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public Type Factory { get; }
     }
 
-    /// <summary>在装配时创建普通项目定义的 Operation 属性视图，并接入当前实例的字节存储。</summary>
-    internal sealed class GeneratedOperationViewFactory<TOperation> : IOperationViewFactory<TOperation>
-        where TOperation : class, IOperation
-    {
-        private readonly Type _viewType;
-
-        internal GeneratedOperationViewFactory()
-        {
-            Type operationType = typeof(TOperation);
-            foreach (OperationViewFactoryAttribute entry in operationType.Assembly.GetCustomAttributes(
-                         typeof(OperationViewFactoryAttribute), false))
-            {
-                if (entry.OperationType != operationType) continue;
-                _viewType = entry.Factory;
-                return;
-            }
-            throw new InvalidOperationException($"No generated view for Operation {operationType.FullName}.");
-        }
-
-        public TOperation Create(in OperationViewContext<TOperation> context)
-        {
-            var reader = context.Reader;
-            var operation = context.Descriptor;
-            SpanAction<byte, int> read = (bytes, index) => reader.Read(operation, index, bytes);
-            SpanAction<byte, int> write = (bytes, index) => reader.Write(operation, index, bytes);
-            Func<int, object> get = index => reader.ReadData(operation, index);
-            Action<int, object> set = (index, value) => reader.WriteData(operation, index, value);
-            return (TOperation)Activator.CreateInstance(_viewType, read, write, get, set);
-        }
-
-    }
-
     /// <summary>区分每步自动可读的连续输出和本步写入后才启用的离散输出。</summary>
     public enum Mode
     {
@@ -83,9 +53,6 @@ namespace CoCoFlow.Runtime.StateGraph
     public sealed class OperationFieldShape :
         IEquatable<OperationFieldShape>
     {
-
-        #region Public API
-
         public int DenseIndex { get; }
         public string Name { get; }
         public Type ValueType { get; }
@@ -121,10 +88,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal OperationFieldShape(
             int denseIndex,
             string name,
@@ -138,8 +101,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ByteOffset = byteOffset;
             ByteSize = byteSize;
         }
-
-        #endregion
     }
 
     /// <summary>保存一个 Operation 接口经过校验的完整字段排列和字节大小。</summary>
@@ -155,8 +116,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => ByteSize > 0 &&
                                _fields.Length > 0 &&
                                ShapeFingerprint != 0UL;
-
-        #region Public API
 
         /// <summary>检查给定的操作接口和字段布局，成功输出可注册的形状，拒绝时返回诊断。</summary>
         public static bool TryCreate(
@@ -204,10 +163,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>为哈希集合计算与<c>ShapeFingerprint</c>、<c>ByteSize</c>、<c>fields</c>的相等判定一致的散列值。</summary>
         public override int GetHashCode() => ShapeFingerprint.GetHashCode();
 
-        #endregion
-
-        #region Internal Logic
-
         internal OperationShape(
             int byteSize,
             OperationFieldShape[] fields)
@@ -217,16 +172,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _readOnlyFields = Array.AsReadOnly(_fields);
             ShapeFingerprint = OperationShapeFingerprint.Compute(byteSize, _fields);
         }
-
-        #endregion
     }
 
     /// <summary>记录本步条目是否启用，离散输出还携带激活身份与序号。</summary>
     public readonly struct OperationEntryHeader : IEquatable<OperationEntryHeader>
     {
-
-        #region Public API
-
         public bool Enabled { get; }
         public ActivationId ActivationId { get; }
         public OperationSequence OperationSequence { get; }
@@ -265,10 +215,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationEntryHeader left,
             OperationEntryHeader right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private OperationEntryHeader(
             bool enabled,
             ActivationId activationId,
@@ -286,8 +232,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ActivationId activationId,
             OperationSequence operationSequence) =>
             new OperationEntryHeader(true, activationId, operationSequence);
-
-        #endregion
     }
 
     /// <summary>让图和 Operator 使用同一标识、模式及字段布局来匹配输出。</summary>
@@ -305,8 +249,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                _operationType != null &&
                                _shape != null &&
                                _shape.IsValid;
-
-        #region Public API
 
         /// <summary>将操作标识和模式绑定为类型化要件，无效标识或模式时返回 false 和诊断。</summary>
         public static bool TryCreate<TOperation>(
@@ -393,10 +335,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationRequirement left,
             OperationRequirement right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private OperationRequirement(
             OperationId operationId,
             Mode mode,
@@ -408,8 +346,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _operationType = operationType;
             _shape = shape;
         }
-
-        #endregion
     }
 
     /// <summary>将一种已注册 Operation 定位到对应注册表的条目。</summary>
@@ -426,8 +362,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                LayoutId.IsValid &&
                                OperationId.IsValid &&
                                DenseIndex >= 0;
-
-        #region Public API
 
         /// <summary>按<c>owner</c>、<c>LayoutId</c>、<c>OperationId</c>、<c>DenseIndex</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(OperationHandle<TOperation> other)
@@ -465,10 +399,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationHandle<TOperation> left,
             OperationHandle<TOperation> right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal OperationHandle(
             OperationRegistry owner,
             OperationId operationId,
@@ -481,8 +411,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool IsOwnedBy(OperationRegistry owner) => ReferenceEquals(_owner, owner);
-
-        #endregion
     }
 
     /// <summary>将指定类型的字段绑定到已解析的 Operation 及存储位置。</summary>
@@ -503,8 +431,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                FieldIndex >= 0 &&
                                ByteOffset >= 0 &&
                                ByteSize > 0;
-
-        #region Public API
 
         /// <summary>按<c>owner</c>、<c>LayoutId</c>、<c>OperationIndex</c>、<c>FieldIndex</c>、<c>ByteOffset</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(OperationField<TValue> other)
@@ -546,10 +472,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationField<TValue> left,
             OperationField<TValue> right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal OperationField(
             OperationRegistry owner,
             int operationIndex,
@@ -566,25 +488,16 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool IsOwnedBy(OperationRegistry owner) => ReferenceEquals(_owner, owner);
-
-        #endregion
     }
 
     /// <summary>记录注册表中一个命令字段的类型、偏移与密集索引。</summary>
     public sealed class OperationFieldDescriptor
     {
-
-        #region Public API
-
         public int DenseIndex { get; }
         public string Name { get; }
         public Type ValueType { get; }
         public int ByteOffset { get; }
         public int ByteSize { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal OperationFieldDescriptor(
             int denseIndex,
@@ -599,8 +512,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ByteOffset = byteOffset;
             ByteSize = byteSize;
         }
-
-        #endregion
     }
 
     /// <summary>描述已注册的 Operation 和其各个属性在本实例输出帧中的布局。</summary>
@@ -616,8 +527,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int ByteOffset { get; }
         public int ByteSize { get; }
         public IReadOnlyList<OperationFieldDescriptor> Fields => _readOnlyFields;
-
-        #region Internal Logic
 
         internal OperationDescriptor(
             OperationId operationId,
@@ -638,130 +547,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ByteSize = byteSize;
             _readOnlyFields = Array.AsReadOnly(fields);
         }
-
-        #endregion
-    }
-
-    /// <summary>根据框架给出的布局与读写能力创建类型化命令视图。</summary>
-    internal interface IOperationViewFactory<TOperation>
-        where TOperation : class, IOperation
-    {
-        TOperation Create(in OperationViewContext<TOperation> context);
-    }
-
-    /// <summary>仅在框架构造视图时传入字段描述与访问器。</summary>
-    internal readonly struct OperationViewContext<TOperation>
-        where TOperation : class, IOperation
-    {
-        private readonly OperationRegistry _registry;
-
-        internal OperationViewContext(
-            OperationRegistry registry,
-            OperationReader reader,
-            OperationHandle<TOperation> handle)
-        {
-            _registry = registry;
-            Reader = reader;
-            Handle = handle;
-        }
-
-        internal OperationDescriptor Descriptor => _registry.Operations[Handle.DenseIndex];
-        public OperationReader Reader { get; }
-        public OperationHandle<TOperation> Handle { get; }
-        public bool IsValid => _registry != null && Reader != null && Handle.IsValid;
-
-        public bool TryGetField<TValue>(
-            int denseFieldIndex,
-            out OperationField<TValue> field)
-            where TValue : unmanaged
-        {
-            if (_registry == null)
-            {
-                field = default;
-                return false;
-            }
-
-            return _registry.TryResolveField(Handle, denseFieldIndex, out field);
-        }
-    }
-
-    /// <summary>接受当前回调已获授权的字段写入和离散条目启用请求。</summary>
-    internal interface IOperationWriteTarget
-    {
-        void Write<TValue>(OperationField<TValue> field, in TValue value)
-            where TValue : unmanaged;
-        void Write(OperationDescriptor operation, int fieldIndex, ReadOnlySpan<byte> bytes);
-        void WriteData(OperationDescriptor operation, int index, object value);
-        void Enable<TOperation>() where TOperation : class, IOperation;
-    }
-
-    /// <summary>把接口视图的属性访问转发到当前读帧或有租约的写目标。</summary>
-    internal sealed class OperationReader
-    {
-        private readonly OperationFrame _frame;
-        private readonly IOperationWriteTarget _writeTarget;
-        private readonly Action _enable;
-
-        internal OperationReader(OperationFrame frame)
-        {
-            _frame = frame;
-        }
-
-        internal OperationReader(IOperationWriteTarget writeTarget, Action enable)
-        {
-            _writeTarget = writeTarget;
-            _enable = enable;
-        }
-
-        internal object ReadData(OperationDescriptor operation, int index) => _frame?.ReadData(operation, index);
-
-        internal void WriteData(OperationDescriptor operation, int index, object value)
-        {
-            if (_writeTarget == null) throw new InvalidOperationException("An Operator cannot write a finalized frame.");
-            _writeTarget.WriteData(operation, index, value);
-        }
-
-        internal void Read(OperationDescriptor operation, int index, Span<byte> value)
-        {
-            value.Clear();
-            _frame?.ReadField(operation, index, value);
-        }
-
-        internal void Write(OperationDescriptor operation, int index, ReadOnlySpan<byte> value)
-        {
-            if (_writeTarget == null) throw new InvalidOperationException("An Operator cannot write a finalized frame.");
-            _enable?.Invoke();
-            _writeTarget.Write(operation, index, value);
-        }
-
-        public void Write<TValue>(OperationField<TValue> field, in TValue value)
-            where TValue : unmanaged
-        {
-            _enable?.Invoke();
-            _writeTarget.Write(field, value);
-        }
-
-        public bool TryRead<TValue>(
-            OperationField<TValue> field,
-            out TValue value)
-            where TValue : unmanaged
-        {
-            if (_frame == null)
-            {
-                value = default;
-                return false;
-            }
-
-            return _frame.TryRead(field, out value);
-        }
-
-        public TValue Read<TValue>(OperationField<TValue> field)
-            where TValue : unmanaged
-        {
-            return _frame != null && _frame.TryRead(field, out TValue value)
-                ? value
-                : default;
-        }
     }
 
     /// <summary>收集操作要求和视图工厂，并把字段位置冻结成实例可复用的注册表。</summary>
@@ -775,8 +560,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public bool IsFrozen => _isFrozen;
         public int Count => _registrations.Count;
-
-        #region Public API
 
         /// <summary>按指定布局冻结所有操作注册，声明有误或目录不能再冻结时返回 false 并提供诊断。</summary>
         public bool TryFreeze(
@@ -857,10 +640,6 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnostic = CoCoDiagnostic.None;
             return true;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal bool TryRegister<TOperation>(
             OperationId operationId,
@@ -961,8 +740,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     : left.Requirement.OperationId.Low.CompareTo(right.Requirement.OperationId.Low);
             }
         }
-
-        #endregion
     }
 
     /// <summary>按已冻结的命令描述解析类型化句柄、字段及读写视图。</summary>
@@ -977,8 +754,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int Count => _descriptors.Length;
         public IReadOnlyList<OperationDescriptor> Operations => _readOnlyDescriptors;
         public bool IsFrozen => LayoutId.IsValid;
-
-        #region Public API
 
         /// <summary>在冻结目录中按接口类型取得操作句柄。没有匹配布局或类型时返回 false。</summary>
         public bool TryResolveTypedHandle<TOperation>(
@@ -1157,10 +932,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal OperationRegistry(
             FrameLayoutId layoutId,
             int byteSize,
@@ -1311,23 +1082,14 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnostic = CoCoDiagnostic.None;
             return true;
         }
-
-        #endregion
     }
 
     /// <summary>将本步输出的启用信息与类型化只读视图一同交给 Operator。</summary>
     public readonly struct OperationEntry<TOperation>
         where TOperation : class, IOperation
     {
-
-        #region Public API
-
         public OperationEntryHeader Header { get; }
         public TOperation View { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal OperationEntry(
             OperationEntryHeader header,
@@ -1336,8 +1098,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Header = header;
             View = view;
         }
-
-        #endregion
     }
 
     /// <summary>向消费者公开本步输出的帧头、注册表与类型化条目查询。</summary>
@@ -1353,16 +1113,6 @@ namespace CoCoFlow.Runtime.StateGraph
             where TOperation : class, IOperation;
     }
 
-    /// <summary>用提交令牌校验某个输出候选的存在性，并提供只读条目。</summary>
-    internal interface IStagedOperationReader
-    {
-        OperationRegistry Registry { get; }
-        bool IsFinalized(ulong token);
-        StateFlowFrameHeader GetFinalizedHeader(ulong token);
-        bool TryGet<TOperation>(ulong token, OperationHandle<TOperation> handle,
-            out OperationEntry<TOperation> entry) where TOperation : class, IOperation;
-    }
-
     /// <summary>在 Host 决定提交之前供 Operator 读取类型化命令，事务结束后令牌失效。</summary>
     public readonly struct StagedOperationFrame : IOperationFrame
     {
@@ -1373,8 +1123,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public OperationRegistry Registry => _source?.Registry;
         public bool IsValid => _source != null && _source.IsFinalized(_token);
 
-        #region Public API
-
         /// <summary>从这一候选取得给定操作的条目。候选失效或句柄不匹配时返回 false。</summary>
         public bool TryGet<TOperation>(OperationHandle<TOperation> handle,
             out OperationEntry<TOperation> entry) where TOperation : class, IOperation
@@ -1383,20 +1131,175 @@ namespace CoCoFlow.Runtime.StateGraph
             return _source != null && _source.TryGet(_token, handle, out entry);
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal StagedOperationFrame(IStagedOperationReader source, ulong token)
         {
             _source = source;
             _token = token;
         }
-
-        #endregion
     }
 
-    /// <summary>保存一种操作的实际工厂并按框架授予的能力创建读视图或写视图。</summary>
+    #endregion
+
+    #region Internal Logic
+
+    internal sealed class GeneratedOperationViewFactory<TOperation> : IOperationViewFactory<TOperation>
+        where TOperation : class, IOperation
+    {
+        private readonly Type _viewType;
+
+        internal GeneratedOperationViewFactory()
+        {
+            Type operationType = typeof(TOperation);
+            foreach (OperationViewFactoryAttribute entry in operationType.Assembly.GetCustomAttributes(
+                         typeof(OperationViewFactoryAttribute), false))
+            {
+                if (entry.OperationType != operationType) continue;
+                _viewType = entry.Factory;
+                return;
+            }
+            throw new InvalidOperationException($"No generated view for Operation {operationType.FullName}.");
+        }
+
+        public TOperation Create(in OperationViewContext<TOperation> context)
+        {
+            var reader = context.Reader;
+            var operation = context.Descriptor;
+            SpanAction<byte, int> read = (bytes, index) => reader.Read(operation, index, bytes);
+            SpanAction<byte, int> write = (bytes, index) => reader.Write(operation, index, bytes);
+            Func<int, object> get = index => reader.ReadData(operation, index);
+            Action<int, object> set = (index, value) => reader.WriteData(operation, index, value);
+            return (TOperation)Activator.CreateInstance(_viewType, read, write, get, set);
+        }
+
+    }
+
+    internal interface IOperationViewFactory<TOperation>
+        where TOperation : class, IOperation
+    {
+        TOperation Create(in OperationViewContext<TOperation> context);
+    }
+
+    internal readonly struct OperationViewContext<TOperation>
+        where TOperation : class, IOperation
+    {
+        private readonly OperationRegistry _registry;
+
+        internal OperationViewContext(
+            OperationRegistry registry,
+            OperationReader reader,
+            OperationHandle<TOperation> handle)
+        {
+            _registry = registry;
+            Reader = reader;
+            Handle = handle;
+        }
+
+        internal OperationDescriptor Descriptor => _registry.Operations[Handle.DenseIndex];
+        public OperationReader Reader { get; }
+        public OperationHandle<TOperation> Handle { get; }
+        public bool IsValid => _registry != null && Reader != null && Handle.IsValid;
+
+        public bool TryGetField<TValue>(
+            int denseFieldIndex,
+            out OperationField<TValue> field)
+            where TValue : unmanaged
+        {
+            if (_registry == null)
+            {
+                field = default;
+                return false;
+            }
+
+            return _registry.TryResolveField(Handle, denseFieldIndex, out field);
+        }
+    }
+
+    internal interface IOperationWriteTarget
+    {
+        void Write<TValue>(OperationField<TValue> field, in TValue value)
+            where TValue : unmanaged;
+        void Write(OperationDescriptor operation, int fieldIndex, ReadOnlySpan<byte> bytes);
+        void WriteData(OperationDescriptor operation, int index, object value);
+        void Enable<TOperation>() where TOperation : class, IOperation;
+    }
+
+    internal sealed class OperationReader
+    {
+        private readonly OperationFrame _frame;
+        private readonly IOperationWriteTarget _writeTarget;
+        private readonly Action _enable;
+
+        internal OperationReader(OperationFrame frame)
+        {
+            _frame = frame;
+        }
+
+        internal OperationReader(IOperationWriteTarget writeTarget, Action enable)
+        {
+            _writeTarget = writeTarget;
+            _enable = enable;
+        }
+
+        internal object ReadData(OperationDescriptor operation, int index) => _frame?.ReadData(operation, index);
+
+        internal void WriteData(OperationDescriptor operation, int index, object value)
+        {
+            if (_writeTarget == null) throw new InvalidOperationException("An Operator cannot write a finalized frame.");
+            _writeTarget.WriteData(operation, index, value);
+        }
+
+        internal void Read(OperationDescriptor operation, int index, Span<byte> value)
+        {
+            value.Clear();
+            _frame?.ReadField(operation, index, value);
+        }
+
+        internal void Write(OperationDescriptor operation, int index, ReadOnlySpan<byte> value)
+        {
+            if (_writeTarget == null) throw new InvalidOperationException("An Operator cannot write a finalized frame.");
+            _enable?.Invoke();
+            _writeTarget.Write(operation, index, value);
+        }
+
+        public void Write<TValue>(OperationField<TValue> field, in TValue value)
+            where TValue : unmanaged
+        {
+            _enable?.Invoke();
+            _writeTarget.Write(field, value);
+        }
+
+        public bool TryRead<TValue>(
+            OperationField<TValue> field,
+            out TValue value)
+            where TValue : unmanaged
+        {
+            if (_frame == null)
+            {
+                value = default;
+                return false;
+            }
+
+            return _frame.TryRead(field, out value);
+        }
+
+        public TValue Read<TValue>(OperationField<TValue> field)
+            where TValue : unmanaged
+        {
+            return _frame != null && _frame.TryRead(field, out TValue value)
+                ? value
+                : default;
+        }
+    }
+
+    internal interface IStagedOperationReader
+    {
+        OperationRegistry Registry { get; }
+        bool IsFinalized(ulong token);
+        StateFlowFrameHeader GetFinalizedHeader(ulong token);
+        bool TryGet<TOperation>(ulong token, OperationHandle<TOperation> handle,
+            out OperationEntry<TOperation> entry) where TOperation : class, IOperation;
+    }
+
     internal interface IViewFactoryRegistration
     {
         object FactoryInstance { get; }
@@ -1410,7 +1313,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationDescriptor descriptor);
     }
 
-    /// <summary>把泛型工厂接入框架的注册表以装配某一个 Operation 接口。</summary>
     internal sealed class ViewFactoryRegistration<TOperation> : IViewFactoryRegistration
         where TOperation : class, IOperation
     {
@@ -1445,7 +1347,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>验证操作接口的继承、属性和数据方法能否形成固定布局。</summary>
     internal static class OperationContract
     {
         public static bool IsDefinedMode(Mode mode) =>
@@ -1473,7 +1374,10 @@ namespace CoCoFlow.Runtime.StateGraph
             for (int fieldIndex = 0; fieldIndex < properties.Length; fieldIndex++)
             {
                 PropertyInfo property = properties[fieldIndex];
-                if (!TryGetManagedSize(property.PropertyType, out int fieldSize))
+                int fieldSize = 1;
+                if (Nullable.GetUnderlyingType(property.PropertyType) == null &&
+                    !CoCoDataValue.For(property.PropertyType).Variable &&
+                    !TryGetManagedSize(property.PropertyType, out fieldSize))
                 {
                     shape = null;
                     diagnostic = Error(
@@ -1520,7 +1424,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             Type[] inherited = operationType.GetInterfaces();
-            if (inherited.Length != 2 || GetMode(operationType) == Mode.None)
+            if (inherited.Length != 2 || GetMode(inherited) == Mode.None)
             {
                 diagnostic = Error(
                     CoCoDiagnosticCode.InvalidOperationContract,
@@ -1532,14 +1436,14 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        internal static Mode GetMode(Type type)
+        internal static Mode GetMode(Type type) => GetMode(type.GetInterfaces());
+
+        private static Mode GetMode(Type[] inherited)
         {
-            foreach (Type marker in type.GetInterfaces())
+            foreach (Type marker in inherited)
             {
-                if (!marker.IsGenericType || marker.GetGenericTypeDefinition() != typeof(IOperation<>)) continue;
-                Type mode = marker.GetGenericArguments()[0];
-                if (mode == typeof(Continuous)) return Mode.Continuous;
-                if (mode == typeof(Discrete)) return Mode.Discrete;
+                if (marker == typeof(IOperation<Continuous>)) return Mode.Continuous;
+                if (marker == typeof(IOperation<Discrete>)) return Mode.Discrete;
             }
             return Mode.None;
         }
@@ -1637,12 +1541,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public static bool TryGetManagedSize(Type valueType, out int size)
         {
-            if (!CoCoDataValue.Supports(valueType)) { size = 0; return false; }
-            if (Nullable.GetUnderlyingType(valueType) != null || CoCoDataValue.For(valueType).Variable)
-            {
-                size = 1;
-                return true;
-            }
             GCHandle pinned = default;
             try
             {
@@ -1684,7 +1582,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Operation, code, message);
 
-        /// <summary>按序号规则比较属性名，使字段排列与反射枚举顺序无关。</summary>
         private sealed class PropertyComparer : IComparer<PropertyInfo>
         {
             public static readonly PropertyComparer Instance = new PropertyComparer();
@@ -1694,7 +1591,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>从操作接口及其字段布局计算可复核的形状标识。</summary>
     internal static class OperationShapeFingerprint
     {
         private const ulong OffsetBasis = 14695981039346656037UL;
@@ -1777,7 +1673,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>在预分配的命令存储与无托管引用的字段值之间复制字节。</summary>
     internal static class OperationBinary
     {
         public static TValue Read<TValue>(byte[] storage, int offset, int size)
@@ -1799,4 +1694,6 @@ namespace CoCoFlow.Runtime.StateGraph
             source.CopyTo(new Span<byte>(storage, offset, size));
         }
     }
+
+    #endregion
 }

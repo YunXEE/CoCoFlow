@@ -6,6 +6,8 @@ namespace CoCoFlow.Runtime.Input.Contracts
     /// <summary>交给玩法的一次输入采样，含有序变化、当前动作值和采样栅栏。</summary>
     public struct InputIntentContract
     {
+        #region Public API
+
         public string ActiveMap;
         public ulong FenceGeneration { get; }
         public ReadOnlyMemory<RawInputRecord> Changes { get; }
@@ -60,5 +62,7 @@ namespace CoCoFlow.Runtime.Input.Contracts
             record = default;
             return false;
         }
+
+        #endregion
     }
 }

@@ -5,6 +5,7 @@ using CoCoFlow.Runtime.Core;
 // Host 和编辑器调用快照构建器，将 Unity 图、节点和冻结后的配置转换为纯编译输入。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存资产编译时使用的纯图输入、内容身份与构建诊断。</summary>
     internal sealed class GraphAssetSnapshot
     {
@@ -766,4 +767,5 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static ulong NonZero(ulong value) => value == 0UL ? 14695981039346656037UL : value;
     }
+    #endregion
 }

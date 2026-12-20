@@ -9,6 +9,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>将图编译所需的项目绑定、场景来源与 Context 编解码器接入某个 Host。</summary>
     internal sealed class HostBindingBuilder
     {
+        #region Internal Logic
         private readonly CompiledStateGraph _graph;
         private readonly GraphInstanceId _graphInstanceId;
         private readonly HostComponentBoundary _boundary;
@@ -1105,5 +1106,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic RegistryError(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
+        #endregion
     }
 }

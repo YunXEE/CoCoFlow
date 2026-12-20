@@ -11,15 +11,9 @@ namespace CoCoFlow.Runtime.Camera
     [AddComponentMenu("CoCoFlow/Camera/Camera Operator")]
     public sealed class CameraOperator : MonoBehaviour, IHostPersistenceRestoreOperator
     {
-        [SerializeField] private CameraDirector director;
-        [OperatorDefinition]
-        private static HostOperatorDefinition Definition { get; } =
-            HostOperatorDefinition.For<CameraOperator, CameraOperation, CamSnapshotState>(
-                CamContractIds.OperatorId, CamContractIds.OperationId, CamContractIds.Fingerprint,
-                CamContractIds.SnapshotBlockId, CamContractIds.SnapshotSlotId);
-        public OperatorDescriptor Descriptor => Definition.Descriptor;
-
         #region Public API
+
+        public OperatorDescriptor Descriptor => Definition.Descriptor;
 
         /// <summary>仅应用已启用的请求，随后捕获现场并写入候选槽。若取不到请求条目，或应用、捕获、写入任一步失败，则拒绝执行并返回诊断。</summary>
         public bool TryExecute(in OperatorExecutionContext context, out OperatorOutcome outcome)
@@ -70,6 +64,13 @@ namespace CoCoFlow.Runtime.Camera
         #endregion
 
         #region Internal Logic
+
+        [SerializeField] private CameraDirector director;
+        [OperatorDefinition]
+        private static HostOperatorDefinition Definition { get; } =
+            HostOperatorDefinition.For<CameraOperator, CameraOperation, CamSnapshotState>(
+                CamContractIds.OperatorId, CamContractIds.OperationId, CamContractIds.Fingerprint,
+                CamContractIds.SnapshotBlockId, CamContractIds.SnapshotSlotId);
 
         private static CoCoDiagnostic Error(string message) => CoCoDiagnostic.Error(
             CoCoDiagnosticDomain.Operator, CoCoDiagnosticCode.OperatorExecutionFailed, message);

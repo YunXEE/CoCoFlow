@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 
+// 工作线程只读取封存批次、写入本 Host 的候选队列。新来件留给下一次封存。
+// 混合顺序仅记录引用，载荷保留原始类型以复用预热后的数值槽。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    // 工作线程只读取封存批次、写入本 Host 的候选队列。新来件留给下一次封存。
+    #region Internal Logic
+
     internal sealed class StateEvents : ICoCoEventSink
     {
         private Queue _incoming = new Queue();
@@ -35,7 +38,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal void Deliver(object logic)
         {
-            foreach (var item in _sealed.Order) item.Deliver(logic, this);
+            foreach (var (pool, index) in _sealed.Order) pool.Deliver(index, logic, this);
         }
 
         internal void Invalidate()
@@ -87,7 +90,8 @@ namespace CoCoFlow.Runtime.StateGraph
             {
                 try
                 {
-                    _outgoing.Order[i].Publish();
+                    var (pool, index) = _outgoing.Order[i];
+                    pool.Publish(index);
                     EventSequence.TryCreate(first.Value + (ulong)i, out var sequence);
                     trace?.Append(StateFlowTraceEntry.Published(instanceId, tick, sequence, frame));
                 }
@@ -97,36 +101,27 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
             }
 
-            diagnostic = CoCoDiagnostic.None;
-            if (!succeeded)
-            {
-                diagnostic = CoCoDiagnostic.Error(CoCoDiagnosticDomain.EventOutbox, CoCoDiagnosticCode.EventPublishFailed,
+            diagnostic = succeeded ? CoCoDiagnostic.None :
+                CoCoDiagnostic.Error(CoCoDiagnosticDomain.EventOutbox, CoCoDiagnosticCode.EventPublishFailed,
                     "One or more committed events could not be published; assigned Sequences remain consumed.");
-                trace?.Append(StateFlowTraceEntry.Diagnostic(instanceId, tick, diagnostic, frame: frame));
-            }
-
+            if (!succeeded) trace?.Append(StateFlowTraceEntry.Diagnostic(instanceId, tick, diagnostic, frame: frame));
             return succeeded;
         }
 
-        // 混合顺序仅记录引用，载荷保留原始类型以复用预热后的数值槽。
         private sealed class Queue
         {
-            private readonly Dictionary<Type, IPool> _pools = new Dictionary<Type, IPool>();
-            internal readonly List<IMessage> Order = new List<IMessage>();
+            private readonly Dictionary<Type, IPool> _pools = new();
+            internal readonly List<(IPool Pool, int Index)> Order = new();
 
             internal bool Add<T>(T value, CoCoEventAddress? to, CoCoEventAddress? sender, int capacity)
             {
                 if (!_pools.TryGetValue(typeof(T), out var found))
                     _pools.Add(typeof(T), found = new Pool<T>());
-                var pool = (Pool<T>)found;
-                if (pool.Count >= capacity) return false;
-                if (pool.Count == pool.Items.Count) pool.Items.Add(new Message<T>());
-                var item = pool.Items[pool.Count];
-                item.Value = CoCoDataValue.Copy(value);
-                item.To = to;
-                item.Sender = sender;
-                pool.Count++;
-                Order.Add(item);
+                var items = ((Pool<T>)found).Items;
+                int index = items.Count;
+                if (index >= capacity) return false;
+                items.Add((CoCoDataValue.Copy(value), to, sender));
+                Order.Add((found, index));
                 return true;
             }
 
@@ -137,43 +132,35 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        private interface IPool { void Clear(); }
+        private interface IPool
+        {
+            void Clear();
+            void Deliver(int index, object logic, StateEvents events);
+            void Publish(int index);
+        }
+
         private sealed class Pool<T> : IPool
         {
-            internal readonly List<Message<T>> Items = new List<Message<T>>();
-            internal int Count;
+            internal readonly List<(T Value, CoCoEventAddress? To, CoCoEventAddress? Sender)> Items = new();
 
-            public void Clear()
-            {
-                while (Count > 0)
-                {
-                    var item = Items[--Count];
-                    item.Value = default;
-                    item.Sender = item.To = null;
-                }
-            }
-        }
+            public void Clear() => Items.Clear();
 
-        private interface IMessage
-        {
-            void Deliver(object logic, StateEvents events);
-            void Publish();
-        }
-
-        private sealed class Message<T> : IMessage
-        {
-            internal T Value;
-            internal CoCoEventAddress? To, Sender;
-
-            public void Deliver(object logic, StateEvents events)
+            public void Deliver(int index, object logic, StateEvents events)
             {
                 if (!(logic is ICoCoEventListener<T> listener)) return;
-                using var scope = new CoCoEventBus.Scope(events, Sender);
-                T copy = CoCoDataValue.Copy(Value);
+                var item = Items[index];
+                using var scope = new CoCoEventBus.Scope(events, item.Sender);
+                T copy = CoCoDataValue.Copy(item.Value);
                 listener.OnEvent(in copy);
             }
 
-            public void Publish() => CoCoEventBus.Publish(Value, To, Sender);
+            public void Publish(int index)
+            {
+                var item = Items[index];
+                CoCoEventBus.Publish(item.Value, item.To, item.Sender);
+            }
         }
     }
+
+    #endregion
 }

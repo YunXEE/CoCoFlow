@@ -12,19 +12,7 @@ namespace CoCoFlow.Generators
     [Generator]
     public sealed class GameplayBindingGenerator : ISourceGenerator
     {
-        private const string SG = "CoCoFlow.Runtime.StateGraph.";
-        private static string Name(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-
-        private sealed class Components : ISyntaxReceiver
-        {
-            internal readonly List<ClassDeclarationSyntax> Items = new List<ClassDeclarationSyntax>();
-            public void OnVisitSyntaxNode(SyntaxNode node)
-            {
-                if (node is ClassDeclarationSyntax c && c.BaseList != null && c.Modifiers.Any(SyntaxKind.PartialKeyword))
-                    Items.Add(c);
-            }
-        }
-
+        #region Public API
         public void Initialize(GeneratorInitializationContext context) =>
             context.RegisterForSyntaxNotifications(() => new Components());
 
@@ -48,6 +36,21 @@ namespace CoCoFlow.Generators
                 if (intent != null) EmitInput(code, type, intent);
                 else EmitOperator(code, type, operations);
                 context.AddSource("Binding" + seen.Count + ".g.cs", code.Append(scoped ? "}}" : "}").ToString());
+            }
+        }
+        #endregion
+
+        #region Internal Logic
+        private const string SG = "CoCoFlow.Runtime.StateGraph.";
+        private static string Name(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
+        private sealed class Components : ISyntaxReceiver
+        {
+            internal readonly List<ClassDeclarationSyntax> Items = new List<ClassDeclarationSyntax>();
+            public void OnVisitSyntaxNode(SyntaxNode node)
+            {
+                if (node is ClassDeclarationSyntax c && c.BaseList != null && c.Modifiers.Any(SyntaxKind.PartialKeyword))
+                    Items.Add(c);
             }
         }
 
@@ -108,5 +111,6 @@ namespace CoCoFlow.Generators
                                                                    i.ToDisplayString() == SG + "IHostPersistenceRestoreOperator"))
                 code.AppendLine($"bool {Name(contract)}.TryRestore(in HostRestoreContext ctx, out CoCoDiagnostic error) {{ error = CoCoDiagnostic.None; if (!ctx.Reader.TryRead(GeneratedSlot, out State state)) return false; Restore(in state); return true; }}");
         }
+        #endregion
     }
 }

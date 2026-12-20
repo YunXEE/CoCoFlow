@@ -10,6 +10,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>扫描项目状态与依赖，向图编译器提供目录并向 Host 提供实例工厂。</summary>
     internal static class StateFieldBindings
     {
+        #region Internal Logic
         internal static bool ProvidesActionProgress(Type type) =>
             ((StateAttribute)Attribute.GetCustomAttribute(type, typeof(StateAttribute)))
                 ?.ProvidesActionProgress ?? false;
@@ -144,5 +145,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
             return 0;
         }
+        #endregion
     }
 }

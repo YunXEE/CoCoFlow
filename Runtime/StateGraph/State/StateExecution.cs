@@ -4,103 +4,7 @@ using System.Collections.Generic;
 // Instance 在进入、更新与退出回调时填入本步数据，State 通过这里读上一提交、写输出并请求已有的边。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>为玩法提供每步回调，实例在当前活动路径或层的 AnyState 更新时调用。</summary>
-    public interface IStateUpdate
-    {
-        /// <summary>实例在当前步调用，用上下文读取输入、更新激活记忆或请求已有出边。候选通过整步屏障后才提交。</summary>
-        void Update(StateExecutionContext context);
-    }
-
-    /// <summary>允许普通状态在首次激活时初始化本次进入所需的玩法状态。</summary>
-    public interface IStateEnter
-    {
-        /// <summary>在普通状态新激活的进入回调中执行，传入的收发件及输出视图仅在此次回调有效。</summary>
-        void OnEnter(StateExecutionContext context);
-    }
-
-    /// <summary>允许普通状态在退出活动路径前处理最后一次回调。</summary>
-    public interface IStateExit
-    {
-        /// <summary>在普通状态离开活动路径时执行，供玩法在激活结束前处理退出。</summary>
-        void OnExit(StateExecutionContext context);
-    }
-
-    /// <summary>把一条出边绑定到实际运行实例、所属层及源节点，供玩法请求切换。</summary>
-    public readonly struct TransitionHandle : IEquatable<TransitionHandle>
-    {
-        private readonly object _owner;
-
-        public TransitionId TransitionId { get; }
-        public StateId SourceStateId { get; }
-        public StateId TargetStateId { get; }
-        public int Priority { get; }
-        public bool IsValid => _owner != null &&
-                               LayerIndex >= 0 &&
-                               TransitionIndex >= 0 &&
-                               TransitionId.IsValid &&
-                               SourceStateId.IsValid &&
-                               TargetStateId.IsValid;
-
-        internal int LayerIndex { get; }
-        internal int TransitionIndex { get; }
-
-        #region Public API
-
-        /// <summary>按<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>比较两个值，全部相等时返回 true。</summary>
-        public bool Equals(TransitionHandle other) =>
-            ReferenceEquals(_owner, other._owner) &&
-            LayerIndex == other.LayerIndex &&
-            TransitionIndex == other.TransitionIndex &&
-            TransitionId == other.TransitionId;
-
-        /// <summary>仅当对象属于同类型并且<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>相等时返回 true。</summary>
-        public override bool Equals(object obj) => obj is TransitionHandle other && Equals(other);
-
-        /// <summary>为哈希集合计算与<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>的相等判定一致的散列值。</summary>
-        public override int GetHashCode()
-        {
-            unchecked
-            {
-                int hashCode = _owner?.GetHashCode() ?? 0;
-                hashCode = (hashCode * 397) ^ LayerIndex;
-                hashCode = (hashCode * 397) ^ TransitionIndex;
-                hashCode = (hashCode * 397) ^ TransitionId.GetHashCode();
-                return hashCode;
-            }
-        }
-
-        /// <summary>比较两端的<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>，相等时返回 true。</summary>
-        public static bool operator ==(TransitionHandle left, TransitionHandle right) => left.Equals(right);
-        /// <summary>比较两端的<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>，存在差异时返回 true。</summary>
-        public static bool operator !=(TransitionHandle left, TransitionHandle right) => !left.Equals(right);
-
-        #endregion
-
-        #region Internal Logic
-
-        internal TransitionHandle(
-            object owner,
-            int layerIndex,
-            int transitionIndex,
-            TransitionId transitionId,
-            StateId sourceStateId,
-            StateId targetStateId,
-            int priority)
-        {
-            _owner = owner;
-            LayerIndex = layerIndex;
-            TransitionIndex = transitionIndex;
-            TransitionId = transitionId;
-            SourceStateId = sourceStateId;
-            TargetStateId = targetStateId;
-            Priority = priority;
-        }
-
-        internal bool IsOwnedBy(object owner) => ReferenceEquals(_owner, owner);
-
-        #endregion
-    }
-
+    #region Internal Logic
     /// <summary>记录当前回调的写入期限，过期写入会使正在执行的候选失败。</summary>
     internal sealed class StateCallbackOperationLease
     {
@@ -198,6 +102,97 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryGetStateLogicType(StateId stateId, out Type logicType);
         bool TryRequestTransition(TransitionHandle handle, StateId source);
     }
+    #endregion
+
+    #region Public API
+    /// <summary>为玩法提供每步回调，实例在当前活动路径或层的 AnyState 更新时调用。</summary>
+    public interface IStateUpdate
+    {
+        /// <summary>实例在当前步调用，用上下文读取输入、更新激活记忆或请求已有出边。候选通过整步屏障后才提交。</summary>
+        void Update(StateExecutionContext context);
+    }
+
+    /// <summary>允许普通状态在首次激活时初始化本次进入所需的玩法状态。</summary>
+    public interface IStateEnter
+    {
+        /// <summary>在普通状态新激活的进入回调中执行，传入的收发件及输出视图仅在此次回调有效。</summary>
+        void OnEnter(StateExecutionContext context);
+    }
+
+    /// <summary>允许普通状态在退出活动路径前处理最后一次回调。</summary>
+    public interface IStateExit
+    {
+        /// <summary>在普通状态离开活动路径时执行，供玩法在激活结束前处理退出。</summary>
+        void OnExit(StateExecutionContext context);
+    }
+
+    /// <summary>把一条出边绑定到实际运行实例、所属层及源节点，供玩法请求切换。</summary>
+    public readonly struct TransitionHandle : IEquatable<TransitionHandle>
+    {
+        private readonly object _owner;
+
+        public TransitionId TransitionId { get; }
+        public StateId SourceStateId { get; }
+        public StateId TargetStateId { get; }
+        public int Priority { get; }
+        public bool IsValid => _owner != null &&
+                               LayerIndex >= 0 &&
+                               TransitionIndex >= 0 &&
+                               TransitionId.IsValid &&
+                               SourceStateId.IsValid &&
+                               TargetStateId.IsValid;
+
+        internal int LayerIndex { get; }
+        internal int TransitionIndex { get; }
+
+        /// <summary>按<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>比较两个值，全部相等时返回 true。</summary>
+        public bool Equals(TransitionHandle other) =>
+            ReferenceEquals(_owner, other._owner) &&
+            LayerIndex == other.LayerIndex &&
+            TransitionIndex == other.TransitionIndex &&
+            TransitionId == other.TransitionId;
+
+        /// <summary>仅当对象属于同类型并且<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>相等时返回 true。</summary>
+        public override bool Equals(object obj) => obj is TransitionHandle other && Equals(other);
+
+        /// <summary>为哈希集合计算与<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>的相等判定一致的散列值。</summary>
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hashCode = _owner?.GetHashCode() ?? 0;
+                hashCode = (hashCode * 397) ^ LayerIndex;
+                hashCode = (hashCode * 397) ^ TransitionIndex;
+                hashCode = (hashCode * 397) ^ TransitionId.GetHashCode();
+                return hashCode;
+            }
+        }
+
+        /// <summary>比较两端的<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>，相等时返回 true。</summary>
+        public static bool operator ==(TransitionHandle left, TransitionHandle right) => left.Equals(right);
+        /// <summary>比较两端的<c>owner</c>、<c>LayerIndex</c>、<c>TransitionIndex</c>、<c>TransitionId</c>，存在差异时返回 true。</summary>
+        public static bool operator !=(TransitionHandle left, TransitionHandle right) => !left.Equals(right);
+
+        internal TransitionHandle(
+            object owner,
+            int layerIndex,
+            int transitionIndex,
+            TransitionId transitionId,
+            StateId sourceStateId,
+            StateId targetStateId,
+            int priority)
+        {
+            _owner = owner;
+            LayerIndex = layerIndex;
+            TransitionIndex = transitionIndex;
+            TransitionId = transitionId;
+            SourceStateId = sourceStateId;
+            TargetStateId = targetStateId;
+            Priority = priority;
+        }
+
+        internal bool IsOwnedBy(object owner) => ReferenceEquals(_owner, owner);
+    }
 
     /// <summary>在一次玩法回调内提供当前输入、上一份 Context、收发件与出边请求。</summary>
     public sealed class StateExecutionContext : IOperationWriteTarget
@@ -249,8 +244,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal double ResultActionProgress => _actionProgress;
         internal bool HasError => _hasError;
-
-        #region Public API
 
         /// <summary>从当前激活取得指定记忆类型。类型不匹配时返回 null 并标记本步错误。</summary>
         public TMemory Memory<TMemory>()
@@ -337,10 +330,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         void IOperationWriteTarget.Enable<TOperation>() =>
             TryResolveAndEnableDiscreteOperation<TOperation>(_callbackGeneration);
-
-        #endregion
-
-        #region Internal Logic
 
         internal StateExecutionContext()
         {
@@ -519,8 +508,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             _operationLease?.ReportInvalidUse();
         }
-
-        #endregion
     }
-
+    #endregion
 }

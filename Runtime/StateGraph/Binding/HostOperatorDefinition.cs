@@ -5,6 +5,7 @@ using CoCoFlow.Runtime.Core;
 // 项目 Operator 在此声明消费的操作、可写结果。标准 Provider 把声明登记进图目录并绑定到 Host。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>将一个具体操作的类型、模式和字段布局加入标准注册。</summary>
     internal readonly struct StandardOperationRegistration
     {
@@ -23,13 +24,12 @@ namespace CoCoFlow.Runtime.StateGraph
                                typeof(IOperation).IsAssignableFrom(OperationType) &&
                                OperationId.IsValid;
     }
+    #endregion
 
+    #region Public API
     /// <summary>收集项目 Operator 的要件、结果槽，供图编译与 Host 装配共用。</summary>
     public sealed class HostOperatorBuilder
     {
-
-        #region Public API
-
         /// <summary>声明当前 Operator 消费的合同，返回读取该操作所需的要件。未声明合法模式时拒绝注册。</summary>
         /// <typeparam name="TOperation">项目声明的操作合同类型。</typeparam>
         /// <returns>可供该 Operator 读取的操作要件。重复或无效声明会抛出异常。</returns>
@@ -80,10 +80,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Ensure(_descriptor.TryFreeze<TOperator>(id, out var descriptor, out var diagnostic), diagnostic);
             return new HostOperatorDefinition(descriptor, _operations.ToArray(), _outcomes.ToArray());
         }
-
-        #endregion
-
-        #region Internal Logic
 
         /// <summary>以执行器类型生成独立持久状态槽，供自动绑定和恢复共用。</summary>
         public StateSlotId OwnState<TOperator, TState>() where TOperator : class, IOperator
@@ -189,8 +185,6 @@ namespace CoCoFlow.Runtime.StateGraph
             internal RegisterCatalog Register { get; }
             internal BindHost Bind { get; }
         }
-
-        #endregion
     }
 
     /// <summary>向 Host 提供已冻结的 Operator 描述符及目录与实例装配函数。</summary>
@@ -217,8 +211,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public OperatorDescriptor Descriptor { get; }
         internal IReadOnlyList<StandardOperationRegistration> Operations => _operationsBySection;
         internal IReadOnlyList<StateBlockId> ContextBlocks => _blocks;
-
-        #region Internal Logic
 
         internal HostOperatorDefinition(OperatorDescriptor descriptor,
             HostOperatorBuilder.Operation[] operations, HostOperatorBuilder.Outcome[] outcomes)
@@ -264,7 +256,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Missing(string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, CoCoDiagnosticCode.MissingDescriptor, message);
-
-        #endregion
     }
+    #endregion
 }

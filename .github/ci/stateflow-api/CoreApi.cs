@@ -1,24 +1,19 @@
 using CoCoFlow.Runtime.Core;
 
+// 仅引用 Core 编译外部项目的事件、服务与诊断调用。
 namespace CoCoFlow.CI
 {
-    public sealed class ExternalListener : ICoCoEventListener<string>
-    {
-        public void OnEvent(in string value)
-        {
-            if (CoCoEventBus.Sender is { } sender) CoCoEventBus.Publish(value.Length, to: sender);
-        }
-
-        public void Send()
-        {
-            CoCoEventAddress address = CoCoEventBus.Subscribe<string>(this);
-            CoCoEventBus.Publish(7, replyTo: address);
-            CoCoEventBus.Unsubscribe<string>(this);
-        }
-    }
-
     public static class CoreApi
     {
+        #region Public API
+        public static void CheckEvents(ICoCoEventListener<string> listener)
+        {
+            CoCoEventAddress address = CoCoEventBus.Subscribe<string>(listener);
+            if (CoCoEventBus.Sender is { } sender) CoCoEventBus.Publish(7, to: sender);
+            else CoCoEventBus.Publish(7, replyTo: address);
+            CoCoEventBus.Unsubscribe<string>(listener);
+        }
+
         public static T GetService<T>() where T : class => CoCoServices.Get<T>();
 
         public static CoCoDiagnostic CheckService(object service)
@@ -30,5 +25,6 @@ namespace CoCoFlow.CI
             return CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry,
                 CoCoDiagnosticCode.ManifestConflict, "Missing service");
         }
+        #endregion
     }
 }

@@ -110,16 +110,10 @@ Each actor owns its runtime state. StateLogic reads immutable Tick input,
 updates activation Memory, writes declared Operations, and stages
 outgoing events. The Host validates bindings before
 start, stages one candidate tick, and either commits the full actor transaction
-or keeps the previous authority unchanged. The Host publishes events from Logic
-and Operators after commit. Independent main-thread scripts publish immediately.
-Active listening States receive events in order before their next eligible Update.
-
-For 0.4.12, put `[Operation]` on each Logic output property. Declare the
-interface with `IOperation<Continuous>` or `IOperation<Discrete>`. Implement
-the contract on a `partial` component and assign it to the Host. Input sources
-can implement an `IIntentContract` interface in the same way. See
-[component examples](Docs/StateGraphRuntime.md#standard-binding-startup) and
-[directed replies](Docs/StateGraphRuntime.md#directed-replies).
+or keeps the previous authority unchanged. `CoCoEventBus.Publish` delivers
+immediately in independent scripts and after commit in Logic and Operators.
+See [0.4.12 bindings](Docs/StateGraphRuntime.md#standard-binding-startup)
+and [directed replies](Docs/StateGraphRuntime.md#directed-replies).
 
 Temporal restore is same-session and exact-layout. Durable save data is a
 separate Persistence schema; the two are intentionally not the same wire

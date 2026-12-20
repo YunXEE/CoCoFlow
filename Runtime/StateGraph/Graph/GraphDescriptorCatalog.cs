@@ -4,8 +4,11 @@ using System.Reflection;
 using CoCoFlow.Runtime.Core;
 
 // 项目登记状态及模块合同，编译器从冻结目录检查图的要求、冻结配置并计算目录指纹。
+// 执行器可在组件内声明状态结构，只检查槽值本身。Logic 和派生重建器仍需通过程序集校验。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>在图目录中标识归并工厂及其语义版本，供 Host 延后实例化。</summary>
     public readonly struct IntentReducerFactoryToken<TIntent, TReducer, TFactory> :
         IEquatable<IntentReducerFactoryToken<TIntent, TReducer, TFactory>>
@@ -31,30 +34,6 @@ namespace CoCoFlow.Runtime.StateGraph
             obj is IntentReducerFactoryToken<TIntent, TReducer, TFactory> other && Equals(other);
 
         /// <summary>为哈希集合计算与<c>SemanticFingerprint</c>的相等判定一致的散列值。</summary>
-        public override int GetHashCode() => SemanticFingerprint.GetHashCode();
-    }
-
-    /// <summary>标识某个输出视图工厂与它必须满足的操作合同。</summary>
-    internal readonly struct OperationViewFactoryToken<TOperation, TFactory> :
-        IEquatable<OperationViewFactoryToken<TOperation, TFactory>>
-        where TOperation : class, IOperation
-        where TFactory : IOperationViewFactory<TOperation>
-    {
-        public OperationViewFactoryToken(ulong semanticFingerprint)
-        {
-            SemanticFingerprint = semanticFingerprint;
-        }
-
-        public Type FactoryType => typeof(TFactory);
-        public ulong SemanticFingerprint { get; }
-        public bool IsValid => SemanticFingerprint != 0UL;
-
-        public bool Equals(OperationViewFactoryToken<TOperation, TFactory> other) =>
-            SemanticFingerprint == other.SemanticFingerprint;
-
-        public override bool Equals(object obj) =>
-            obj is OperationViewFactoryToken<TOperation, TFactory> other && Equals(other);
-
         public override int GetHashCode() => SemanticFingerprint.GetHashCode();
     }
 
@@ -105,8 +84,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public IReadOnlyList<OperationId> OperationProvides => _operationProvides;
         public IReadOnlyList<StateBlockId> ContextStateRequirements => _contextStateRequirements;
 
-        #region Internal Logic
-
         internal StateDescriptor(IStateDescriptorRegistration registration)
         {
             DescriptorId = registration.DescriptorId;
@@ -122,15 +99,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _operationProvides = Array.AsReadOnly(registration.OperationProvides);
             _contextStateRequirements = Array.AsReadOnly(registration.ContextStateRequirements);
         }
-
-        #endregion
     }
 
     /// <summary>在编译前登记状态和依赖合同，校验唯一性后冻结目录。</summary>
     public sealed class GraphDescriptorCatalogBuilder
     {
-        #region Public API
-
         public bool IsFrozen => _isFrozen;
 
         /// <summary>在冻结前登记节点描述符、Logic、记忆、配置及要件。重复身份或合同不匹配时返回 false 并给出诊断。</summary>
@@ -440,10 +413,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         private readonly Dictionary<StateDescriptorId, IStateDescriptorRegistration> _states =
             new Dictionary<StateDescriptorId, IStateDescriptorRegistration>();
         private readonly Dictionary<IntentId, IGraphIntentRegistration> _intents =
@@ -544,7 +513,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            // 执行器可在组件内声明状态结构，只检查槽值本身。Logic 和派生重建器仍需通过程序集校验。
             try { CoCoDataValue.For(registration.ValueType, "Context." + registration.SlotId); }
             catch (ArgumentException exception)
             {
@@ -725,9 +693,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
-
-        #endregion
-
     }
 
     /// <summary>为图编译与 Host 装配提供稳定的类型目录和语义指纹。</summary>
@@ -747,8 +712,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsFrozen => true;
         internal IReadOnlyList<StateDescriptor> StateDescriptors => _stateDescriptors;
         internal IReadOnlyList<string> AuthorAssemblyRootNames => _authorAssemblyRootNames;
-
-        #region Public API
 
         /// <summary>按稳定标识读取已登记的状态描述符，找不到时返回 false。</summary>
         public bool TryGetStateDescriptor(
@@ -771,10 +734,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return _stateRegistrations[descriptorId].TryFreeze(source, out snapshot, out diagnostic);
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal GraphDescriptorCatalog(
             KeyValuePair<StateDescriptorId, IStateDescriptorRegistration>[] states,
@@ -944,11 +903,35 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
-
-        #endregion
     }
 
-    /// <summary>在内部把描述符关联到对应的配置冻结与运行时类型信息。</summary>
+    #endregion
+
+    #region Internal Logic
+
+    internal readonly struct OperationViewFactoryToken<TOperation, TFactory> :
+        IEquatable<OperationViewFactoryToken<TOperation, TFactory>>
+        where TOperation : class, IOperation
+        where TFactory : IOperationViewFactory<TOperation>
+    {
+        public OperationViewFactoryToken(ulong semanticFingerprint)
+        {
+            SemanticFingerprint = semanticFingerprint;
+        }
+
+        public Type FactoryType => typeof(TFactory);
+        public ulong SemanticFingerprint { get; }
+        public bool IsValid => SemanticFingerprint != 0UL;
+
+        public bool Equals(OperationViewFactoryToken<TOperation, TFactory> other) =>
+            SemanticFingerprint == other.SemanticFingerprint;
+
+        public override bool Equals(object obj) =>
+            obj is OperationViewFactoryToken<TOperation, TFactory> other && Equals(other);
+
+        public override int GetHashCode() => SemanticFingerprint.GetHashCode();
+    }
+
     internal interface IStateDescriptorRegistration
     {
         StateDescriptorId DescriptorId { get; }
@@ -968,7 +951,6 @@ namespace CoCoFlow.Runtime.StateGraph
             out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>在已登记的具体 schema 和 Logic 类型下执行配置检查或冻结。</summary>
     internal sealed class StateDescriptorRegistration<TLogic, TAuthoringConfig, TSchema, TMemory> :
         IStateDescriptorRegistration
         where TLogic : StateLogic
@@ -1074,7 +1056,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.State, CoCoDiagnosticCode.InvalidFrozenConfig, message);
     }
 
-    /// <summary>记录一种输入的载荷、容量和执行该归并的工厂标识。</summary>
     internal interface IGraphIntentRegistration
     {
         IntentId IntentId { get; }
@@ -1085,7 +1066,6 @@ namespace CoCoFlow.Runtime.StateGraph
         int MaxContributions { get; }
     }
 
-    /// <summary>把泛型输入合同关联到图目录中的稳定输入标识。</summary>
     internal sealed class GraphIntentRegistration<TIntent, TReducer> : IGraphIntentRegistration
         where TReducer : unmanaged, IIntentReducer<TIntent>
     {
@@ -1109,7 +1089,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int MaxContributions { get; }
     }
 
-    /// <summary>向编译器提供已登记操作的身份、模式和布局。</summary>
     internal interface IGraphOperationRegistration
     {
         OperationId OperationId { get; }
@@ -1120,7 +1099,6 @@ namespace CoCoFlow.Runtime.StateGraph
         ulong FactorySemanticFingerprint { get; }
     }
 
-    /// <summary>在编译目录中保存一个具体的操作接口及视图合同。</summary>
     internal sealed class GraphOperationRegistration<TOperation> : IGraphOperationRegistration
         where TOperation : class, IOperation
     {
@@ -1143,7 +1121,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public ulong FactorySemanticFingerprint { get; }
     }
 
-    /// <summary>关联图需要的数据块和其所有者。</summary>
     internal sealed class GraphStateBlockRegistration
     {
         public GraphStateBlockRegistration(StateBlockId blockId, StateBlockOwner owner)
@@ -1156,7 +1133,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public StateBlockOwner Owner { get; }
     }
 
-    /// <summary>为编译器提供槽的值类型、默认值和恢复元数据。</summary>
     internal interface IGraphStateSlotRegistration
     {
         StateBlockId BlockId { get; }
@@ -1172,7 +1148,6 @@ namespace CoCoFlow.Runtime.StateGraph
         bool IsBasicallyValid { get; }
     }
 
-    /// <summary>把具体值类型的槽申明加入图的 Context 要件。</summary>
     internal sealed class GraphStateSlotRegistration<TValue> : IGraphStateSlotRegistration
     {
         public GraphStateSlotRegistration(
@@ -1232,7 +1207,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>判断注册的 Logic 和合同类型能否由纯玩法程序集提供。</summary>
     internal static class GraphAuthorAssemblyValidator
     {
         private static readonly string[] ForbiddenExactNames =
@@ -1316,7 +1290,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 message);
     }
 
-    /// <summary>验证图配置在冻结前可安全保存与复制的字段形状。</summary>
     internal static class GraphConfigTypeValidator
     {
         public static bool TryValidate<TAuthoringConfig>(out CoCoDiagnostic diagnostic)
@@ -1339,7 +1312,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 message);
     }
 
-    /// <summary>把稳定类型名、数值及逐项声明组合为图目录指纹。</summary>
     internal static class GraphCatalogHash
     {
         public const ulong OffsetBasis = 14695981039346656037UL;
@@ -1379,4 +1351,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
     }
+
+    #endregion
 }

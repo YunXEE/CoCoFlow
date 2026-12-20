@@ -49,8 +49,8 @@ configuration.
   `CoCoStateLog.Print`. Convert objects to text at the call site. The public
   `CoCoStateLog.Install` custom sink has been removed. Ordinary calls and their
   arguments are compiled out when the calling assembly lacks `COCOFLOW_LOG`.
-- Use `CoCoEventBus.Publish(value)` for typed events and `to` for an addressed
-  reply. See [publication timing](../Docs/StateGraphRuntime.md#publication-and-delivery).
+- Use `CoCoEventBus.Publish` for local and cross-Actor events. The legacy
+  `CoCoEventEnvelope` and `PublishWithEnvelope` APIs have been removed.
 - Put `PersistenceContext` and `StateGraphHost` on the same GameObject.
   Entity saves use the Host's durable context frame. Legacy provider/adapter
   records are unsupported. `PersistenceContext.StableEntityId` and the
@@ -111,21 +111,11 @@ unverified.
 
 ## Automatic binding and events in 0.4.12
 
-A pure input contract derives from `IIntentContract`. The first Host source
-with a non-null value supplies each field. Declare one Operation mode on its
-interface with `IOperation<Continuous>` or `IOperation<Discrete>`. A `partial`
-component implements the contract and supplies `Sample()` or `Execute`.
-Put `[Intent]` and `[Operation]` on Logic properties. Rebind scene references
-and verify their order after upgrading. Legacy graph aliases have been removed.
-See [component examples](../Docs/StateGraphRuntime.md#standard-binding-startup).
-
-Implement `ICoCoEventListener<T>.OnEvent(in T value)` directly on Logic.
-Host startup finds the graph’s receiving types. Each active listener receives
-the sealed events in order before Update. Ordinary scripts subscribe explicitly.
-Call `CoCoEventBus.Publish(value)` to publish immediately from an independent
-script or after a successful Tick from Logic and Operators. See
-[directed replies](../Docs/StateGraphRuntime.md#directed-replies) for
-`Sender`, `replyTo` and `to`.
+Rebuild assemblies and check the [ordered Host bindings](../Docs/StateGraphRuntime.md#standard-binding-startup).
+Replace graph event declarations and batch reads with `ICoCoEventListener<T>` on Logic.
+The Host delivers events before each active listener's Update. Independent scripts
+publish immediately. Logic and Operators publish after commit, including
+[directed replies](../Docs/StateGraphRuntime.md#directed-replies).
 
 Mark a State with `[State("Attack", ProvidesActionProgress = true)]` and call
 `context.TrySetActionProgress(value)` to supply its normalized progress.
@@ -141,10 +131,9 @@ supported by its interfaces: `IHostPersistenceRestoreOperator` for save/load and
 Configure them before starting the Host; running Hosts keep their startup settings.
 Reordering the list keeps settings with the component, not the row number.
 
-On a generated Operator, declare a nested `struct State`, use
-`Execute(float deltaTime, ref State state)` and implement `Restore(in State state)`.
-Explicit `IOperator` implementations read `context.Reader` only inside
-`TryRestore(in HostRestoreContext, out CoCoDiagnostic)`.
+Generated Operators with a nested `struct State` implement `Restore(in State state)`.
+For explicit Operators, implement `TryRestore(in HostRestoreContext, out CoCoDiagnostic)`
+and read committed state through `context.Reader` during that callback only.
 The Host dispatches enabled Operators in binding order. Normal execution and
 Context capture continue whether recovery is enabled or disabled.
 
@@ -171,9 +160,8 @@ in `Runtime/Locomotion/Contracts/LocomotionContract.cs`; existing type names rem
 Declare reads with `[Intent] public InputIntentContract Input { get; set; }` and writes with
 `[Operation] public ILocomotionOperation Movement { get; set; }`.
 Use `Movement.MoveZ = speed;` or `Movement.Jump(impulse);` inside the normal callback.
-The framework refreshes Intent before the callback. Operation fields compose
-by Layer, then AnyState, leaf and ancestor priority. Each State’s last value
-wins at its rank, with null yielding to the next State. Bind the corresponding
+The framework refreshes Intent using the existing TryFirst rule and routes Operation writes
+through the existing composition and Operator execution. Bind the corresponding
 Intent source and Operator on the Host. Module sources can provide their own
 standard registration; see [Host startup](../Docs/StateGraphRuntime.md#standard-binding-startup).
 The script template leaves both dependency declarations to the author.
@@ -190,11 +178,11 @@ On the standard binding path, declare public instance fields on StateLogic:
 Config values belong to each Graph State. The Graph Editor edits State name,
 Logic and Config as a draft; Save applies them together and Discard restores
 the saved values. Numeric text commits on confirmation or focus loss.
-Use strings, numbers, enums, booleans, nullable values, pure structs, arrays
-and `List<T>` in both Config and Memory. Collections are copied by value.
-Missing overrides keep initializers, while explicit null, zero, false and
-empty collections retain their meanings. Memory is captured and restored
-with Context. See [Config collections](../Docs/StateGraphCompiler.md#standard-config-collections).
+Config and Memory share the same field types, including strings and nullable values.
+Missing overrides keep initializers. Explicit null, zero, false and empty collections
+are valid overrides. See [Config collections](../Docs/StateGraphCompiler.md#standard-config-collections).
+Memory is captured with Context and restored with
+the saved activation state. StateLogic still requires `IStateUpdate`.
 Standard runtime generic binding is covered by the Windows IL2CPP / Medium
 Player suite above. Game-specific reflected types and build settings still need
 their own validation.

@@ -6,10 +6,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-// 输入系统的回调在此收集动作变化。InputIntent 按游标读取并为每次成功步进保留变更顺序。
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo(
     "CoCoFlow.Tests.Runtime.Input")]
 
+// 输入系统的回调在此收集动作变化。InputIntent 按游标读取并为每次成功步进保留变更顺序。
 namespace CoCoFlow.Runtime.Modules.Input
 {
     /// <summary>收集 Input System 的动作变化与当前值，供玩法组件及 Host 按各自游标读取。</summary>
@@ -18,40 +18,7 @@ namespace CoCoFlow.Runtime.Modules.Input
     [RequireComponent(typeof(PlayerInput))]
     public sealed class InputReader : MonoBehaviour
     {
-
-        [Header("Input Authority")]
-        [SerializeField] private PlayerInput playerInput;
-        [SerializeField] private InputGlyphCatalog glyphCatalog;
-
-        [Header("Binding Overrides")]
-        [SerializeField] private MonoBehaviour bindingOverrideStore;
-        [SerializeField] private string bindingOverrideStorageKey =
-            "cocoflow.input.binding-overrides";
-
-        [Header("Convenience Input")]
-        [SerializeField] private InputActionReference moveAction;
-        [SerializeField] private InputActionReference lookAction;
-        [SerializeField] private InputActionReference zoomAction;
-        [SerializeField] private bool isUsingInputBuffering = true;
-        [SerializeField, Min(0f)] private float inputBufferTime = 0.2f;
-
-        private BufferedInput _currentBuffer;
-        private string _currentControlScheme = string.Empty;
-        private string _currentDeviceLayout = string.Empty;
-        private string _lastUsedDeviceLayout = string.Empty;
-        private InputActionAsset _subscribedActions;
-        private readonly List<InputAction> _neutralGatedActions =
-            new List<InputAction>(8);
-        private int _controlledTransitionDepth;
-        private int _bindingResolutionDepth;
-        private bool _runtimeInitialized;
-        private bool _bindingOverrideLoadAttempted;
-        private bool _hasStarted;
-
-        private readonly List<RawInputRecord> _pendingInput = new();
-        private readonly List<WeakReference<IntentSourceCursor>> _inputCursors = new();
-        private ulong _fenceGeneration;
-        private ulong _rawSequence;
+        #region Public API
 
         public PlayerInput PlayerInput => playerInput;
         public InputActionAsset Actions => playerInput != null ? playerInput.actions : null;
@@ -67,8 +34,6 @@ namespace CoCoFlow.Runtime.Modules.Input
         public event Action InputFenced;
         public event Action<string> OnActionPerformed;
         public event Action<string> OnActionCanceled;
-
-        #region Public API
 
         /// <summary>从当前可读的已绑定动作取得指定类型的值，动作不可用时输出默认值并返回 false。</summary>
         public bool TryReadValue<TValue>(
@@ -308,7 +273,40 @@ namespace CoCoFlow.Runtime.Modules.Input
 
         #region Internal Logic
 
-        /// <summary>保存一次待消费的动作及时间，用于判定输入是否仍在缓冲窗口内。</summary>
+        [Header("Input Authority")]
+        [SerializeField] private PlayerInput playerInput;
+        [SerializeField] private InputGlyphCatalog glyphCatalog;
+
+        [Header("Binding Overrides")]
+        [SerializeField] private MonoBehaviour bindingOverrideStore;
+        [SerializeField] private string bindingOverrideStorageKey =
+            "cocoflow.input.binding-overrides";
+
+        [Header("Convenience Input")]
+        [SerializeField] private InputActionReference moveAction;
+        [SerializeField] private InputActionReference lookAction;
+        [SerializeField] private InputActionReference zoomAction;
+        [SerializeField] private bool isUsingInputBuffering = true;
+        [SerializeField, Min(0f)] private float inputBufferTime = 0.2f;
+
+        private BufferedInput _currentBuffer;
+        private string _currentControlScheme = string.Empty;
+        private string _currentDeviceLayout = string.Empty;
+        private string _lastUsedDeviceLayout = string.Empty;
+        private InputActionAsset _subscribedActions;
+        private readonly List<InputAction> _neutralGatedActions =
+            new List<InputAction>(8);
+        private int _controlledTransitionDepth;
+        private int _bindingResolutionDepth;
+        private bool _runtimeInitialized;
+        private bool _bindingOverrideLoadAttempted;
+        private bool _hasStarted;
+
+        private readonly List<RawInputRecord> _pendingInput = new();
+        private readonly List<WeakReference<IntentSourceCursor>> _inputCursors = new();
+        private ulong _fenceGeneration;
+        private ulong _rawSequence;
+
         private struct BufferedInput
         {
             public string ActionName;

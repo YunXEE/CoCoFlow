@@ -5,11 +5,13 @@ namespace CoCoFlow.Runtime.Camera.Contracts
 {
     public interface CameraIntentContract : IIntentContract
     {
+        #region Public API
         float PositionX { get; }
         float PositionY { get; }
         float PositionZ { get; }
         float RotationX { get; }
         float RotationY { get; }
         float RotationZ { get; }
+        #endregion
     }
 }

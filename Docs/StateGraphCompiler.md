@@ -94,13 +94,10 @@ Durable projections. States with no config or memory fields use
 `EmptyStateConfig` and `StatelessMemory`. An attributed `AnyStateLogic`
 belongs in the layer's optional AnyState slot.
 
-An output interface directly inherits either `IOperation<Continuous>` or
-`IOperation<Discrete>`. The generator validates the marker by type identity.
-Put `[Operation]` on the Logic property. Implement the interface on a
-`partial` Operator and the generator supplies its property view and definition.
-A `partial` input component implements a gameplay interface derived from
-`IIntentContract`. Keep concrete scene types out of Logic and graph assets.
-See [Host binding and examples](StateGraphRuntime.md#standard-binding-startup).
+Output interfaces directly inherit `IOperation<Continuous>` or `IOperation<Discrete>`.
+The source generator supplies the top-level or accessible nested interface's view.
+The Editor and the standard Host read these declarations from the same catalog.
+See [generated component bindings](StateGraphRuntime.md#standard-binding-startup).
 
 ### String Config
 
@@ -113,20 +110,18 @@ field value. The same scalar rule applies to struct fields, arrays and lists.
 
 ### Standard Config collections
 
-Config, Intent fields, Memory, Operation fields, event payloads and Operator
-state share a value model. Use numbers (including `decimal`), booleans, enums,
-`string`, nullable values, pure data structs, one-dimensional arrays and
-`List<T>`. A struct may contain a list, including when the struct itself is
-a collection element. Directly nested collections, multidimensional arrays,
-cycles, pointers, custom data classes and live scene references are unsupported.
-Capture a position as plain coordinates at sample time. Editable Config fields
-must be public and writable.
+Config, Intent, Memory, Context, Operation, events and Operator state accept
+numbers (including `decimal`), booleans, enums, strings, nullable values,
+pure data structs, one-dimensional arrays and `List<T>`. A collection element
+may be a struct containing a list. Directly nested collections, cycles, pointers,
+custom classes and scene references are invalid. Sample positions as coordinates.
+Editable Config structs need at least one field, and all fields must be public and writable.
 
 The Config editor provides initialization, add/remove, ordering, and element
 editing. An uninitialized collection stays null until explicitly initialized;
 an empty collection is saved as an explicit override. Reset removes the field's
 overrides and restores its Logic constructor default. Each node saves its own
-configuration and participates in Undo/Redo. Use the null override to clear a nullable field independently of its initializer.
+configuration and participates in Undo/Redo. A string override preserves case, spaces and equals signs. An explicit empty string overrides the field default.
 
 Numeric text is committed on confirmation or focus loss. Intermediate text such
 as `2.` or `-` is kept in the active control; invalid submissions show an error
@@ -213,18 +208,23 @@ Editor layout and session state stop before this boundary. Neither becomes part
 of the immutable authoring snapshot, schema version, compile diagnostics,
 content fingerprint, or cache key.
 
-Standard `FieldConfig` encodes field paths, lengths and values in string
-entries. This also records null independently of empty strings and zero-length
-lists. Applying an override reconstructs the typed value on the target Logic.
-A frozen snapshot owns its data. Editing a source list later cannot change
-the compiled value. The framework uses stable Field IDs and declared value
-types to compute schema and value fingerprints.
+Each frozen Schema declares stable 128-bit Field IDs and exact value types.
+The framework canonicalizes fields by ID, copies mutable values, and
+requires each declared field exactly once. It seals the writer after the
+Freezer returns and computes both Schema and value fingerprints.
 
-State behavior is represented by stable descriptor identities registered
-before compilation. Each Logic declares the events it handles through
-`ICoCoEventListener<T>`. These declarations are independent of Intent
-requirements. Host startup discovers the receiving types from the graph.
-The pure `StateGraphCompiler` never invokes event callbacks.
+Use `FieldConfig` entries for explicit nulls and decimals. In handwritten
+`StateConfig` types, raw fields must be serializable and non-null, and
+collections must match their declared type. The Asset's top-level Config
+field supplies the single `SerializeReference` boundary. Non-serialized or
+readonly instance state, dictionaries, delegates, Unity objects, and
+unsupported types are compile Errors. No reflective fallback attempts to
+reinterpret rejected data.
+
+State behavior is represented by stable descriptor identities
+registered before compilation. Compilation verifies and freezes those
+descriptors. The Host creates Logic, Memory and Reducer instances and discovers
+`ICoCoEventListener<T>` on Logic independently of Intent requirements.
 
 Descriptor logic, Freezers, and token implementations must live in
 `noEngineReferences` author assemblies whose complete dependency closure is
@@ -233,7 +233,8 @@ gameplay helpers. Host, Editor, Unity and engine-facing modules are forbidden. R
 guard as a fast boundary check. Editor Analyze and the Player build preflight
 then walk the complete resolved assembly dependency graph from every registered
 Logic, Config, Schema, Memory, Freezer, Intent, Reducer, Factory,
-Operation, View Factory, StateBlock/Slot value, and Rebuilder root. Missing asmdefs, engine references, forbidden assemblies,
+Operation, View Factory, StateBlock/Slot value, and Rebuilder root.
+Missing asmdefs, engine references, forbidden assemblies,
 and unprovable custom precompiled dependencies fail closed. The pure compiler
 still performs no assembly discovery or scanning.
 
@@ -292,7 +293,8 @@ alone. The Editor linker step emits temporary `Library/` preservation metadata
 for the validated Operation interfaces and their field types. Verify project-specific
 preservation under the stripping profile used for deployment.
 
-StateGraphHost owns the scene sources and runtime binding coverage. Transaction preflight includes Context producer,
+StateGraphHost owns the scene sources, Operators,
+and runtime binding coverage. Transaction preflight includes Context producer,
 Operator, Claim, Actor binding and event capacity. This preflight
 runs before Clock creation and before `StateGraphInstance.TryCreate`, so an
 invalid setup keeps the Host in `Created` without invoking Runtime factories,
@@ -393,7 +395,7 @@ owns a separate GraphInstance, StateLogic instances, double Memory
 banks, ActiveLeaf values, Clock, Intent Runtime, ContextFrame storage, event queues,
 Temporal Ring/cursor, pending staged Tick, and Fault state. Its ContextFrame is
 the sole retainable complete Actor commit record; the Temporal Ring stores only
-preallocated projection payloads and does not retain that Frame. Graph, Clock,
+encoded projection payloads and does not retain that Frame. Graph, Clock,
 and Claim caches are mirrors or can be rebuilt uniquely from restored Context.
 
 ## Boundaries

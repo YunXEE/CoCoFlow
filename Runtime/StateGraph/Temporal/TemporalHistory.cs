@@ -4,6 +4,7 @@ using CoCoFlow.Runtime.Core;
 // Host 将已提交帧的时间投影写入有界历史，预览或恢复时按选择的记录准备目标状态。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>描述一个可选历史条目的身份、时间位置与帧信息。</summary>
     internal readonly struct TemporalHistoryEntryInfo : IEquatable<TemporalHistoryEntryInfo>
     {
@@ -674,4 +675,5 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
     }
+    #endregion
 }
