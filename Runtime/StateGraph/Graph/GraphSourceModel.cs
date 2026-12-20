@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-// Unity 资产冻结成不依赖引擎的图输入，编译器读取节点关系、转换窗口及事件声明。
+// Unity 资产冻结成不依赖引擎的图输入，编译器读取节点关系与转换窗口。
 namespace CoCoFlow.Runtime.StateGraph
 {
     /// <summary>选择始终可请求、按本地时间或按动作进度校验的转换窗口。</summary>

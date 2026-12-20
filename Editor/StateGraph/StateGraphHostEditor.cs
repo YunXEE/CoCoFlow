@@ -876,7 +876,7 @@ namespace CoCoFlow.Editor.StateGraph
             CoCoEditorLocalization.Text("Context Frames", "上下文帧容量")));
         card.Add(new PropertyField(
             serializedObject.FindProperty("eventOutboxCapacity"),
-            CoCoEditorLocalization.Text("Event Outbox", "事件发件容量")));
+            CoCoEditorLocalization.Text("Events per step", "每步发件容量")));
         card.Add(new PropertyField(
             serializedObject.FindProperty("traceCapacity"),
             CoCoEditorLocalization.Text("Trace", "Trace 容量")));

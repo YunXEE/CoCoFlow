@@ -269,6 +269,11 @@ namespace CoCoFlow.Tests.StateGraph
                 entry.TypeFullName == PlayerOperationMetadataNaming.GetLinkerTypeFullName(
                     typeof(LinkerAttributedState)) && entry.Preserve == "all"));
 
+            foreach (var type in new[] { typeof(LinkerIntentValue), typeof(LinkerEventValue), LinkerOperator.StateType })
+                Assert.IsTrue(Array.Exists(result.Entries, entry =>
+                    entry.TypeFullName == PlayerOperationMetadataNaming.GetLinkerTypeFullName(type) &&
+                    entry.Preserve == "fields"), type.Name);
+
             var validation = scanner.Scan(
                 Path.GetDirectoryName(assemblyPath),
                 new[] { typeof(ILinkerTestSection).Assembly.GetName().Name });
@@ -398,9 +403,30 @@ namespace CoCoFlow.Tests.StateGraph
             object Value { get; }
         }
 
-        [State("linker-attributed-state")]
-        public sealed class LinkerAttributedState
+        public struct LinkerIntentValue { public string Label; }
+        public struct LinkerEventValue { public List<int> Values; }
+        private sealed class LinkerOperator : IOperator
         {
+            private struct State
+            {
+                public string Name;
+                public State(string name) => Name = name;
+            }
+
+            public static Type StateType => typeof(State);
+            public OperatorDescriptor Descriptor => default;
+            public bool TryExecute(in OperatorExecutionContext context, out OperatorOutcome outcome)
+            {
+                outcome = default;
+                return false;
+            }
+        }
+        public interface ILinkerIntent : IIntentContract { LinkerIntentValue[] Items { get; } }
+
+        [State("linker-attributed-state")]
+        public sealed class LinkerAttributedState : ICoCoEventListener<LinkerEventValue>
+        {
+            public void OnEvent(in LinkerEventValue value) { }
             [StateConfig] public LinkerOuterValue Config;
         }
 

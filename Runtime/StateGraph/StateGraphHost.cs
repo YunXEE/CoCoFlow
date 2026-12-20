@@ -175,7 +175,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            // Close the Inbox before stopping the instance.
+            // Stop accepting events before stopping the instance.
             _acceptsEventInput = false;
             if (!_instance.TryStop(out diagnostic))
             {
@@ -450,7 +450,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 diagnostic = CoCoDiagnostic.Error(
                     CoCoDiagnosticDomain.Time,
                     CoCoDiagnosticCode.NonPositiveDeltaTime,
-                    "Host Driver, TimeScale, Temporal, Context, Outbox, and Trace capacities are invalid.");
+                    "Host driver, time scale, temporal, context, event or trace capacities are invalid.");
                 _lastDiagnostic = diagnostic;
                 return false;
             }
@@ -1382,7 +1382,7 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnostic = CoCoDiagnostic.Error(
                 CoCoDiagnosticDomain.Mailbox,
                 CoCoDiagnosticCode.MailboxOverflow,
-                "A reliable Event overflowed this Actor Inbox.");
+                "The Host could not queue a reliable event.");
             _instance.TryLatchExternalFault(diagnostic);
             _reliableOverflowPending = false;
             return true;

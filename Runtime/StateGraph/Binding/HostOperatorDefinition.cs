@@ -213,7 +213,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly StandardOperationRegistration[] _operationsBySection;
         private readonly StateBlockId[] _blocks;
 
-        /// <summary>已冻结的 Operator 声明，包含所读操作、结果槽和发件要件。</summary>
+        /// <summary>已冻结的 Operator 声明，包含所读操作及结果槽。</summary>
         public OperatorDescriptor Descriptor { get; }
         internal IReadOnlyList<StandardOperationRegistration> Operations => _operationsBySection;
         internal IReadOnlyList<StateBlockId> ContextBlocks => _blocks;

@@ -856,6 +856,12 @@ namespace CoCoFlow.Editor.StateGraph
                 return;
             }
 
+            if (type.IsArray)
+            {
+                CollectValueTypes(type.GetElementType(), types);
+                return;
+            }
+
             if (type.IsGenericType)
             {
                 Type[] arguments = type.GetGenericArguments();

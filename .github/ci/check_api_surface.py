@@ -26,7 +26,7 @@ P003_LISTS = {
     "Core": ("262cfe0f09a2209a14404444a567fc1570f44fa8970af4c68188089403db9f54",
              "21b41acf8fc90d0fa29ec181872e498eb7d5fd07095311ded47ed3ded8f5a466"),
     "StateGraph": ("872793442018ea4b784788ab376882fb4a25318900ec1b81c24a6d5f95d054e9",
-                   "6fd5eef186818b5602a291098faea36558ebb3e6de51c308e07bdc76b3a542b4"),
+                   "4e3ff668c1c6c9cff8578e293fe446485135bf19e1b3f9af41de0ed391b478ee"),
 }
 PLACEHOLDER = re.compile(r"^(?:todo\b|tbd\b|fixme\b|placeholder\b|待补|占位)", re.I)
 
