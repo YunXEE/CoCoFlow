@@ -111,6 +111,9 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly GraphInstanceId _graphInstanceId;
         private readonly byte[] _storage;
         private readonly OperationEntryHeader[] _entryHeaders;
+        private readonly List<(OperationWriteRank Rank, ActivationId Owner, int Slot, int Address, byte[] Data)> _values =
+            new List<(OperationWriteRank, ActivationId, int, int, byte[])>();
+        private readonly Dictionary<int, byte[]> _merged = new Dictionary<int, byte[]>();
         private readonly OperationWriteRank[] _fieldRanks;
         private readonly bool[] _fieldHasContribution;
         private readonly OperationWriteRank[] _discreteRanks;
@@ -231,6 +234,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
+            _values.Clear();
+            _merged.Clear();
             Array.Clear(_storage, 0, _storage.Length);
             Array.Clear(_fieldHasContribution, 0, _fieldHasContribution.Length);
             Array.Clear(_discreteHasContribution, 0, _discreteHasContribution.Length);
@@ -335,6 +340,31 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
+        internal object ReadData(OperationDescriptor operation, int index)
+        {
+            var field = operation.Fields[index];
+            return _isFinalized && _merged.TryGetValue(operation.ByteOffset + field.ByteOffset, out var bytes)
+                ? CoCoDataValue.For(field.ValueType).Decode(bytes) : null;
+        }
+
+        internal bool WriteData(ulong token, OperationWriteRank rank, ActivationId owner,
+            OperationDescriptor operation, int index, object value)
+        {
+            if (!CanWrite(token) || !rank.IsValid || !owner.IsValid ||
+                !ReferenceEquals(_registry.Operations[operation.DenseIndex], operation)) return false;
+            var field = operation.Fields[index];
+            int address = operation.ByteOffset + field.ByteOffset;
+            for (int i = 0; i < _values.Count; i++)
+                if (_values[i].Address == address && _values[i].Owner == owner)
+                {
+                    _values.RemoveAt(i);
+                    break;
+                }
+            if (value != null)
+                _values.Add((rank, owner, operation.DenseIndex, address, CoCoDataValue.For(field.ValueType).Encode(value)));
+            return true;
+        }
+
         internal void ReadField(OperationDescriptor operation, int index, Span<byte> destination)
         {
             if (!_isFinalized) return;
@@ -420,6 +450,21 @@ namespace CoCoFlow.Runtime.StateGraph
             {
                 finalized = default;
                 return false;
+            }
+
+            foreach (var item in _values)
+            {
+                int address = item.Address;
+                if (_fieldHasContribution[address] && item.Rank.IsLowerThan(_fieldRanks[address])) continue;
+                _fieldRanks[address] = item.Rank;
+                _fieldHasContribution[address] = true;
+                _merged[address] = item.Data;
+                int slot = item.Slot;
+                if (_registry.GetMode(slot) != Mode.Discrete ||
+                    _discreteHasContribution[slot] && item.Rank.IsLowerThan(_discreteRanks[slot])) continue;
+                _discreteRanks[slot] = item.Rank;
+                _discreteHasContribution[slot] = true;
+                _discreteActivationIds[slot] = item.Owner;
             }
 
             for (int index = 0; index < _discreteHasContribution.Length; index++)
@@ -670,6 +715,9 @@ namespace CoCoFlow.Runtime.StateGraph
                 ? field
                 : default;
         }
+
+        internal bool WriteData(OperationWriteRank rank, ActivationId owner, OperationDescriptor operation, int index, object value) =>
+            _frame != null && _frame.WriteData(_token, rank, owner, operation, index, value);
 
         internal bool WriteField(OperationWriteRank rank, OperationDescriptor operation, int fieldIndex,
             ReadOnlySpan<byte> value) => _frame != null && _frame.TryWriteField(_token, rank, operation, fieldIndex, value);

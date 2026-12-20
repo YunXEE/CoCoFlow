@@ -16,9 +16,11 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
         IHostPersistenceRestoreOperator,
         IHostTemporalRestoreOperator
     {
-        private static readonly OperationRequirement OperationRequirement;
         [OperatorDefinition]
-        private static HostOperatorDefinition Definition { get; }
+        private static HostOperatorDefinition Definition { get; } =
+            HostOperatorDefinition.For<LocomotionOperator, ILocomotionOperation, LocomotionState>(
+                LocoContractIds.OperatorId, LocoContractIds.OperationId, LocoContractIds.OperationSemanticFingerprint,
+                LocoContractIds.StateBlockId, LocoContractIds.StateSlotId);
 
         [SerializeField] private LocomotionOperatorConfig config;
         [SerializeField] private bool applyLocalYawRotation = true;
@@ -60,7 +62,7 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
             out OperatorOutcome outcome)
         {
             if (!context.TryGet(
-                    OperationRequirement,
+                    Descriptor.Requires[0],
                     out OperationEntry<ILocomotionOperation> entry))
             {
                 outcome = Reject("Locomotion Section is unavailable.");
@@ -92,8 +94,7 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
                 state = LocomotionStateMath.Anchor(state, transform);
             }
 
-            ILocomotionOperation section = entry.View;
-            LocoOperationInput input = LocoOperationInput.From(section);
+            ILocomotionOperation input = entry.View;
 
             bool grounded = Physics.CheckSphere(
                 transform.position + resolved.GroundCheckOffset,
@@ -117,7 +118,10 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
                     next.PositionX,
                     next.PositionY,
                     next.PositionZ);
-                Quaternion rotation = input.TeleportRotation();
+                var rotation = new Quaternion(input.TeleportRotationX, input.TeleportRotationY,
+                    input.TeleportRotationZ, input.TeleportRotationW);
+                if (rotation.x == 0 && rotation.y == 0 && rotation.z == 0 && rotation.w == 0)
+                    rotation = Quaternion.identity;
                 transform.SetPositionAndRotation(target, rotation);
                 Physics.SyncTransforms();
             }
@@ -149,17 +153,6 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
         #endregion
 
         #region Internal Logic
-
-        static LocomotionOperator()
-        {
-            var builder = new HostOperatorBuilder();
-            OperationRequirement = builder.Require<ILocomotionOperation, LocomotionOperationViewFactory>(
-                LocoContractIds.OperationId, LocoContractIds.OperationSemanticFingerprint, new LocomotionOperationViewFactory());
-            builder.OwnOutcome(LocoContractIds.StateBlockId, LocoContractIds.StateSlotId,
-                ContextProjection.Temporal | ContextProjection.Durable,
-                ContextRestorePolicy.Stored, default(LocomotionState), 1);
-            Definition = builder.Freeze<LocomotionOperator>(LocoContractIds.OperatorId);
-        }
 
         private void Reset()
         {
@@ -208,62 +201,13 @@ namespace CoCoFlow.Runtime.Modules.Locomotion
         };
     }
 
-    /// <summary>将本步操作视图中的各项移动意图复制成供移动计算使用的值。</summary>
-    public struct LocoOperationInput
-    {
-        public float MoveX, MoveZ;
-        public float ForcedX, ForcedZ;
-        public bool UseGravity;
-        public float GravityScale;
-        public bool JumpRequested;
-        public bool LaunchForced;
-        public float VerticalImpulse;
-        public float LookX, LookZ;
-        public bool InstantRotation;
-        public bool TeleportRequested;
-        public float TeleportX, TeleportY, TeleportZ;
-        public float TeleportQX, TeleportQY, TeleportQZ, TeleportQW;
-
-        /// <summary>按显式字段逐项读取本步移动视图，产生交给移动积分的独立输入值。</summary>
-        public static LocoOperationInput From(ILocomotionOperation section) =>
-            new LocoOperationInput
-            {
-                MoveX = section.MoveX,
-                MoveZ = section.MoveZ,
-                ForcedX = section.ForcedX,
-                ForcedZ = section.ForcedZ,
-                UseGravity = section.UseGravity,
-                GravityScale = section.GravityScale,
-                JumpRequested = section.JumpRequested,
-                LaunchForced = section.LaunchForced,
-                VerticalImpulse = section.VerticalImpulse,
-                LookX = section.LookX,
-                LookZ = section.LookZ,
-                InstantRotation = section.InstantRotation,
-                TeleportRequested = section.TeleportRequested,
-                TeleportX = section.TeleportX,
-                TeleportY = section.TeleportY,
-                TeleportZ = section.TeleportZ,
-                TeleportQX = section.TeleportRotationX,
-                TeleportQY = section.TeleportRotationY,
-                TeleportQZ = section.TeleportRotationZ,
-                TeleportQW = section.TeleportRotationW,
-            };
-
-        /// <summary>将本步传送所带的四个旋转分量组合为 Unity 四元数。</summary>
-        public Quaternion TeleportRotation() =>
-            TeleportQX == 0f && TeleportQY == 0f && TeleportQZ == 0f && TeleportQW == 0f
-                ? Quaternion.identity
-                : new Quaternion(TeleportQX, TeleportQY, TeleportQZ, TeleportQW);
-    }
-
     /// <summary>计算角色的下一步速度和朝向，并在存储状态与 Unity Transform 之间转换。</summary>
     public static class LocomotionStateMath
     {
         /// <summary>用上步状态、本步意图、参数和步长计算新的移动状态，供调用方实际移动角色。</summary>
         public static LocomotionState Step(
             in LocomotionState prev,
-            in LocoOperationInput input,
+            ILocomotionOperation input,
             in LocoConfig config,
             bool grounded,
             float deltaTime,

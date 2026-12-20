@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.Core;
 using Unity.Collections.LowLevel.Unsafe;
 
@@ -25,9 +26,27 @@ namespace CoCoFlow.Runtime.StateGraph
             return definition.MakeGenericMethod(logic, StateFields.StoredType(logic)).Invoke(null, args);
         }
 
-        private static unsafe FieldMemoryTransfer<TState> FieldTransfer<TState>(Type logicType) where TState : unmanaged
+        private static unsafe FieldMemoryTransfer<TState> FieldTransfer<TLogic, TState>() where TLogic : StateLogic, new() where TState : struct
         {
-            var fields = StateFields.Fields(logicType, typeof(StateMemoryAttribute));
+            var logicType = typeof(TLogic);
+            var fields = FieldMemory<TLogic, TState>.Fields;
+            foreach (var field in fields) CoCoDataValue.For(field.FieldType, logicType.Name + "." + field.Name);
+            if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<TState>())
+                return (StateLogic logic, ref TState state, bool load) =>
+                {
+                    if (!load)
+                    {
+                        var packed = FieldMemory<TLogic, TState>.PackValue((TLogic)logic, typeof(TState), 0);
+                        state = CoCoDataValue.Copy((TState)packed);
+                        return;
+                    }
+                    object tuple = CoCoDataValue.Copy(state);
+                    foreach (var field in fields)
+                    {
+                        field.SetValue(logic, tuple.GetType().GetField("Item1").GetValue(tuple));
+                        tuple = tuple.GetType().GetField("Item2").GetValue(tuple);
+                    }
+                };
             var layout = new (int Logic, int Memory, int Size)[fields.Length];
             Type cursor = typeof(TState);
             int offset = 0;
@@ -44,11 +63,11 @@ namespace CoCoFlow.Runtime.StateGraph
                 byte* address = (byte*)UnsafeUtility.PinGCObjectAndGetAddress(logic, out ulong handle);
                 try
                 {
-                    fixed (TState* memory = &value)
+                    fixed (byte* memory = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref value, 1)))
                     foreach (var field in layout)
                     {
                         byte* member = address + field.Logic;
-                        byte* stored = (byte*)memory + field.Memory;
+                        byte* stored = memory + field.Memory;
                         UnsafeUtility.MemCpy(load ? member : stored, load ? stored : member, field.Size);
                     }
                 }
@@ -59,9 +78,9 @@ namespace CoCoFlow.Runtime.StateGraph
         internal static bool RegisterFields<TLogic, TState>(GraphDescriptorCatalogBuilder builder,
             StateDescriptorId descriptorId, IntentId[] consumedIntents,
             OperationId[] providedSections, StateBlockId[] contextBlocks)
-            where TLogic : StateLogic, IStateUpdate, new() where TState : unmanaged
+            where TLogic : StateLogic, IStateUpdate, new() where TState : struct
         {
-            FieldMemory<TLogic, TState>.Transfer ??= FieldTransfer<TState>(typeof(TLogic));
+            FieldMemory<TLogic, TState>.Transfer ??= FieldTransfer<TLogic, TState>();
             var block = StandardGraphState.BlockFor(descriptorId);
             return builder.TryRegisterStateBlock(block, StateBlockOwner.Graph, out _) &&
                 builder.TryRegisterState<TLogic, FieldConfig, FieldConfigSchema, FieldMemory<TLogic, TState>>(
@@ -75,7 +94,7 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal static IStateRuntimeFactory FieldFactory<TLogic, TState>()
-            where TLogic : StateLogic, IStateUpdate, new() where TState : unmanaged =>
+            where TLogic : StateLogic, IStateUpdate, new() where TState : struct =>
             new StateRuntimeFactory<TLogic, FieldMemory<TLogic, TState>>(
                 context =>
                 {
@@ -91,7 +110,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal static bool BindFields<TLogic, TState>(HostBindingBuilder builder,
             CompiledStateLayer layer, CompiledState state, out CoCoDiagnostic diagnostic)
-            where TLogic : StateLogic, IStateUpdate, new() where TState : unmanaged
+            where TLogic : StateLogic, IStateUpdate, new() where TState : struct
         {
             var binding = new FieldMemory<TLogic, TState>.Binding();
             ulong initial = InitialActivation(builder.Graph, state);

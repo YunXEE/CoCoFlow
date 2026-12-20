@@ -532,7 +532,7 @@ namespace CoCoFlow.Tests.StateGraph
                     ? new[] { Record(JourneyContract.Move, _holdX, _holdY, RawInputPhase.Held) }
                     : System.Array.Empty<RawInputRecord>();
                 intent = new InputIntentContract(
-                    FixedString64.FromString("Gameplay"), _pending.ToArray(), current);
+                    "Gameplay", _pending.ToArray(), current);
 
                 _pending.Clear();
                 return true;
@@ -546,7 +546,7 @@ namespace CoCoFlow.Tests.StateGraph
             {
                 return new RawInputRecord
                 {
-                    Action = FixedString64.FromString(action),
+                    Action = action,
                     ValueX = x,
                     ValueY = y,
                     Phase = phase,

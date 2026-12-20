@@ -34,7 +34,7 @@ namespace CoCoFlow.Editor.Core
         }
 
         /// <summary>收到总线日志后记录该条目，并更新窗口显示。</summary>
-        public void OnEvent(ref CoCoLogEvent eventData)
+        public void OnEvent(in CoCoLogEvent eventData)
         {
             _data.Add(eventData);
             MarkDirty();

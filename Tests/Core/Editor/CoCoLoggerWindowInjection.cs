@@ -53,7 +53,7 @@ namespace CoCoFlow.Tests.Editor.Core
                 Message = message,
                 Timestamp = System.DateTime.Now
             };
-            CoCoEventBus.Publish(ref logEvent);
+            CoCoEventBus.Publish(logEvent);
         }
     }
 }

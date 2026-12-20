@@ -816,8 +816,7 @@ namespace CoCoFlow.Tests.StateGraph
                                         : Ids.OperationConsumerDescriptor)
                             },
                             Array.Empty<TransitionSource>())
-                    },
-                    Array.Empty<EventToIntentDeclarationSource>());
+                    });
             }
 
             private static StateSource OperationState(
@@ -1025,8 +1024,7 @@ namespace CoCoFlow.Tests.StateGraph
                     new[]
                     {
                         new StateLayerSource(Ids.Layer, Ids.Root, states, transitions)
-                    },
-                    Array.Empty<EventToIntentDeclarationSource>());
+                    });
             }
 
             private static StateSource State(

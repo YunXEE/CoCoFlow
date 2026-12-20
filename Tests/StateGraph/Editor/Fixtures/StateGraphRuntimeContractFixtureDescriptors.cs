@@ -255,7 +255,7 @@ namespace CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures
         #endregion
     }
 
-    public interface IRuntimeContractOperationSection : IOperation
+    public interface IRuntimeContractOperationSection : IOperation<Continuous>
     {
         int Value { get; }
     }

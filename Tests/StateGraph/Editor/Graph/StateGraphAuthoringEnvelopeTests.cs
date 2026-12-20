@@ -51,6 +51,17 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
+        public void InlineDataClassIsRejectedAtTheDeclaredField()
+        {
+            var config = new InlineAliasConfig { First = new InlineLeaf(), Second = new InlineLeaf() };
+            GraphAssetCompileResult result = Compile(config);
+            Assert.IsTrue(result.Diagnostics.Any(item =>
+                item.Diagnostic.Code == CoCoDiagnosticCode.InvalidAuthoringDependency &&
+                item.Diagnostic.Message.Contains("InlineAliasConfig.First")));
+            Assert.Zero(StateGraphFixtureCounters.StateFreezeCalls);
+        }
+
+        [Test]
         public void SharedInlineReferenceIsRejectedBeforeTheFreezerRuns()
         {
             var shared = new InlineLeaf { Value = 7 };

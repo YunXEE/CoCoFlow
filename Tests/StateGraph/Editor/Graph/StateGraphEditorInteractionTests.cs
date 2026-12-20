@@ -1066,7 +1066,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             var original = new FieldConfig();
             original.Set("windows", new[] { new StandardConfigWindow { start = 1f }, new StandardConfigWindow { start = 2f } });
-            original.Set("ClipKey", "Attack.Light");
+            original.Set("ClipKey", null);
             original.Set("samples", new List<float> { 3f, 4f });
             string[] saved = original.Values.ToArray();
             StateGraphEditorWindow window = CreateStandardConfigWindow(original, out var asset, out _);
@@ -1096,10 +1096,12 @@ namespace CoCoFlow.Tests.StateGraph
             yield return null;
             Undo.FlushUndoRecordObjects();
             Undo.PerformUndo();
+            Assert.IsNull(ReadStandardConfig(asset).ClipKey);
             CollectionAssert.AreEqual(saved, ((FieldConfig)asset.Layers[0].States[0].Config).Values);
             Undo.PerformRedo();
             Assert.AreEqual(0.25f, ReadStandardConfig(asset).windows[1].start);
             CollectionAssert.AreEqual(new[] { 4f, 5f, 3f }, ReadStandardConfig(asset).samples);
+            Assert.AreEqual(literal, ReadStandardConfig(asset).ClipKey);
         }
 
         #endregion

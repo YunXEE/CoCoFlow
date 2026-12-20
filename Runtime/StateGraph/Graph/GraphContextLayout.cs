@@ -129,7 +129,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>在模块值与可存储的字节之间执行有界编解码。</summary>
     public interface IContextValueCodec<TValue>
-        where TValue : unmanaged
     {
         CodecDescriptor Descriptor { get; }
         int MaxEncodedSize { get; }
@@ -147,13 +146,12 @@ namespace CoCoFlow.Runtime.StateGraph
         ulong ValueTypeHash { get; }
         int MaxEncodedSize { get; }
         object UntypedCodec { get; }
-        bool TryEncode(byte[] source, int sourceOffset, Span<byte> destination, out int bytesWritten);
-        bool TryDecode(ReadOnlySpan<byte> source, byte[] destination, int destinationOffset, out int bytesRead);
+        bool TryEncode(ContextBuffer source, int sourceOffset, Span<byte> destination, out int bytesWritten);
+        bool TryDecode(ReadOnlySpan<byte> source, ContextBuffer destination, int destinationOffset, out int bytesRead);
     }
 
     /// <summary>将一个具体值类型的编解码器适配到框架注册表。</summary>
     internal sealed class ContextValueCodecAdapter<TValue> : IContextValueCodecAdapter
-        where TValue : unmanaged
     {
         private readonly IContextValueCodec<TValue> _codec;
 
@@ -169,7 +167,7 @@ namespace CoCoFlow.Runtime.StateGraph
         public object UntypedCodec => _codec;
 
         public bool TryEncode(
-            byte[] source,
+            ContextBuffer source,
             int sourceOffset,
             Span<byte> destination,
             out int bytesWritten)
@@ -180,7 +178,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public bool TryDecode(
             ReadOnlySpan<byte> source,
-            byte[] destination,
+            ContextBuffer destination,
             int destinationOffset,
             out int bytesRead)
         {
@@ -212,7 +210,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryRegister<TValue>(
             IContextValueCodec<TValue> codec,
             out CoCoDiagnosticCode diagnosticCode)
-            where TValue : unmanaged
         {
             if (_frozen)
             {
@@ -222,7 +219,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
             if (codec == null || !codec.Descriptor.IsValid || !codec.Descriptor.UsesCustomCodec ||
                 codec.MaxEncodedSize <= 0 ||
-                !StateFlowTypeRules.IsReferenceFreeValueType(typeof(TValue)))
+                !CoCoDataValue.Supports(typeof(TValue)))
             {
                 diagnosticCode = CoCoDiagnosticCode.UnknownCodec;
                 return false;
@@ -261,7 +258,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CodecDescriptor descriptor,
             out IContextValueCodec<TValue> codec,
             out CoCoDiagnosticCode diagnosticCode)
-            where TValue : unmanaged
         {
             if (!TryResolve(descriptor, typeof(TValue), out IContextValueCodecAdapter adapter, out diagnosticCode))
             {
@@ -376,7 +372,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>从已恢复的依赖值重建声明为派生的槽。</summary>
     public interface IDerivedStateRebuilder<TValue>
-        where TValue : unmanaged
     {
         /// <summary>从已声明依赖重新计算派生槽。失败返回 false，调用方应放弃该恢复候选。</summary>
         bool TryRebuild(in DerivedStateReadContext context, out TValue value);
@@ -390,7 +385,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>从已声明的依赖槽读取重建所需的值。未声明依赖或类型不匹配时返回 false。</summary>
         public bool TryRead<TValue>(StateSlotId slotId, out TValue value)
-            where TValue : unmanaged
         {
             if (_layout == null || _buffer == null || !IsDeclaredDependency(slotId) ||
                 !_layout.TryResolveSlot(slotId, out StateSlot<TValue> slot))
@@ -408,12 +402,12 @@ namespace CoCoFlow.Runtime.StateGraph
         #region Internal Logic
 
         private readonly ContextFrameLayout _layout;
-        private readonly byte[] _buffer;
+        private readonly ContextBuffer _buffer;
         private readonly StateSlotId[] _declaredDependencies;
 
         internal DerivedStateReadContext(
             ContextFrameLayout layout,
-            byte[] buffer,
+            ContextBuffer buffer,
             StateSlotId[] declaredDependencies)
         {
             _layout = layout;
@@ -448,13 +442,12 @@ namespace CoCoFlow.Runtime.StateGraph
         Type ValueType { get; }
         bool TryRebuild(
             ContextFrameLayout layout,
-            byte[] buffer,
+            ContextBuffer buffer,
             StateSlotDescriptor descriptor);
     }
 
     /// <summary>调用泛型重建器并把结果写回对应的派生槽。</summary>
     internal sealed class DerivedStateRebuilderAdapter<TValue> : IDerivedStateRebuilderAdapter
-        where TValue : unmanaged
     {
         private readonly IDerivedStateRebuilder<TValue> _rebuilder;
 
@@ -467,7 +460,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public bool TryRebuild(
             ContextFrameLayout layout,
-            byte[] buffer,
+            ContextBuffer buffer,
             StateSlotDescriptor descriptor)
         {
             var context = new DerivedStateReadContext(
@@ -486,7 +479,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>将某个类型的 Context 值定位到冻结布局中的槽位。</summary>
     public readonly struct StateSlot<TValue> : IEquatable<StateSlot<TValue>>
-        where TValue : unmanaged
     {
         private readonly ContextFrameLayout _layout;
 
@@ -567,7 +559,7 @@ namespace CoCoFlow.Runtime.StateGraph
         public IReadOnlyList<StateSlotId> DerivedDependencies { get; }
         internal StateSlotId[] DerivedDependencyArray => _derivedDependencies;
         internal IDerivedStateRebuilderAdapter DerivedRebuilder { get; }
-        internal byte[] DefaultBytes { get; }
+        internal ContextBuffer DefaultBytes { get; }
 
         #region Internal Logic
 
@@ -583,7 +575,7 @@ namespace CoCoFlow.Runtime.StateGraph
             CodecDescriptor codec,
             StateSlotId[] derivedDependencies,
             IDerivedStateRebuilderAdapter derivedRebuilder,
-            byte[] defaultBytes)
+            ContextBuffer defaultBytes)
         {
             SlotId = slotId;
             WriterBlockId = writerBlockId;
@@ -680,7 +672,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CodecDescriptor codec,
             StateSlotId[] derivedDependencies,
             out CoCoDiagnosticCode diagnosticCode)
-            where TValue : unmanaged
         {
             return TryAddSlotCore(
                 blockId,
@@ -704,7 +695,6 @@ namespace CoCoFlow.Runtime.StateGraph
             StateSlotId[] derivedDependencies,
             IDerivedStateRebuilder<TValue> rebuilder,
             out CoCoDiagnosticCode diagnosticCode)
-            where TValue : unmanaged
         {
             IDerivedStateRebuilderAdapter adapter = rebuilder == null
                 ? null
@@ -803,11 +793,11 @@ namespace CoCoFlow.Runtime.StateGraph
                     blockSlots);
             }
 
-            var defaultBuffer = new byte[offset];
+            var defaultBuffer = new ContextBuffer(offset);
             for (int index = 0; index < slots.Length; index++)
             {
                 StateSlotDescriptor slot = slots[index];
-                Buffer.BlockCopy(slot.DefaultBytes, 0, defaultBuffer, slot.ByteOffset, slot.ByteSize);
+                ContextBuffer.Copy(slot.DefaultBytes, 0, defaultBuffer, slot.ByteOffset, slot.ByteSize);
             }
 
             ulong schemaHash = StateFlowSchemaHash.Compute(blocks, slots);
@@ -845,7 +835,6 @@ namespace CoCoFlow.Runtime.StateGraph
             StateSlotId[] derivedDependencies,
             IDerivedStateRebuilderAdapter derivedRebuilder,
             out CoCoDiagnosticCode diagnosticCode)
-            where TValue : unmanaged
         {
             if (_frozen)
             {
@@ -867,7 +856,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
             const ContextProjection knownProjection =
                 ContextProjection.Temporal | ContextProjection.Durable;
-            if (!StateFlowTypeRules.IsReferenceFreeValueType(typeof(TValue)) ||
+            if (!CoCoDataValue.Supports(typeof(TValue)) ||
                 !codec.IsValid ||
                 (projection & ~knownProjection) != 0 ||
                 restorePolicy == ContextRestorePolicy.None ||
@@ -895,7 +884,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             int byteSize = StateFlowTypeRules.SizeOf<TValue>();
-            var defaultBytes = new byte[byteSize];
+            var defaultBytes = new ContextBuffer(byteSize);
             StateFlowTypeRules.Write(defaultBytes, 0, defaultValue);
             var slot = new SlotRegistration(
                 slotId,
@@ -1092,7 +1081,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 CodecDescriptor codec,
                 StateSlotId[] derivedDependencies,
                 IDerivedStateRebuilderAdapter derivedRebuilder,
-                byte[] defaultBytes)
+                ContextBuffer defaultBytes)
             {
                 SlotId = slotId;
                 WriterBlockId = writerBlockId;
@@ -1116,7 +1105,7 @@ namespace CoCoFlow.Runtime.StateGraph
             public CodecDescriptor Codec { get; }
             public StateSlotId[] DerivedDependencies { get; }
             public IDerivedStateRebuilderAdapter DerivedRebuilder { get; }
-            public byte[] DefaultBytes { get; }
+            public ContextBuffer DefaultBytes { get; }
             public int DenseIndex { get; set; }
         }
 
@@ -1130,7 +1119,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly Dictionary<StateSlotId, StateSlotDescriptor> _slotsById;
         private readonly StateBlockDescriptor[] _blocks;
         private readonly StateSlotDescriptor[] _slots;
-        private readonly byte[] _defaultBuffer;
+        private readonly ContextBuffer _defaultBuffer;
         private readonly int[] _derivedOrder;
 
         public FrameLayoutId LayoutId { get; }
@@ -1162,7 +1151,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>按稳定槽 ID 在冻结布局中查找句柄或描述符。不存在匹配槽时返回 false。</summary>
         public bool TryResolveSlot<TValue>(StateSlotId slotId, out StateSlot<TValue> slot)
-            where TValue : unmanaged
         {
             if (_slotsById.TryGetValue(slotId, out StateSlotDescriptor descriptor) &&
                 descriptor.ValueType == typeof(TValue))
@@ -1191,7 +1179,7 @@ namespace CoCoFlow.Runtime.StateGraph
             StateBlockDescriptor[] blocks,
             StateSlotDescriptor[] slots,
             int[] derivedOrder,
-            byte[] defaultBuffer)
+            ContextBuffer defaultBuffer)
         {
             LayoutId = layoutId;
             Version = version;
@@ -1216,10 +1204,10 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        internal byte[] CreateBuffer()
+        internal ContextBuffer CreateBuffer()
         {
-            var buffer = new byte[_defaultBuffer.Length];
-            Buffer.BlockCopy(_defaultBuffer, 0, buffer, 0, _defaultBuffer.Length);
+            var buffer = new ContextBuffer(_defaultBuffer.Length);
+            ContextBuffer.Copy(_defaultBuffer, 0, buffer, 0, _defaultBuffer.Length);
             return buffer;
         }
 
@@ -1233,22 +1221,21 @@ namespace CoCoFlow.Runtime.StateGraph
                    _slots[slotDenseIndex].RestorePolicy != ContextRestorePolicy.Derived;
         }
 
-        internal void CopyDefaultsTo(byte[] destination)
+        internal void CopyDefaultsTo(ContextBuffer destination)
         {
-            System.Buffer.BlockCopy(_defaultBuffer, 0, destination, 0, _defaultBuffer.Length);
+            ContextBuffer.Copy(_defaultBuffer, 0, destination, 0, _defaultBuffer.Length);
         }
 
         internal void CopyRetainedSlots(IReadOnlyList<StateSlotDescriptor> slots,
-            byte[] authority, byte[] destination)
+            ContextBuffer authority, ContextBuffer destination)
         {
             if (slots == null) return;
             foreach (StateSlotDescriptor slot in slots)
-                System.Buffer.BlockCopy(authority ?? _defaultBuffer, slot.ByteOffset,
+                ContextBuffer.Copy(authority ?? _defaultBuffer, slot.ByteOffset,
                     destination, slot.ByteOffset, slot.ByteSize);
         }
 
         internal TValue ReadDefault<TValue>(StateSlot<TValue> slot)
-            where TValue : unmanaged
         {
             if (!slot.IsValid || !slot.IsFor(this))
             {
@@ -1258,7 +1245,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return StateFlowTypeRules.Read<TValue>(_defaultBuffer, slot.ByteOffset);
         }
 
-        internal bool TryRestore(byte[] source, byte[] destination)
+        internal bool TryRestore(ContextBuffer source, ContextBuffer destination)
         {
             if (source == null || destination == null ||
                 source.Length != _defaultBuffer.Length || destination.Length != _defaultBuffer.Length)
@@ -1272,7 +1259,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 StateSlotDescriptor slot = _slots[index];
                 if (slot.RestorePolicy == ContextRestorePolicy.Stored)
                 {
-                    Buffer.BlockCopy(
+                    ContextBuffer.Copy(
                         source,
                         slot.ByteOffset,
                         destination,
@@ -1284,7 +1271,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return TryRebuildDerived(destination);
         }
 
-        internal bool TryRebuildDerived(byte[] destination)
+        internal bool TryRebuildDerived(ContextBuffer destination)
         {
             if (destination == null || destination.Length != _defaultBuffer.Length)
             {

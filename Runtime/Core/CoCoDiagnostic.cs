@@ -85,7 +85,6 @@ namespace CoCoFlow.Runtime.Core
         NonLeafTransitionEndpoint = 50,
         DuplicateTransitionPriority = 51,
         MissingActionProgressProvider = 52,
-        ActivePathOperationOverlap = 53,
         InvalidOperatorDescriptor = 54,
         MissingOperatorBinding = 55,
         OutcomeOwnershipConflict = 56,

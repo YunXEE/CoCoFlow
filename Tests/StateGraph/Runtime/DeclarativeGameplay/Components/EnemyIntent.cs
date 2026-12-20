@@ -3,12 +3,8 @@ using UnityEngine;
 
 namespace CoCoFlow.Tests.GameplayBinding
 {
-    public sealed class EnemyIntent : MonoBehaviour, IIntentFrameSource<EnemyIntentData>
+    public sealed partial class EnemyIntent : MonoBehaviour, EnemyIntentData
     {
-        public bool TrySample(in TickFrame tickFrame, out EnemyIntentData intent)
-        {
-            intent = new EnemyIntentData("Sentinel-42");
-            return true;
-        }
+        private void Sample() => Target = "Sentinel-42";
     }
 }

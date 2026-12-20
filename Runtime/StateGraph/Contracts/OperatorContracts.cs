@@ -127,14 +127,12 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly OperationRequirement[] _requires;
         private readonly OperatorClaimRequirement[] _claims;
         private readonly OperatorOutcomeRequirement[] _outcomes;
-        private readonly EventOutboxRequirement[] _emits;
         private readonly bool _isValid;
 
         public OperatorId OperatorId { get; }
         public Type OperatorType { get; }
         public IReadOnlyList<OperationRequirement> Requires { get; }
         public IReadOnlyList<OperatorClaimRequirement> Claims { get; }
-        public IReadOnlyList<EventOutboxRequirement> Emits { get; }
         public int OutcomeCount => _outcomes.Length;
         internal IReadOnlyList<OperatorOutcomeRequirement> OutcomeRequirements { get; }
         public bool IsValid => _isValid;
@@ -146,15 +144,13 @@ namespace CoCoFlow.Runtime.StateGraph
             Type operatorType,
             OperationRequirement[] requires,
             OperatorClaimRequirement[] claims,
-            OperatorOutcomeRequirement[] outcomes,
-            EventOutboxRequirement[] emits)
+            OperatorOutcomeRequirement[] outcomes)
         {
             OperatorId = operatorId;
             OperatorType = operatorType;
             _requires = requires;
             _claims = claims;
             _outcomes = outcomes;
-            _emits = emits;
             _isValid = operatorId.IsValid &&
                        operatorType != null &&
                        typeof(IOperator).IsAssignableFrom(operatorType) &&
@@ -162,7 +158,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Requires = Array.AsReadOnly(_requires);
             Claims = Array.AsReadOnly(_claims);
             OutcomeRequirements = Array.AsReadOnly(_outcomes);
-            Emits = Array.AsReadOnly(_emits);
         }
 
         internal bool RequiresOperation(OperationRequirement requirement)
@@ -179,25 +174,11 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool OwnsOutcome<TValue>(StateSlotId slotId)
-            where TValue : unmanaged
         {
             for (int index = 0; index < _outcomes.Length; index++)
             {
                 if (_outcomes[index].SlotId == slotId &&
                     _outcomes[index].ValueType == typeof(TValue))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        internal bool EmitsEvent(EventOutboxRequirement requirement)
-        {
-            for (int index = 0; index < _emits.Length; index++)
-            {
-                if (_emits[index] == requirement)
                 {
                     return true;
                 }
@@ -236,8 +217,6 @@ namespace CoCoFlow.Runtime.StateGraph
             new List<OperatorClaimRequirement>();
         private readonly List<OperatorOutcomeRequirement> _outcomes =
             new List<OperatorOutcomeRequirement>();
-        private readonly List<EventOutboxRequirement> _emits =
-            new List<EventOutboxRequirement>();
         private bool _isFrozen;
 
         public bool IsFrozen => _isFrozen;
@@ -246,6 +225,11 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>在冻结前登记 Operator 消费的类型化操作和模式。合同无效或冲突时返回 false 并提供诊断。</summary>
         public bool TryRequire<TOperation>(
+            OperationId operationId, out OperationRequirement requirement, out CoCoDiagnostic diagnostic)
+            where TOperation : class, IOperation =>
+            TryRequire<TOperation>(operationId, OperationContract.GetMode(typeof(TOperation)), out requirement, out diagnostic);
+
+        internal bool TryRequire<TOperation>(
             OperationId operationId,
             Mode mode,
             out OperationRequirement requirement,
@@ -342,11 +326,10 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryOwnOutcome<TValue>(
             StateSlotId slotId,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
             var outcome = new OperatorOutcomeRequirement(slotId, typeof(TValue));
             if (_isFrozen || !outcome.IsValid ||
-                !StateFlowTypeRules.IsReferenceFreeValueType(typeof(TValue)))
+                !CoCoDataValue.Supports(typeof(TValue)))
             {
                 diagnostic = Error(
                     _isFrozen ? CoCoDiagnosticCode.RegistryFrozen : CoCoDiagnosticCode.InvalidOperatorDescriptor,
@@ -372,56 +355,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        /// <summary>在冻结前登记可发出的载荷、事件域和容量，声明不合法或冲突时返回 false。</summary>
-        public bool TryEmit<TEvent>(
-            EventTypeId eventTypeId,
-            EventDomainId eventDomainId,
-            int capacity,
-            out EventOutboxRequirement requirement,
-            out CoCoDiagnostic diagnostic)
-            where TEvent : unmanaged
-        {
-            if (_isFrozen)
-            {
-                requirement = default;
-                diagnostic = Error(CoCoDiagnosticCode.RegistryFrozen, "Operator descriptor is already frozen.");
-                return false;
-            }
-
-            if (!EventOutboxRequirement.TryCreate<TEvent>(
-                    eventTypeId,
-                    eventDomainId,
-                    capacity,
-                    out requirement,
-                    out diagnostic))
-            {
-                return false;
-            }
-
-            for (int index = 0; index < _emits.Count; index++)
-            {
-                if (_emits[index] == requirement)
-                {
-                    diagnostic = CoCoDiagnostic.None;
-                    return true;
-                }
-
-                if (_emits[index].EventTypeId == eventTypeId)
-                {
-                    requirement = default;
-                    diagnostic = Error(
-                        CoCoDiagnosticCode.InvalidOperatorDescriptor,
-                        "An Operator cannot emit conflicting definitions for one Event lane.");
-                    return false;
-                }
-            }
-
-            _emits.Add(requirement);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        /// <summary>将要件、占用、结果及出件声明固化为指定 Operator 的描述符，失败时返回诊断。</summary>
+        /// <summary>将要件、占用、结果声明固化为指定 Operator 的描述符，失败时返回诊断。</summary>
         public bool TryFreeze<TOperator>(
             OperatorId operatorId,
             out OperatorDescriptor descriptor,
@@ -447,8 +381,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 typeof(TOperator),
                 _requires.ToArray(),
                 _claims.ToArray(),
-                _outcomes.ToArray(),
-                _emits.ToArray());
+                _outcomes.ToArray());
             diagnostic = CoCoDiagnostic.None;
             return true;
         }
@@ -569,8 +502,7 @@ namespace CoCoFlow.Runtime.StateGraph
             ulong token,
             OperatorId operatorId,
             StateSlotId slotId,
-            in TValue value)
-            where TValue : unmanaged;
+            in TValue value);
     }
 
     /// <summary>向运行中的 Operator 提供本步输出、上一提交以及结果和事件的写入口。</summary>
@@ -584,7 +516,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public OperatorId OperatorId => _descriptor?.OperatorId ?? default;
         public TickFrame TickFrame { get; }
         public ContextFrameReadView PreviousContext { get; }
-        public EventOutboxWriter EventOutbox { get; }
         public bool IsValid => _descriptor != null &&
                                _descriptor.IsValid &&
                                TickFrame.IsValid &&
@@ -615,7 +546,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>将值暂存到本 Operator 声明负责的结果槽。槽、类型或当前候选无效时返回 false。</summary>
         public bool TryWriteOutcome<TValue>(StateSlot<TValue> slot, in TValue value)
-            where TValue : unmanaged
         {
             return slot.IsValid
                 ? TryWriteOutcome(slot.SlotId, value)
@@ -624,7 +554,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>将值暂存到本 Operator 声明负责的结果槽。槽、类型或当前候选无效时返回 false。</summary>
         public bool TryWriteOutcome<TValue>(StateSlotId slotId, in TValue value)
-            where TValue : unmanaged
         {
             if (!IsValid || !_descriptor.OwnsOutcome<TValue>(slotId))
             {
@@ -649,7 +578,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ContextFrameReadView previousContext,
             StagedOperationFrame operationFrame,
             IOperatorOutcomeSink outcomeSink,
-            EventOutboxWriter eventOutbox,
             ulong token)
         {
             _descriptor = descriptor;
@@ -657,7 +585,6 @@ namespace CoCoFlow.Runtime.StateGraph
             PreviousContext = previousContext;
             _operationFrame = operationFrame;
             _outcomeSink = outcomeSink;
-            EventOutbox = eventOutbox;
             _token = token;
         }
 

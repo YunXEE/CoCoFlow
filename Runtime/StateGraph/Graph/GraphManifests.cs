@@ -41,21 +41,16 @@ namespace CoCoFlow.Runtime.StateGraph
     public sealed class IntentRequirementManifest
     {
         private readonly IReadOnlyList<IntentRequirement> _requirements;
-        private readonly IReadOnlyList<CompiledEventToIntentDeclaration> _eventAdapterDeclarations;
 
         public FrameLayoutId LayoutId { get; }
         public int Count => _requirements.Count;
         public IReadOnlyList<IntentRequirement> Requirements => _requirements;
-        public int AdapterCount => _eventAdapterDeclarations.Count;
-        public IReadOnlyList<CompiledEventToIntentDeclaration> EventAdapterDeclarations =>
-            _eventAdapterDeclarations;
 
         #region Internal Logic
 
         internal IntentRequirementManifest(
             FrameLayoutId layoutId,
-            IGraphIntentRegistration[] registrations,
-            IGraphEventToIntentDeclarationRegistration[] eventAdapterDeclarations)
+            IGraphIntentRegistration[] registrations)
         {
             LayoutId = layoutId;
             var requirements = new IntentRequirement[registrations.Length];
@@ -65,14 +60,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             _requirements = Array.AsReadOnly(requirements);
-            var declarations = new CompiledEventToIntentDeclaration[eventAdapterDeclarations.Length];
-            for (int index = 0; index < eventAdapterDeclarations.Length; index++)
-            {
-                declarations[index] =
-                    new CompiledEventToIntentDeclaration(eventAdapterDeclarations[index]);
-            }
-
-            _eventAdapterDeclarations = Array.AsReadOnly(declarations);
         }
 
         #endregion
@@ -327,7 +314,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return slot.SlotId.IsValid &&
                    slot.WriterBlockId.IsValid &&
                    slot.ValueType != null &&
-                   StateFlowTypeRules.IsReferenceFreeValueType(slot.ValueType) &&
+                   CoCoDataValue.Supports(slot.ValueType) &&
                    (slot.Projection & ~knownProjection) == 0 &&
                    slot.RestorePolicy != ContextRestorePolicy.None &&
                    Enum.IsDefined(typeof(ContextRestorePolicy), slot.RestorePolicy) &&

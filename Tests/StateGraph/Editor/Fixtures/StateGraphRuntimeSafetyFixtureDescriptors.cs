@@ -86,7 +86,7 @@ namespace CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures
         #endregion
     }
 
-    public interface IRuntimeSafetyOperationSection : IOperation
+    public interface IRuntimeSafetyOperationSection : IOperation<Continuous>
     {
         int Value { get; }
     }

@@ -25,11 +25,11 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => _lease != null && _lease.IsActive(_token);
 
         /// <summary>在本次回调中按槽标识和确切类型读取恢复值。</summary>
-        /// <typeparam name="TValue">槽登记的非托管值类型。</typeparam>
+        /// <typeparam name="TValue">槽登记的数据值类型。</typeparam>
         /// <param name="slotId">要读取的 Context 槽。</param>
         /// <param name="value">成功时为该槽的值，失败时为默认值。</param>
         /// <returns>槽存在、类型匹配且 Reader 仍有效时为真。</returns>
-        public bool TryRead<TValue>(StateSlotId slotId, out TValue value) where TValue : unmanaged
+        public bool TryRead<TValue>(StateSlotId slotId, out TValue value)
         {
             if (_lease != null)
             {
@@ -164,7 +164,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool IsActive(ulong token) => _active && token == _generation;
 
         internal bool TryRead<TValue>(ulong token, StateSlotId slotId, out TValue value)
-            where TValue : unmanaged
         {
             value = default;
             if (!IsActive(token))

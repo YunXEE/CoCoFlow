@@ -5,6 +5,23 @@ using CoCoFlow.Runtime.Core;
 // 输入来源按 Tick 采样，归并器处理同一载荷的贡献。玩法通过冻结的 Intent 帧读取结果。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    /// <summary>标识按属性逐项合并的输入接口。</summary>
+    public interface IIntentContract { }
+
+    /// <summary>由生成器实现，按优先顺序补足尚未提供的字段。</summary>
+    public interface IIntentSnapshot<T>
+    {
+        /// <summary>复制本来源，空字段从下一来源取值。</summary>
+        T Snapshot(T fallback);
+    }
+
+    /// <summary>为生成的作者绑定复制每个字段，隔离可变集合。</summary>
+    public static class IntentValue
+    {
+        /// <summary>按字段类型复制值，含引用的数据按内容复制。</summary>
+        public static T Copy<T>(T value) => CoCoDataValue.Copy(value);
+    }
+
     /// <summary>将一个步长中同类来源的贡献归并为 State 可读取的输入。</summary>
     public interface IIntentReducer<TIntent>
     {

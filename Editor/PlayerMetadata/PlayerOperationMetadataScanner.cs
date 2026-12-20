@@ -168,7 +168,7 @@ namespace CoCoFlow.Editor.PlayerMetadata
                 CollectStandardBindingMetadata(type, entries);
                 if (type == null ||
                     !type.IsInterface ||
-                    type == typeof(IOperation) ||
+                    type == typeof(IOperation) || type == typeof(IOperation<>) ||
                     !typeof(IOperation).IsAssignableFrom(type))
                 {
                     continue;

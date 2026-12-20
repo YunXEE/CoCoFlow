@@ -45,34 +45,6 @@ namespace CoCoFlow.Editor.StateGraph
                 return property != null;
             }
 
-            if (location.ElementKind == GraphElementKind.EventAdapterDeclaration)
-            {
-                SerializedProperty declarations =
-                    serializedAsset.FindProperty("eventAdapterDeclarations");
-                if (declarations == null ||
-                    !declarations.isArray ||
-                    location.EventAdapterDeclarationIndex < 0 ||
-                    location.EventAdapterDeclarationIndex >= declarations.arraySize)
-                {
-                    return false;
-                }
-
-                SerializedProperty declaration = declarations.GetArrayElementAtIndex(
-                    location.EventAdapterDeclarationIndex);
-                switch (location.Field)
-                {
-                    case GraphField.Identifier:
-                    case GraphField.EventAdapterDeclarations:
-                        property = declaration;
-                        break;
-                    default:
-                        property = declaration;
-                        break;
-                }
-
-                return property != null;
-            }
-
             SerializedProperty layers = serializedAsset.FindProperty("layers");
             SerializedProperty layer = FindLayer(layers, location);
             if (layer == null)

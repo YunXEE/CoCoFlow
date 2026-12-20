@@ -1,109 +1,68 @@
 # CoCoFlow State Flow / Event Boundary
 
-> Runtime contract baseline: `0.4.0` · Updated 2026-08-29
+> Runtime contract baseline: `0.4.0` · Operation and event contracts: `0.4.12`
 >
 > This is the authoritative Core Engine data-flow and cross-object communication
 > boundary for Contracts, StateFlow, StateGraph, and StateGraphHost.
 
-## 目标
-
-CoCoFlow 0.4 将一个 Actor 的 gameplay 处理收束成单向 State Flow：外部输入先变成
-冻结 Intent，StateGraph 只负责解释和生成执行指南，Operator 执行世界副作用，最后
-在 Commit Barrier 产生完整 Actor 状态。跨 Object 通信不能绕过这条 Flow 直接修改
-StateGraph 或 ContextFrame。
-
-本文中的 `ContextFrame` 是 Tick 结束后的完整 Actor 已提交逻辑状态。它不是
-“StateGraph 前冻结事实面”，也不是世界级 Snapshot 或 Unity Object Graph。
-
-## 1. 权威 State Flow
+## 1. 每台 Host 的数据流
 
 ```text
-Actor A
-StateGraph -> OperationFrame -> Operators
-  -> Outcomes + EventOutbox candidates
-  -> Commit ContextFrame A
-  -> successful commit assigns EventSequence and publishes EventOutbox
-
-Cross Object
-EventPacket<TEvent>
-  -> Host Gateway
-  -> internal EventRouter for one EventDomain
-  -> Actor B Incoming EventInbox
-
-Actor B next accepted CoCoTick
-Input / AI + sealed EventInbox
-  -> Event-to-Intent Adapters
-  -> IntentFrame B
-  + Previous ContextFrame B
-  -> StateGraph
-  -> OperationFrame entries
-  -> Operators
-  -> Outcomes + EventOutbox candidates
-  -> Commit ContextFrame B
+Input / AI → IntentFrame ─┐
+待收事件 → 封存的有序事件 ├→ Logic → OperationFrame → Operators
+上次提交的 ContextFrame ─┘                           ↓
+                            结果、候选事件 → 提交 ContextFrame
+                                                    ↓
+                                             按序发布事件
 ```
 
-比喻上，Host Gateway 是收发口，EventEnvelope 是快递单，EventRouter 是跨 Actor
-分拣中心，Actor EventInbox 是门口信箱，Event-to-Intent Adapter 把来信翻译成本
-Actor 的 Intent。Actor 本地事件直接从 Gateway 进入自己的 Inbox，不绕 Router；
-StateGraph 永远只读取已经翻译并冻结的 IntentFrame。
+每台 Host 独占本次候选状态、输入游标、事件队列和历史。多个 Host 可以共用
+同一张编译图。输入和收件各有自己的截止点，跨对象事件只能进入接收方尚未
+封存的下一拍。普通脚本、Logic 与 Operator 共用下文的发布入口。
 
 ## 2. Frame 职责与所有权
 
+### 字段与快照
+
+Config、Intent 属性、Memory、Context、Operation 属性、事件和执行器状态使用
+相同的数据规则。数值（含 `decimal`）、布尔、枚举、字符串、可空值、纯数据结构、
+一维数组和 `List<T>` 均可作为数据。结构可包含列表，列表元素也可以是这种结构。
+直接嵌套集合、循环引用、指针、业务 `class`、组件和场景对象不属于可保存字段。
+需要发出伤害来源时，在采样时复制位置坐标。
+
+可变集合按内容复制，读者各自持有副本。配置默认值和显式 null 单独表达。
+保存时按实际长度记录文本和集合，保留顺序、重复项、空值以及空集合。
+读档检查布局与字段身份，失败时保留当前权威状态。
+
 ### IntentFrame
 
-`IntentFrame` 是一个 CoCoTick 的唯一输入面：
+在纯玩法程序集中声明继承 `IIntentContract` 的接口，在 Unity 程序集中用
+`partial` 组件实现它并提供 `Sample()`。Logic 用 `[Intent]` 声明该接口。
+组件放入 Host 的 Intent Sources，首行优先。按字段读取第一个非 null 值。
+例如上方来源提供目标 `[9, 7]` 和移动量 `0`，下方来源提供目标 `[7]` 和名字
+“青禾”，结果为 `[9, 7]`、`0`、青禾。列表整份替换，空串、空列表和 false
+都算有效值。允许缺省的数值可用 `int?`、`float?` 等类型。
 
-- Input、AI、Host Sampling 和 sealed EventInbox Adapter 都只能提供候选；
-- 候选按 Running 前固定的 Priority/Reducer 仲裁；
-- 每个 Source 每 Tick 最多采样一次，Frame 只冻结一次；
-- 每个 GraphRuntimeInstance 通过 setup-only Factory 创建并独占 Reducer 实例，Actor
-  之间不共享 Reducer 可变状态；
-- Freeze 前对各 Reducer 的值状态建立 Checkpoint；任一 Reducer 失败或生命周期中断时，
-  所有 Reducer 与部分 IntentFrame 一起回滚；
-- 同 Tick 的所有 Layer 读取相同 Frame Identity 和值；
-- 无候选时仍产生合法空 IntentFrame；
-- 不保存 raw EventPacket、Envelope、Source 对象或 Unity 输入 API；
-- 不进入 ContextFrame、Temporal History 或 Persistence；
-- Pause/Suspend 不产生 Tick，因此不采样、不仲裁，也不生成新 IntentFrame。
-- 开始下一轮 Collection、Cancel、Timeline Reset 与 Dispose 都立即使旧 IntentFrame
-  失效；Source、Adapter 或 Reducer 抛异常时先回滚 Collection 再继续抛出；
-- Cancel 同时回滚 Inbox Projection Claim，并禁止同一个 Tick 再次 Begin；
-- 用户 Source/Adapter/Reducer Callback 不能重入 Begin、Sample、Project、Freeze 或
-  Cancel。Callback 中请求 Dispose 会延后到 Callback 退出并最终优先执行。
-
-跨 Source 冲突只依赖显式 Priority/Reducer，不依赖 EventBus 到达顺序。同 Source 的
-离散输入使用 SourceEventSequence 保持顺序。
+每个来源在一个采样周期内提供一次候选值，冻结后供同拍各层读取。模块自带的
+`IIntentFrameSource<T>` 也按输入类型匹配。每台 Host 的输入状态独立，取消时
+不提交消费游标。IntentFrame 不进入历史或存档。
 
 ### OperationFrame
 
-State 通过已声明的 Operation 属性写入本步输出。框架按操作接口的身份登记布局，Operator 通过已登记的要件读取本步数据。
+输出接口直接继承 `IOperation<Continuous>` 或 `IOperation<Discrete>`。
+Logic 在自己的 `[Operation]` 属性上写入接口字段。只有声明对应接口的状态有
+写权。`partial` 执行器实现接口并提供 `Execute(float deltaTime)`。需要状态时
+声明嵌套的 `struct State` 并提供 `Execute(float deltaTime, ref State state)`。
+需要恢复时实现对应恢复接口、提供 `Restore(in State state)` 并在 Host 启用相应选项。
 
-- 每个操作接口直接继承 `IOperation`，以 `[Operation(Mode.Continuous)]` 或 `[Operation(Mode.Discrete)]` 声明模式。
-- 同一合同的多个消费者共用一个注册项。不同接口各有独立身份，即使字段相同。
-- 图和执行者的操作要件必须匹配。编译清单记录总字节数，以及各字段的索引、名字、非托管类型、偏移和尺寸。
-- 离散条目记录启用状态、激活身份和序号。本步没有写入时，连续字段为默认值，离散条目未启用。
+同一状态对同一字段取最后一次赋值。末次写 null 时，向排在后面的状态取值。
+先比层级，图层列表中靠后的层优先。同层按 AnyState、叶、直接父节点直到根的
+顺序逐字段取首个非 null 值。所有执行器按 Host 列表顺序读取同一合并结果。
+连续模式每拍可读，未提供的可空字段为 null。离散模式全空时没有新命令。
 
-合成顺序取决于图层和路径深度。后面的图层优先，同一层内子节点的贡献优先于父节点。
-连续 Operation 按字段合成，离散 Operation 只为最终胜出的贡献分配一次 Sequence。
-
-OperationFrame 使用独立的两阶段协议：
-
-```text
-TryBegin -> Write -> TryFinalize -> FinalizedFrame -> Commit / Cancel
-```
-
-`TryFinalize` 只冻结候选数据，不更新 LastTick，也不消耗 OperationSequence。Runtime 把
-Finalized OperationFrame 与候选 ActiveLeaf、Memory 和 Clock 一起放入单次使用的 staged
-Tick；该 Tick 接受或取消前不能开始下一 Step。Host 只通过与 Context、Claim、
-Clock 和 Sequence 共享的复合提交屏障接受它。取消会保持旧 Path、Memory、Clock、
-Context Revision 与序列权威不变。
-
-Contracts 定义 Descriptor、Registry、固定 Layout 输入和显式测试构造入口。Compiler 从
-Graph 声明自动汇总、验证并编译 Provides Manifest 与不可变 Graph Lookup。Catalog
-和 Registry 使用同一 Shape Validator；运行 binding 必须逐字段精确比较，不能只相信
-Shape fingerprint。Host 按显式序列化顺序执行 Operator。Compiler 的具体
-Schema 与诊断见
-[StateGraph Asset and Compiler](StateGraphCompiler.md)。
+Finalize 冻结候选值，成功提交才消耗新命令的序号。未决 Tick 禁止重入。
+取消保留上一次已提交的路径、记忆、时钟、Context Revision 和序号。
+[图编译契约](StateGraphCompiler.md)描述接口身份与布局校验。
 
 ### ContextFrame
 
@@ -118,7 +77,7 @@ Schema 与诊断见
   精确分类并覆盖一次，但可以有多个 Reader；
 - 包含继续运行所需的 active state、transition progress、Activation、Actor 连续值和
   参与恢复的可控 Operator 进度，或包含能够唯一重建它们的值；
-- 不包含 Inbox、IntentFrame、raw Envelope、Source、执行中局部变量、未发布 Outbox
+- 不包含事件队列、IntentFrame、回信地址、来源组件、执行中局部变量、待发事件
   或 Unity Object 引用图；
 - 不同 GraphRuntimeInstance 不共享可变 StateBlock；
 - 首 Tick 使用 Layout 中的真实 Default 建立 `ContextFrameReadView`，不构造伪
@@ -143,23 +102,23 @@ hash。Runtime 初始化后、公开前会捕获一次初始 Graph State 并与�
 
 Operator 是允许接触 Unity 对象和项目服务的执行边界。StateGraph 不调用具体 Unity
 API，而是交付 OperationFrame；Operator 读取对应 Operation，执行后产生 Outcome 与
-可选 EventOutbox Candidate。
+待发事件。
 
 Commit 顺序固定：
 
 ```text
 Preview -> Context Prepare -> Intent Collect/Freeze -> Graph Stage + Trace
   -> Graph-owned State/Value Capture -> Claim Arbitration/Claim Capture
-  -> Operators/Outcomes/Outbox -> Actor-owned Capture -> Derived Finalize
+  -> Operators/Outcomes/Staged events -> Actor-owned Capture -> Derived Finalize
   -> Composite Preflight -> Temporal Projection Capture
-  -> no-fail Commit + Temporal Publish -> complete EventOutbox Publish
+  -> no-fail Commit + Temporal Publish -> publish committed events
 ```
 
 ContextFrame Commit 是当前 Tick 唯一已提交的 gameplay 逻辑权威边界：
 
 - Commit 成功产生一个完整的新 ContextFrame；
 - 所有可预检的验证与容量预留都发生在 Operator 执行前；Context 无空 Cell 是可
-  重试结果，不推进 Tick 或 Inbox；Prepared Token 只提供 Writer 与 `TryFinalize`；
+  重试结果，不推进 Tick 或封存来件；Prepared Token 只提供 Writer 与 `TryFinalize`；
 - 任何真实 Operator Callback 前一次性计算 Claim。Discrete Claim 绑定
   `Enabled + ActivationId`；一个 Operator 的多个 Claim all-or-none，按 Priority、Host
   列表顺序、OperatorId 稳定仲裁；每个 Claim 指向一个 Graph-owned Claim State Slot，
@@ -178,7 +137,7 @@ ContextFrame Commit 是当前 Tick 唯一已提交的 gameplay 逻辑权威边�
 - 启用 Temporal 时，从 finalized candidate 编码 projection staging 仍属于可失败段。
   Codec 失败会取消整个 Tick；权威屏障后发布已准备 Ring entry 不再失败；
 - StateGraph 不能在当前 Tick 读取执行中的 Outcome；
-- Outbox Candidate 在 Commit 前不可见；
+- 候选事件在提交前不可见；
 - Commit 失败、Cancel、Preview 或 Restore 时，旧 ContextFrame 继续权威；
 - 失败路径同时取消 staged Tick，不发布 Event、不消耗最终 EventSequence 或
   OperationSequence，也不产生跨 Actor 副作用；
@@ -188,11 +147,10 @@ ContextFrame Commit 是当前 Tick 唯一已提交的 gameplay 逻辑权威边�
 - 真实 Operator Callback 之后失败时，旧 Context 保持权威，Host Fault 并标记
   `RequiresWorldCorrection`；不伪造 Unity 世界回滚。
 
-EventOutbox 使用 typed preallocated lanes 和全局 order ledger。Finalize 只预检容量、
-metadata 与 Sequence overflow，不消耗 Sequence。Commit 后按 Host Operator 顺序、再按每个
-Operator append 顺序发布；同一 GraphInstance/Epoch 的所有 EventType 共用连续
-Sequence。Subscriber 异常继续隔离；基础设施异常记录 Fault 并继续发布剩余已提交
-Packet，不回收 Sequence、不自动重发、不回滚已送达 Event。
+Logic 和 Operator 的事件按实际调用顺序排队，所有事件类型共用当前 Host 的
+发件容量及连续 EventSequence。超出容量或无法分配序号会使候选失败。
+提交后若普通监听者抛异常，总线记录错误并继续派发。基础设施异常记录 Fault，
+继续尝试其余已提交事件，已分配的序号不回收，已送达的事件不自动重发。
 
 Trace 先按 compiled order 记录 State 已请求且源和执行窗口均匹配的 Transition
 Candidate，再为 Winner 单独记录一条。Frame Reference 只保存 identity、精确 Layout
@@ -203,127 +161,40 @@ Cancelled 结束，不得出现 Commit、Sequence 或 Published。
 Runtime Debugger 的 Snapshot 与 Trace 不是同一数据面。Snapshot 是最近一次已提交
 权威边界的内部不可变点状副本，用于读取 Host/Lifecycle/Fault、Context Revision、
 Tick/Clock/Epoch、各 Layer Active Path 与已提交 Transition；它不暴露 candidate、payload、
-Inbox、Envelope、Context Handle 或反射私有字段。Trace 是可选的 identity-only 事件历史，
+事件队列、回信地址、Context Handle 或反射私有字段。Trace 是可选的 identity-only 事件历史，
 capacity 默认为 0，Running 时不可改变。失败或取消的 Tick 不能成为 committed Snapshot，
 也不能伪造 Trace Commit、Sequence 或 Published 记录。
 
-## 4. EventPacket 与路由身份
+## 4. 同一发布方法的两种时机
 
-0.4 gameplay 消息使用一个原子值：
+普通脚本在主线程独立调用 `CoCoEventBus.Publish(value)` 时即时发布。
+Logic 与 Operator 在回调中调用同一方法时，事件随当前 Host 的 Tick 暂存。
+同步辅助方法继承调用范围。退出或异常时恢复外层范围，异步延续不继承写权。
+提交成功后，Host 先结束候选写入，再在主线程发布。取消不发。
 
-```text
-EventPacket<TEvent> = GraphEventEnvelope + immutable typed payload
-```
+普通订阅通过 `CoCoEventBus.Subscribe<TResult>(listener)` 取得回信地址。
+用 `CoCoEventBus.Publish(request, replyTo: address)` 发起请求。Host 发件默认
+附上当前时间线的地址。`ICoCoEventListener<T>.OnEvent(in T value)` 中可读取
+`CoCoEventBus.Sender`。存在发件地址时，用 `CoCoEventBus.Publish(result, to: sender)`
+定向回复。回调结束后可继续使用先前复制的地址。退订、销毁、Host 重启或时间线
+切换会使相应旧地址失效。定向投递失败时直接丢弃。只有省略目标才广播。
 
-Envelope 至少表达：
+## 5. 有序收件与容量
 
-- EventTypeId
-- EventDomainId
-- SourceGraphInstanceId
-- 可空 TargetGraphInstanceId；空值只用于 DeclaredBroadcast
-- SourceTimelineEpoch
-- SourceTick
-- SourceEventSequence
-- DeliveryMode：Targeted 或 DeclaredBroadcast
-- Reliability
-- 可选 StableEntityId、ActivationId 和 CorrelationId
+普通脚本手动订阅并在结束时退订。Logic 直接实现监听接口，由 Host 根据图中的
+接收类型自动收件。总线先让各 Host 记录本次到达，再执行普通订阅者。
+因此普通回调中嵌套发布不同类型的事件也能按原始发布顺序交付。
 
-本地 gameplay 热路径不使用字符串 Payload。当前 0.3.9
-`payloadTypeId/payload` 只属于网络、日志或 Codec 边界。旧
-`PublishWithEnvelope` 将 Payload 与 Envelope 分开发送，不能作为 0.4 Actor 路由
-协议。
+Host 准备好本拍 Context 后封存来件。每个活跃监听状态在 Enter 和属性注入后、
+该状态 Update 前逐条接收，Exit 不再重复。封存后的来件留给下一拍。
+同一拍重试使用原先封存的数据。暂停、预览和停止期间不接收新事件，
+成功切换时间线后不重放历史事件。
 
-身份与路由规则：
-
-- 一个 Graph 的全部 Event declaration 必须属于同一 EventDomain；没有 Event
-  declaration 的 Host 不创建 EventInbox 或 Router；
-- 每个有 Event declaration 的 GraphRuntimeInstance 只有一个 EventInbox；
-- 每个 EventDomain 惰性创建一个 internal EventRouter；
-- EventDomain 与 ClockDomain 分离；
-- 本 Actor local event 从 Host Gateway 直接进入自己的 Inbox，不经过 Router；
-- Targeted 消息按当前 TargetGraphInstanceId 做 O(1) 路由；
-- StableEntityId 只用于存档、跨加载、网络和诊断，进入本地 Router 前必须解析为当前
-  GraphInstanceId；
-- DeclaredBroadcast 只投递给同 EventDomain 内显式声明对应 Adapter 的 Actor；
-- Broadcast 默认不回送 Source Actor；
-- 未声明广播、错误 Target、未知 Domain、旧 Epoch 和 Duplicate 都被拒绝并产生结构化
-  诊断。
-- 同一 SourceGraphInstanceId、SourceTimelineEpoch 与 SourceEventSequence 不得换用另一
-  EventTypeId；这种 Sequence 跨类型复用属于协议错误。
-
-Compiler 在 Graph 级编译 `EventTypeId + ProvidedIntentId` 静态 declaration，并将 Event
-Domain、Payload Type 和 Provided Intent Type 保存到 Intent Requirement Manifest。
-这些 declaration 只证明静态类型、Intent Shape 与 `MaxContributions` 容量下界成立；
-不包含 Adapter 实例、priority、projection capacity、broadcast、Inbox 或 reliability。
-Host 在 Start 前对实际 Adapter 执行 missing/extra/duplicate/type-exact coverage；
-任一不匹配使 Host 留在 Created，零 Router 注册、零 callback、零 Tick。同一个
-EventType 投影到多个 Intent 时只建立一条 typed Inbox Lane，再依声明运行多个 Adapter。
-
-去重 Key 为：
-
-```text
-SourceGraphInstanceId
-+ SourceTimelineEpoch
-+ SourceEventSequence
-+ EventTypeId
-```
-
-同一个 `(SourceGraphInstanceId, SourceTimelineEpoch)` 的 Sequence 单调。Intent 候选
-固定按高 Priority、小注册序号、SourceGraphInstanceId、SourceTimelineEpoch、
-SourceEventSequence 排序；Reducer 不能把 Router 到达顺序当成玩法规则。
-
-## 5. Actor EventInbox
-
-Inbox 使用 Running 前固定容量的预分配双缓冲：
-
-```text
-Incoming buffer
-  -- seal at Step start --> current Tick sealed batch
-
-messages arriving after seal
-  -> Incoming buffer for the next accepted Tick
-```
-
-Router Callback 只能校验、路由、去重和入队；不能调用 StateGraph、Operator、Commit
-或修改 ContextFrame。Event-to-Intent Adapter 只读取 sealed batch 并产生 typed Intent
-候选；StateGraph 看不到 raw Envelope，也没有 ACK、Dequeue 或 Consume 通道。
-
-一条消息最多进入一个 IntentFrame。需要持续存在的请求必须由 StateGraph/Operator
-处理后提交成 ContextFrame Pending State；Inbox 本身不是事实存储。
-
-容量与生命周期规则：
-
-- Capacity、Reliability Policy、Broadcast Manifest 和 Adapter 集合在 Running 前固定，
-  运行中不能扩容或热替换；
-- Inbox 进入 Running 前必须绑定存活、Bindings 已冻结的 Intent Runtime。Inbox typed
-  lanes 必须与 Runtime 去重后的 Adapter Manifest 按 EventDomain、EventType 和 Payload
-  Type 双向精确匹配；每条 Lane Capacity 不得超过对应 Adapter 的最小 Projection
-  Capacity。绑定、Start、Tick Seal、Suspend 与 Resume 时 Runtime 还必须处于 idle；
-  Collecting 期间到达的消息不能通过再次 Seal 进入当前 IntentFrame；Start 失败时 Inbox
-  保持 Created；
-- 普通 Suspend 保留 Router 注册并在固定容量内继续积压，Resume 后下一次 Tick 交付；
-- Begin Temporal Preview 立即清除 queue、sealed batch 与 dedup window；后续
-  gameplay Event 被 drop 并计数，不留到 Resume；
-- Preview Cancel 保持原 TimelineEpoch，但不复活 Begin 时已清除的 backlog；
-- Confirm 成功切换新 TimelineEpoch 后，旧 Inbox Batch、旧 Packet 和旧去重窗口全部
-  失效，只接受属于新 Epoch 的新输入；
-- 普通 Suspend/Resume 不是 Rewind，保持当前 TimelineEpoch 与容量内合法积压；
-- Reliable 溢出在安全边界锁存 Host Fault；Fault 门禁拒绝新的 gameplay 输入与普通
-  Resume；
-- Unreliable 溢出拒绝最新消息并递增诊断计数；
-- Stop/Dispose 注销路由、清空 Inbox 和去重窗口；
-- 绑定的 Intent Runtime Dispose 时，Running Inbox 停止并清空；Created Inbox 只解除
-  绑定，以便替代 Runtime 重新绑定。后续 Enqueue/Seal/生命周期入口必须拒绝失效绑定；
-- Callback 内请求的 Inbox Stop/Dispose 延迟到 Callback 退出后执行，先取消当前
-  Collection 并回滚 Projection Claim；失效 sealed batch 不得继续贡献；
-- 音效、VFX、日志等可丢表现 Event 继续使用普通 EventBus，不进入 gameplay Inbox。
-
-Host 完成全部启动检查后才最后注册 Router；Stop/Dispose 首先注销。一个 Domain 的
-最后 Host 离开时，Router 释放其 internal CoCoEventAgent subscription。Router callback
-只接收原子 `EventPacket<TEvent>` 并校验、入队，不调用 Runtime、Operator 或 Context；
-它不使用旧 `PublishWithEnvelope`。Host 只在复合提交成功后通过 internal
-outbound seam 发布 EventOutbox；发布期间的 Destroy/Stop/Dispose 请求在完成整个
-committed list 后再收尾。
+每种载荷最多保留 `eventLaneCapacity` 条，普通事件超量时丢弃新来件。
+需要可靠性结果时，运行中的 Host 可用 `TryEnqueueLocal(in packet)` 投递
+`EventPacket<T>`。包必须有效，来源必须是当前实例，定向包的目标也必须匹配。
+不可靠事件溢出时返回丢弃结果，可靠事件溢出会在安全边界触发故障。
+每拍可发总量由 `eventOutboxCapacity` 限制。
 
 ## 6. Projection Flags 与 Restore Policy
 
@@ -356,7 +227,7 @@ World Correction 保留。
 
 捕获源是已 Finalize Context candidate，但捕获在 authority swap 之前完成。
 Codec/capture 失败会令整个 Tick 失败，旧 Context/Graph/Clock/Claim/History 不变，
-零 Outbox 与零最终 Sequence。权威成功交换后，Ring publish/overwrite 必须 no-fail。
+不发事件也不消耗最终序号。权威成功交换后，Ring publish/overwrite 必须 no-fail。
 普通 ContextFrame `Retain`/`Release` 契约继续有效，只是 Temporal Ring 不使用它。
 
 Preview 只移动非权威游标并调用 Host 的唯一同步
@@ -398,33 +269,28 @@ Migration、Container 与文件存储。
   路径，或经 Event/Intent 边界供后续 Tick 消化。
 
 Host 启动先完成 Compile、Provider Configure/Freeze 与 Transaction Preflight；只有 Graph
-producer、按序显式引用的 Intent Sources、Event-to-Intent Adapters 与 Operators、必需的
+producer、按序显式引用的 Intent Sources 与 Operators、必需的
 Actor Context Binding、启用 Temporal History 时的 Restore Binding，以及
-Operator/Outcome/Claim、Temporal 容量与 Outbox 容量全部合法，才创建 Clock、Runtime、
-执行 Start 和初始 Graph/default validation，最后公开 Host 字段并注册 Router。
+Operator/Outcome/Claim、Temporal 容量与事件容量全部合法，才创建 Clock、Runtime、
+执行 Start 和初始 Graph/default validation，最后公开 Host 字段并注册事件接收端。
 因此配置错误不会触发 Logic/Memory factory、Reset、Fingerprint、Graph capture、
 Operator 或 Actor callback，Host 保持 `Created`。
 
 `StateGraphHost` 仍是框架唯一 public MonoBehaviour；Asset 是唯一必填项，其他
 Driver、AutoStart、TimeScale、Temporal history 与诊断容量都是同一 Host 的设置。
 这些 Host 引用只决定当前 Actor 使用哪些具体场景实例及其顺序；Project Provider 继续
-拥有冻结 Catalog、State Factory、通用 Intent/Adapter binding、Operation/
+拥有冻结 Catalog、State Factory、Intent binding、Operation/
 Context 类型、Codec、Default 与 AOT-safe construction 的类型权威。Editor 可以提出建议，
 但必须由用户确认后才保存；Running 配置只读。Host 不通过场景扫描发现这些引用。
-Runtime、Clock、Inbox、Router、Logic、Memory 与 Temporal Ring 都是内部普通
+Runtime、Clock、事件队列、Logic、Memory 与 Temporal Ring 都是内部普通
 对象。0.4.11 已移除旧 Animation 模块。Playable 动画、播放进度和 Root Motion 由项目表现层
 负责。旧场景和 Prefab 的处理见 [StateGraph Host 迁移步骤](StateGraphRuntime.md#migrating-a-0410-scene)。
 
-## 9. 架构依赖门禁
+## 8. 架构依赖门禁
 
-StateLogic 和 Layer 的程序集/API 表面不得引用：
-
-- CoCoEventBus
-- CoCoEventAgent
-- EventEnvelope/EventPacket
-- EventRouter
-- EventInbox/EventOutbox
-- Unity Object、Animator 或 Playable 类型
+StateLogic 保持纯 C#。玩法程序集可引用 Core 的事件接口、回信地址和
+`CoCoEventBus.Publish`。Unity Object、Animator 和 Playable 留在表现层。
+状态回调不能直接驱动其他 Host 的执行或提交。
 
 Editor Analyze 与 Player build preflight 会从 Catalog 记录的全部作者类型 root
 遍历完整已解析程序集依赖闭包。每个可达自定义程序集都必须有 asmdef 且
@@ -433,11 +299,10 @@ Modules，或遇到无法证明安全的自定义 precompiled dependency 时失�
 Runtime 的 direct-reference guard 只是快速防线，不代替闭包验证；纯 Compiler 本身不
 扫描程序集。
 
-它们只读取当前 IntentFrame 与 Previous ContextFrame，并只产生 StateGraph 内部决策
-和 OperationFrame 数据。固定 Layout 的读取、Intent 仲裁、Mailbox 投影和 Commit
-协议不得在热路径依赖反射、字符串查找或稳态分配。
+纯数值路径可以复用预热后的存储。字符串与集合的复制和编码成本需单独测量。
+本次沿用 Host 原有串行与并行调度。
 
-## 10. 0.4 Core 边界
+## 9. 0.4 Core 边界
 
 - Core、StateGraph 和 StateGraphHost 构成本次成熟的 Core Engine。
 - StateGraph Editor 是当前可用工具，但不属于 Runtime API 成熟保证。
@@ -447,10 +312,3 @@ Runtime 的 direct-reference guard 只是快速防线，不代替闭包验证；
   Operation、Context、Event 或 restore-binding 边界接入，不能绕过 Commit authority。
 - Core 成熟不表示跨 Actor 原子事务、全世界回滚、Jobs/Burst 调度、零分配覆盖所有
   Unity 回调、完整 Editor 工具或商店级认证。
-
-## 11. 旧 Core 设施
-
-`Runtime/Core/*.cs` 下保留的 EventBus、Services、旧可变 Context 和相关设施不在本次
-Core Engine 成熟声明内。它们仍可被 Camera 等现有模块作为兼容实现细节使用，但不能
-据此推导为 0.4 StateFlow/StateGraph 契约的一部分。0.4 不提供旧 Runtime 到新
-StateGraph 的自动迁移层。

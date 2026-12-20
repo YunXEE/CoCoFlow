@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -76,8 +76,8 @@ namespace CoCoFlow.Runtime.Core
 
         #region Internal Logic
 
-        private static readonly Dictionary<string, (string Module, string Class)> PathCache =
-            new Dictionary<string, (string, string)>();
+        private static readonly ConcurrentDictionary<string, (string Module, string Class)> PathCache =
+            new ConcurrentDictionary<string, (string, string)>();
 
         internal static Action<string> WarningSink { get; set; }
         internal static Action<string> ErrorSink { get; set; }
@@ -96,7 +96,7 @@ namespace CoCoFlow.Runtime.Core
                 Timestamp = DateTime.Now
             };
 
-            CoCoEventBus.Publish(ref logEvent);
+            CoCoEventBus.Publish(logEvent);
         }
 
         private static void DispatchLog(

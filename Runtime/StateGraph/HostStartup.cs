@@ -13,7 +13,7 @@ namespace CoCoFlow.Runtime.StateGraph
         internal HostStepTransaction Transaction;
         internal HostRestoreBindings Restore;
         internal HostHistoryController History;
-        internal IEnumerable<Type> InboxEventTypes;
+        internal HashSet<Type> ListenerTypes;
 
         private HostStartup() { }
 
@@ -37,18 +37,11 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            if (provider is HostBindingProvider && asset.EventAdapterDeclarations.Count != 0)
-            {
-                diagnostic = RegistryError(CoCoDiagnosticCode.ManifestConflict,
-                    "Remove the old Event-to-Intent declarations from this graph and read events through State Inbox.");
-                return false;
-            }
-
             GraphAssetCompileResult result;
             StateGraphAsset configured = null;
             try
             {
-                configured = ConfiguredGraph(asset, ref provider);
+                configured = ConfiguredGraph(asset, ref provider, operators);
                 result = new GraphAssetCompiler().Compile(configured, provider.Catalog);
             }
             catch (Exception exception)
@@ -107,8 +100,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     Cancelled(guard, out diagnostic))
                     return false;
 
-                candidate.InboxEventTypes = provider is HostBindingProvider standard
-                    ? standard.InboxEventTypes(graph) : Array.Empty<Type>();
+                candidate.ListenerTypes = HostEvents.FindListeners(graph);
                 ready = candidate;
                 return true;
             }
@@ -190,7 +182,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 CoCoDiagnosticCode.InvalidLifecycleTransition,
                 message);
 
-        internal static StateGraphAsset ConfiguredGraph(StateGraphAsset stateGraphAsset, ref IHostBindingProvider provider)
+        internal static StateGraphAsset ConfiguredGraph(StateGraphAsset stateGraphAsset, ref IHostBindingProvider provider, IReadOnlyList<MonoBehaviour> operators = null)
         {
             if (!(provider is HostBindingProvider standard)) return stateGraphAsset;
             var graph = UnityEngine.Object.Instantiate(stateGraphAsset);
@@ -204,7 +196,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     if (layer.AnyState != null)
                         ConfigureStateAlias(layer.AnyState, provider.Catalog, aliases);
                 }
-                provider = HostBindingProvider.Build(standard.Assemblies, aliases);
+                provider = HostBindingProvider.Build(standard.Assemblies, aliases, operators);
                 return graph;
             }
             catch

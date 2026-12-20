@@ -79,7 +79,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly ContextProjectionCodec _codec;
         private readonly ContextFrameLayout _layout;
         private readonly Entry[] _entries;
-        private readonly byte[] _previewBuffer;
+        private readonly ContextBuffer _previewBuffer;
         private byte[] _stagingPayload;
         private TemporalHistoryEntryInfo _stagingInfo;
         private PreparedCaptureKind _preparedKind;
@@ -187,6 +187,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
+            int required = candidate.RequiredSize(_codec);
+            if (_stagingPayload.Length < required) _stagingPayload = new byte[required];
             if (!candidate.TryEncode(
                     _codec,
                     _stagingPayload,
@@ -223,6 +225,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
+            int required = candidate.RequiredSize(_codec);
+            if (_stagingPayload.Length < required) _stagingPayload = new byte[required];
             if (!candidate.TryEncode(
                     _codec,
                     _stagingPayload,
@@ -258,6 +262,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
+            int required = candidate.RequiredSize(_codec);
+            if (_stagingPayload.Length < required) _stagingPayload = new byte[required];
             if (!candidate.TryEncode(
                     _codec,
                     _stagingPayload,
@@ -344,7 +350,7 @@ namespace CoCoFlow.Runtime.StateGraph
             out TemporalSelection selection,
             out CoCoDiagnosticCode diagnosticCode,
             System.Collections.Generic.IReadOnlyList<StateSlotDescriptor> retainedSlots = null,
-            byte[] authority = null)
+            ContextBuffer authority = null)
         {
             selection = default;
             if (_isDisposed ||
@@ -492,7 +498,7 @@ namespace CoCoFlow.Runtime.StateGraph
         bool IContextMaterializedReadSource.TryGetMaterializedRead(
             ulong token,
             out ContextFrameLayout layout,
-            out byte[] buffer,
+            out ContextBuffer buffer,
             out StateFlowFrameHeader header,
             out ContextRevision revision,
             out ContextFrameOrigin origin)

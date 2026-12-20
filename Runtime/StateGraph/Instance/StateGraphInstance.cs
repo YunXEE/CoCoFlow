@@ -375,8 +375,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly InstanceClock _clock;
         private readonly object _transitionHandleOwner;
         private readonly LayerRuntime[] _layers;
-        private StateEventInbox _eventInbox;
-        private IStateEventOutbox _eventOutbox;
+        private StateEvents _events;
 
         private readonly ActivePath[] _activePaths;
         private readonly StateCallbackOperationLease _stateCallbackOperationLease;
@@ -403,11 +402,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool _disposeRequested;
         private bool _isDisposed;
 
-        internal void AttachEvents(StateEventInbox inbox, IStateEventOutbox outbox)
-        {
-            _eventInbox = inbox;
-            _eventOutbox = outbox;
-        }
+        internal void AttachEvents(StateEvents events) => _events = events;
 
         private StateGraphInstance(
             CompiledStateGraph graph,
@@ -1958,7 +1953,6 @@ namespace CoCoFlow.Runtime.StateGraph
             bool contextHasError;
             try
             {
-                stateContext.AttachEvents(_eventInbox, _eventOutbox);
                 stateContext.Prepare(
                     this,
                     state.CandidateMemory,
@@ -1985,12 +1979,14 @@ namespace CoCoFlow.Runtime.StateGraph
                 _executingLayerIndex = layerIndex;
                 _executingStateIndex = stateIndex;
                 _acceptsTransitionRequests = canRequestTransition;
+                using var scope = new CoCoEventBus.Scope(_events);
                 switch (phase)
                 {
                     case StateCallbackPhase.Enter:
                         ((IStateEnter)state.Logic).OnEnter(stateContext);
                         break;
                     case StateCallbackPhase.Update:
+                        _events?.Deliver(state.Logic);
                         ((IStateUpdate)state.Logic).Update(stateContext);
                         break;
                     case StateCallbackPhase.Exit:

@@ -66,7 +66,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private HostStepTransaction(IHostEventPublication publication, GraphInstanceId graphInstanceId,
             ContextFrameArena arena, HostContextCapture contextCapture, HostOperatorRunner operators,
-            HostEventOutbox outbox, int traceCapacity)
+            StateEvents events, int traceCapacity)
         {
             _publication = publication;
             _graphInstanceId = graphInstanceId;
@@ -74,11 +74,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _contextCapture = contextCapture;
             _isRestoredActivation = contextCapture.IsRestoredActiveActivation;
             _operators = operators;
-            Outbox = outbox;
+            Events = events;
             _trace = traceCapacity == 0 ? null : new StateFlowTraceBuffer(traceCapacity);
         }
 
-        internal HostEventOutbox Outbox { get; }
+        internal StateEvents Events { get; }
         internal ContextFrame CurrentContext => _contextArena.Current;
         internal ContextFrameReadView PreviousContext => _contextArena.Previous;
         internal IStateFlowTrace Trace => _trace;
@@ -164,10 +164,6 @@ namespace CoCoFlow.Runtime.StateGraph
                         operatorComponents,
                         contextRuntime.ClaimSlots,
                         out operatorRuntime,
-                        out diagnostic) ||
-                    !operatorRuntime.TryCreateOutboxLanes(
-                        eventOutboxCapacity,
-                        out IEventOutboxLane[] lanes,
                         out diagnostic))
                 {
                     operatorRuntime?.Dispose();
@@ -182,7 +178,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     arena,
                     contextRuntime,
                     operatorRuntime,
-                    new HostEventOutbox(lanes, eventOutboxCapacity),
+                    new StateEvents(eventOutboxCapacity),
                     traceCapacity);
                 diagnostic = CoCoDiagnostic.None;
                 return true;
@@ -253,8 +249,8 @@ namespace CoCoFlow.Runtime.StateGraph
             _nextTransactionToken++;
             _activeToken = _nextTransactionToken;
             _activeTickFrame = tickFrame;
-            Outbox.Clear();
-            _operators.BeginStep(Outbox);
+            Events.Clear();
+            _operators.BeginStep(Events);
             _trace?.Append(StateFlowTraceEntry.Tick(
                 _graphInstanceId,
                 tickFrame,
@@ -365,12 +361,12 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             worldMayBeDirty |= sceneMayBeDirty;
-            if (Outbox.HasWriteFault)
+            if (Events.HasWriteFault)
             {
                 diagnostic = CoCoDiagnostic.Error(
                     CoCoDiagnosticDomain.EventOutbox,
                     CoCoDiagnosticCode.EventOutboxOverflow,
-                    "EventOutbox capacity or its declared typed lane was exceeded.");
+                    "Per-step event capacity was exceeded.");
                 CancelCandidate(diagnostic);
                 return false;
             }
@@ -418,7 +414,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            if (!Outbox.TryReserveSequences(_lastEventSequence,
+            if (!Events.TryReserveSequences(_lastEventSequence,
                     out EventSequence firstEventSequence,
                     out EventSequence lastEventSequence,
                     out diagnostic))
@@ -530,13 +526,13 @@ namespace CoCoFlow.Runtime.StateGraph
             _publication.BeginCommittedEventPublication();
             try
             {
-                return Outbox.PublishCommitted(_graphInstanceId, stagedStep.TickFrame, firstEventSequence,
+                return Events.PublishCommitted(_graphInstanceId, stagedStep.TickFrame, firstEventSequence,
                     _trace, committedTraceFrame, out diagnostic);
             }
             finally
             {
                 _publication.EndCommittedEventPublication();
-                Outbox.Clear();
+                Events.Clear();
                 ClearActiveTransaction();
             }
         }
@@ -1122,7 +1118,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 CancelPreparedRestore(_activeRestoreToken);
             }
 
-            Outbox.Clear();
+            Events.Clear();
             _operators.Dispose();
             _contextCapture.Dispose();
             _contextArena.Dispose();
@@ -1142,7 +1138,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
             _preparedContext.Cancel();
             _operators.Cancel();
-            Outbox.Clear();
+            Events.Clear();
             if (_activeTickFrame.IsValid)
             {
                 _trace?.Append(StateFlowTraceEntry.Cancelled(

@@ -215,42 +215,15 @@ namespace CoCoFlow.Runtime.StateGraph
         #endregion
     }
 
-    /// <summary>表示图资产提交给编译器的一项显式事件转输入声明。</summary>
-    public sealed class EventToIntentDeclarationSource
-    {
-
-        #region Public API
-
-        public EventTypeId EventTypeId { get; }
-        public IntentId ProvidedIntentId { get; }
-
-        #endregion
-
-        #region Internal Logic
-
-        internal EventToIntentDeclarationSource(
-            EventTypeId eventTypeId,
-            IntentId providedIntentId)
-        {
-            EventTypeId = eventTypeId;
-            ProvidedIntentId = providedIntentId;
-        }
-
-        #endregion
-    }
-
     /// <summary>包含一份已冻结的图输入、格式版本与内容指纹。</summary>
     public sealed class StateGraphSource
     {
         private readonly IReadOnlyList<StateLayerSource> _layers;
-        private readonly IReadOnlyList<EventToIntentDeclarationSource> _eventAdapterDeclarations;
 
         public uint SchemaVersion { get; }
         public ulong ContentFingerprint { get; }
         public GraphId GraphId { get; }
         public IReadOnlyList<StateLayerSource> Layers => _layers;
-        public IReadOnlyList<EventToIntentDeclarationSource> EventAdapterDeclarations =>
-            _eventAdapterDeclarations;
 
         #region Internal Logic
 
@@ -258,16 +231,12 @@ namespace CoCoFlow.Runtime.StateGraph
             uint schemaVersion,
             ulong contentFingerprint,
             GraphId graphId,
-            IReadOnlyList<StateLayerSource> layers,
-            IReadOnlyList<EventToIntentDeclarationSource> eventAdapterDeclarations)
+            IReadOnlyList<StateLayerSource> layers)
         {
             SchemaVersion = schemaVersion;
             ContentFingerprint = contentFingerprint;
             GraphId = graphId;
             _layers = GraphSourceCollections.Clone(layers);
-            _eventAdapterDeclarations =
-                GraphSourceCollections.Clone(eventAdapterDeclarations) ??
-                Array.AsReadOnly(new EventToIntentDeclarationSource[0]);
         }
 
         #endregion

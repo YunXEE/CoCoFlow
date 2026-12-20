@@ -485,7 +485,7 @@ namespace CoCoFlow.Runtime.Modules.Input
             var changes = count == 0 ? Array.Empty<RawInputRecord>() : new RawInputRecord[count];
             _pendingInput.CopyTo(first, changes, 0, count);
             intent = new InputIntentContract(
-                FixedString64.FromString(playerInput.currentActionMap?.name),
+                playerInput.currentActionMap?.name,
                 changes, SampleCurrent(), _fenceGeneration);
             return true;
         }
@@ -540,7 +540,7 @@ namespace CoCoFlow.Runtime.Modules.Input
             {
                 current[count] = new RawInputRecord
                 {
-                    Action = FixedString64.FromString(action.name),
+                    Action = action.name,
                     ValueX = value.x,
                     ValueY = value.y,
                     Phase = RawInputPhase.Held
@@ -560,7 +560,7 @@ namespace CoCoFlow.Runtime.Modules.Input
 
             _pendingInput.Add(new RawInputRecord
             {
-                Action = FixedString64.FromString(context.action.name),
+                Action = context.action.name,
                 ValueY = phase == RawInputPhase.Performed ? 1f : 0f,
                 Phase = phase,
                 Sequence = ++_rawSequence,

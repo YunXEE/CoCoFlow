@@ -206,8 +206,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private StateActivationMemory _memory;
         private FrozenConfigSnapshot _config;
         private IIntentFrame _intents;
-        private IStateEventInboxReader _eventInbox;
-        private IStateEventOutbox _eventOutbox;
         private ContextFrameReadView _previousContext;
         private TickFrame _tickFrame;
         private OperationFrameWriter _operationWriter;
@@ -232,8 +230,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public TickFrame TickFrame => _tickFrame;
         public IIntentFrame Intents => _intents;
-        public StateEventReadView Inbox => new StateEventReadView(this, _callbackGeneration);
-        public StateEventOutboxWriter Outbox => new StateEventOutboxWriter(this, _callbackGeneration);
         public ContextFrameReadView PreviousContext => _previousContext;
         public FrozenConfigSnapshot Config => _config;
         internal StateOperationWriter Operations => _isCallbackActive
@@ -332,6 +328,13 @@ namespace CoCoFlow.Runtime.StateGraph
                 MarkInvalidOperationUse();
         }
 
+        void IOperationWriteTarget.WriteData(OperationDescriptor operation, int index, object value)
+        {
+            if (!IsOperationWriterValid(_callbackGeneration) || !IsOperationAllowed(operation.DenseIndex) ||
+                !_operationWriter.WriteData(_operationRank, _activationId, operation, index, value))
+                MarkInvalidOperationUse();
+        }
+
         void IOperationWriteTarget.Enable<TOperation>() =>
             TryResolveAndEnableDiscreteOperation<TOperation>(_callbackGeneration);
 
@@ -427,36 +430,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        internal bool IsEventCallbackCurrent(ulong generation) =>
-            _isCallbackActive && generation == _callbackGeneration;
-
-        internal bool TryGetEventBatch<TEvent>(ulong generation, out StateEventBatch<TEvent> batch)
-            where TEvent : unmanaged
-        {
-            batch = default;
-            if (!IsEventCallbackCurrent(generation)) return false;
-            var lane = _eventInbox?.Find<TEvent>();
-            if (lane == null) return false;
-            batch = new StateEventBatch<TEvent>(this, generation, lane);
-            return true;
-        }
-
-        internal void PublishEvent<TEvent>(ulong generation, in TEvent payload) where TEvent : unmanaged
-        {
-            if (!IsEventCallbackCurrent(generation) || _eventOutbox == null)
-            {
-                if (_isCallbackActive) _hasError = true;
-                throw new InvalidOperationException("State event writer is outside its callback.");
-            }
-            _eventOutbox.Publish(in payload);
-        }
-
-        internal void AttachEvents(IStateEventInboxReader inbox, IStateEventOutbox outbox)
-        {
-            _eventInbox = inbox;
-            _eventOutbox = outbox;
-        }
-
         internal void Prepare(
             IStateTransitionRequests transitions,
             StateActivationMemory memory,
@@ -513,8 +486,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _memory = null;
             _config = null;
             _intents = null;
-            _eventInbox = null;
-            _eventOutbox = null;
             _previousContext = default;
             _tickFrame = default;
             _operationWriter = default;

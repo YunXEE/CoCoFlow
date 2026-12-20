@@ -6,45 +6,20 @@ namespace CoCoFlow.Tests.Editor.Input
     public sealed class RawInputContractTests
     {
         [Test]
-        public void FixedString_RoundTripsAscii()
+        public void FullNamesRemainDistinctEvenWhenLegacyKeysCollide()
         {
-            var value = FixedString64.FromString("Jump");
-            Assert.AreEqual(4, value.Length);
-            Assert.AreEqual("Jump", value.ToString());
-            Assert.AreEqual(value, FixedString64.FromString("Jump"));
-            Assert.AreNotEqual(
-                value,
-                FixedString64.FromString("Attack"));
-        }
-
-        [Test]
-        public void FixedString_EmptyAndTruncation()
-        {
-            Assert.AreEqual(0, FixedString64.FromString("").Length);
-            Assert.AreEqual(
-                string.Empty,
-                FixedString64.FromString(null).ToString());
-
-            var truncated = FixedString64.FromString(
-                new string('a', FixedString64.Capacity + 10));
-            Assert.AreEqual(FixedString64.Capacity, truncated.Length);
-            Assert.IsFalse(truncated.TryGetByte(FixedString64.Capacity, out _));
-            Assert.IsTrue(truncated.TryGetByte(0, out byte first));
-            Assert.AreEqual((byte)'a', first);
-        }
-
-        [Test]
-        public void FixedString_EqualsUsesBytesNotObjectIdentity()
-        {
-            Assert.AreEqual(
-                FixedString64.FromString("Move"),
-                FixedString64.FromString("Move"));
-            Assert.AreNotEqual(
-                FixedString64.FromString("Move"),
-                FixedString64.FromString("Mov"));
-            Assert.AreNotEqual(
-                FixedString64.FromString(""),
-                FixedString64.FromString("M"));
+            var prefix = new string('a', 64);
+            string[] names = { "中", "-", prefix + "甲", prefix + "乙", null, "", "Move", "move" };
+            var records = new RawInputRecord[names.Length];
+            for (int i = 0; i < names.Length; i++) records[i] = Record(names[i], RawInputPhase.Held, (ulong)i);
+            var input = new InputIntentContract("游戏=开始", records);
+            Assert.AreEqual("游戏=开始", input.ActiveMap);
+            for (int i = 0; i < names.Length; i++)
+            {
+                Assert.IsTrue(input.TryFind(names[i], RawInputPhase.Held, out var hit));
+                Assert.AreEqual(i, hit.Sequence);
+                Assert.AreEqual(names[i], hit.Action);
+            }
         }
 
         [Test]
@@ -62,7 +37,7 @@ namespace CoCoFlow.Tests.Editor.Input
             Assert.IsTrue(intent.TryGet(9, out RawInputRecord lastChange));
             Assert.AreEqual(10UL, lastChange.Sequence);
             Assert.IsTrue(intent.TryGet(10, out RawInputRecord current));
-            Assert.AreEqual("Move", current.Action.ToString());
+            Assert.AreEqual("Move", current.Action);
             Assert.IsFalse(intent.TryGet(-1, out _));
             Assert.IsFalse(intent.TryGet(11, out _));
         }
@@ -86,7 +61,7 @@ namespace CoCoFlow.Tests.Editor.Input
         private static RawInputRecord Record(string action, RawInputPhase phase, ulong sequence = 0) =>
             new RawInputRecord
             {
-                Action = FixedString64.FromString(action),
+                Action = action,
                 Phase = phase,
                 Sequence = sequence
             };

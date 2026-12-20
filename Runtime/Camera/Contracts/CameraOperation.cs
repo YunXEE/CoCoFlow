@@ -7,8 +7,7 @@ using CoCoFlow.Runtime.StateGraph;
 // CameraOperator 用 CamSnapshotState 保存输出相机的世界位姿、调度开关和按注册顺序排列的最多 64 个机位。
 namespace CoCoFlow.Runtime.Camera.Contracts
 {
-    [Operation(Mode.Discrete)]
-    public interface CameraOperation : IOperation
+    public interface CameraOperation : IOperation<Discrete>
     {
         int RigId { get; set; }
         bool Active { get; set; }

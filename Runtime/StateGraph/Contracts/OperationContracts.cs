@@ -13,28 +13,16 @@ namespace CoCoFlow.Runtime.StateGraph
     {
     }
 
-    /// <summary>在接口上声明连续或离散模式，在 Logic 属性上标记要注入的写入视图。</summary>
-    [AttributeUsage(AttributeTargets.Interface | AttributeTargets.Property, Inherited = false)]
-    public sealed class OperationAttribute : Attribute
-    {
+    /// <summary>每拍均可读取的操作模式。</summary>
+    public readonly struct Continuous { }
+    /// <summary>仅在有非空输出时产生新命令的操作模式。</summary>
+    public readonly struct Discrete { }
+    /// <summary>由接口直接声明唯一输出模式。</summary>
+    public interface IOperation<TMode> : IOperation { }
 
-        internal bool HasMode { get; }
-        public Mode Mode { get; }
-
-        #region Public API
-
-        /// <summary>把 Logic 属性标记为待注入的操作视图，接口本身另行声明输出模式。</summary>
-        public OperationAttribute() { }
-
-        /// <summary>将接口登记为指定的连续或离散输出模式。标准绑定和生成器检查该模式是否合法。</summary>
-        public OperationAttribute(Mode mode)
-        {
-            Mode = mode;
-            HasMode = true;
-        }
-
-        #endregion
-    }
+    /// <summary>在 Logic 属性上声明本状态可以写入的操作。</summary>
+    [AttributeUsage(AttributeTargets.Property, Inherited = false)]
+    public sealed class OperationAttribute : Attribute { }
 
     /// <summary>将 Operation 接口关联到随包生成器为该接口产生的视图类型。</summary>
     [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
@@ -76,7 +64,9 @@ namespace CoCoFlow.Runtime.StateGraph
             var operation = context.Descriptor;
             SpanAction<byte, int> read = (bytes, index) => reader.Read(operation, index, bytes);
             SpanAction<byte, int> write = (bytes, index) => reader.Write(operation, index, bytes);
-            return (TOperation)Activator.CreateInstance(_viewType, read, write);
+            Func<int, object> get = index => reader.ReadData(operation, index);
+            Action<int, object> set = (index, value) => reader.WriteData(operation, index, value);
+            return (TOperation)Activator.CreateInstance(_viewType, read, write, get, set);
         }
 
     }
@@ -320,6 +310,11 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>将操作标识和模式绑定为类型化要件，无效标识或模式时返回 false 和诊断。</summary>
         public static bool TryCreate<TOperation>(
+            OperationId operationId, out OperationRequirement requirement, out CoCoDiagnostic diagnostic)
+            where TOperation : class, IOperation =>
+            TryCreate<TOperation>(operationId, OperationContract.GetMode(typeof(TOperation)), out requirement, out diagnostic);
+
+        internal static bool TryCreate<TOperation>(
             OperationId operationId,
             Mode mode,
             out OperationRequirement requirement,
@@ -696,6 +691,7 @@ namespace CoCoFlow.Runtime.StateGraph
         void Write<TValue>(OperationField<TValue> field, in TValue value)
             where TValue : unmanaged;
         void Write(OperationDescriptor operation, int fieldIndex, ReadOnlySpan<byte> bytes);
+        void WriteData(OperationDescriptor operation, int index, object value);
         void Enable<TOperation>() where TOperation : class, IOperation;
     }
 
@@ -715,6 +711,14 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             _writeTarget = writeTarget;
             _enable = enable;
+        }
+
+        internal object ReadData(OperationDescriptor operation, int index) => _frame?.ReadData(operation, index);
+
+        internal void WriteData(OperationDescriptor operation, int index, object value)
+        {
+            if (_writeTarget == null) throw new InvalidOperationException("An Operator cannot write a finalized frame.");
+            _writeTarget.WriteData(operation, index, value);
         }
 
         internal void Read(OperationDescriptor operation, int index, Span<byte> value)
@@ -1516,11 +1520,11 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             Type[] inherited = operationType.GetInterfaces();
-            if (inherited.Length != 1 || !IsOperationMarker(inherited[0]))
+            if (inherited.Length != 2 || GetMode(operationType) == Mode.None)
             {
                 diagnostic = Error(
                     CoCoDiagnosticCode.InvalidOperationContract,
-                    "Operation Section must inherit only IOperation directly.");
+                    "Operation Section must directly inherit IOperation<Continuous> or IOperation<Discrete>.");
                 return false;
             }
 
@@ -1528,16 +1532,16 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        private static bool IsOperationMarker(Type type)
+        internal static Mode GetMode(Type type)
         {
-            Type marker = typeof(IOperation);
-            return type == marker ||
-                   (type != null &&
-                    string.Equals(type.FullName, marker.FullName, StringComparison.Ordinal) &&
-                    string.Equals(
-                        type.Assembly.GetName().Name,
-                        marker.Assembly.GetName().Name,
-                        StringComparison.Ordinal));
+            foreach (Type marker in type.GetInterfaces())
+            {
+                if (!marker.IsGenericType || marker.GetGenericTypeDefinition() != typeof(IOperation<>)) continue;
+                Type mode = marker.GetGenericArguments()[0];
+                if (mode == typeof(Continuous)) return Mode.Continuous;
+                if (mode == typeof(Discrete)) return Mode.Discrete;
+            }
+            return Mode.None;
         }
 
         public static bool TryValidateMembers(
@@ -1589,17 +1593,22 @@ namespace CoCoFlow.Runtime.StateGraph
                     getter.IsStatic ||
                     !getter.IsAbstract ||
                     property.GetIndexParameters().Length != 0 ||
-                    property.PropertyType.IsByRef ||
-                    Nullable.GetUnderlyingType(property.PropertyType) != null ||
-                    !StateFlowTypeRules.IsReferenceFreeValueType(property.PropertyType))
+                    property.PropertyType.IsByRef)
                 {
                     properties = null;
                     diagnostic = Error(
                         CoCoDiagnosticCode.InvalidOperationContract,
-                        "Operation Section properties must be public abstract unmanaged properties.");
+                        $"Invalid Operation property {operationType.FullName}.{property.Name}.");
                     return false;
                 }
 
+                try { CoCoDataValue.For(property.PropertyType, operationType.Name + "." + property.Name); }
+                catch (ArgumentException error)
+                {
+                    properties = null;
+                    diagnostic = Error(CoCoDiagnosticCode.InvalidOperationContract, error.Message);
+                    return false;
+                }
                 accessors.Add(getter);
                 if (property.GetSetMethod(true) is MethodInfo setter) accessors.Add(setter);
             }
@@ -1628,6 +1637,12 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public static bool TryGetManagedSize(Type valueType, out int size)
         {
+            if (!CoCoDataValue.Supports(valueType)) { size = 0; return false; }
+            if (Nullable.GetUnderlyingType(valueType) != null || CoCoDataValue.For(valueType).Variable)
+            {
+                size = 1;
+                return true;
+            }
             GCHandle pinned = default;
             try
             {

@@ -24,11 +24,12 @@ namespace CoCoFlow.Tests.StateGraph
         [SetUp]
         public void Setup() => HostProjectBindings.ResetForTests();
 
-        [TearDown]
-        public void Teardown()
+        [UnityTearDown]
+        public IEnumerator Teardown()
         {
             foreach (Object instance in _objects) Object.Destroy(instance);
             _objects.Clear();
+            yield return null;
             HostProjectBindings.ResetForTests();
         }
 
@@ -40,7 +41,6 @@ namespace CoCoFlow.Tests.StateGraph
             var enemy = host.gameObject.AddComponent<EnemyIntent>();
             var damage = host.gameObject.AddComponent<DamageOperator>();
             EnemyLogic.Ledger = DamageOperator.Ledger;
-            host.gameObject.AddComponent<InteractionReceiver>().PlayerId = 7;
             Set(host, "intentSources", new MonoBehaviour[] { enemy });
             Set(host, "operators", new MonoBehaviour[] { damage });
             Set(host, "eventOutboxCapacity", 98);
@@ -52,10 +52,10 @@ namespace CoCoFlow.Tests.StateGraph
             var service = new GameplayCoreService();
             CoCoServices.Register(service);
             var started = new List<int>();
-            var directed = new List<EventPacket<CombatContactEvent>>();
+            var directed = new List<CombatContactEvent>();
             var events = new CoCoEventAgent();
-            events.Subscribe((ref AttackStarted value) => started.Add(value.Window));
-            events.Subscribe((ref EventPacket<CombatContactEvent> packet) => directed.Add(packet));
+            events.Subscribe((in AttackStarted value) => started.Add(value.Window));
+            events.Subscribe((in CombatContactEvent packet) => directed.Add(packet));
             try
             {
                 CoCoEventBus.Publish(new Interaction { PlayerId = 8, Window = 99 });
@@ -68,12 +68,9 @@ namespace CoCoFlow.Tests.StateGraph
                 Assert.AreEqual(24, damage.LastPulse);
                 Assert.AreEqual(0, damage.PreviousLedger);
                 Assert.AreEqual(0, EnemyLogic.PreviousLedger);
-                Assert.AreEqual(1, EnemyLogic.RepeatedRead);
-                Assert.IsFalse(EnemyLogic.LastBatch.TryRead(0, out _));
                 CollectionAssert.AreEqual(new[] { 23 }, started);
                 Assert.AreEqual(1, directed.Count);
-                Assert.AreEqual(host.GraphInstanceId, directed[0].Envelope.TargetGraphInstanceId);
-                Assert.AreEqual(23, directed[0].Payload.Window);
+                Assert.AreEqual(23, directed[0].Window);
 
                 CoCoEventBus.Publish(new Interaction { PlayerId = 7, Window = 51 });
                 Assert.IsTrue(host.TryStep(.05, out diagnostic), diagnostic.Message);
@@ -166,16 +163,222 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(explicitCamera.Catalog.Fingerprint, discovered.Catalog.Fingerprint);
         }
 
-        [Test]
-        public void MissingModeNamesTheSection()
+
+
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        public void SameGraphAcceptsEitherSourceAndEitherOperator(bool patrol, bool preview)
         {
-            var error = Assert.Throws<InvalidOperationException>(() =>
-                new HostOperatorBuilder().Require<IMissingModeSection>());
-            StringAssert.Contains(nameof(IMissingModeSection), error.Message);
+            Install();
+            var host = CreateHost<SampleLogic>("P003.Sample");
+            var root = host.gameObject;
+            var input = patrol ? (MonoBehaviour)root.AddComponent<PatrolIntent>() : root.AddComponent<SampleIntent>();
+            if (input is PatrolIntent p)
+            {
+                p.Actor = "青禾";
+                p.Height = 5;
+                p.Amount = .6f;
+                p.Targets = new List<int> { 7 };
+            }
+            var reader = preview ? (MonoBehaviour)root.AddComponent<PreviewOperator>() : root.AddComponent<SampleOperator>();
+            Set(host, "intentSources", new[] { input });
+            Set(host, "operators", new[] { reader });
+            var events = new CoCoEventAgent();
+            int count = 0;
+            events.Subscribe((in SampleEvent _) => count++);
+            try
+            {
+                Assert.IsTrue(host.TryStart(out var d), d.Message);
+                Assert.IsTrue(host.TryStep(.1, out d), d.Message);
+                var output = (SampleOperation)reader;
+                Assert.AreEqual(7, output.Events[0].TargetId);
+                Assert.AreEqual("青禾 出手", output.Message);
+                Assert.AreEqual(300, output.Speed);
+                Assert.AreEqual(5, output.TargetY);
+                Assert.AreEqual(preview ? 0 : 1, count);
+                Assert.AreEqual(preview ? 0 : 5, root.transform.position.y, .001f);
+            }
+            finally { events.UnsubscribeAll(); }
+        }
+
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        public void SourcesMergeByFieldAndEachReaderOwnsItsList(bool patrolFirst, bool previewFirst)
+        {
+            Install();
+            var host = CreateHost<SampleLogic>("P003.Sample");
+            var root = host.gameObject;
+            var manual = root.AddComponent<SampleIntent>();
+            var patrol = root.AddComponent<PatrolIntent>();
+            var move = root.AddComponent<SampleOperator>();
+            var preview = root.AddComponent<PreviewOperator>();
+            preview.Mutate = true;
+            Set(host, "intentSources", patrolFirst ? new MonoBehaviour[] { patrol, manual } : new MonoBehaviour[] { manual, patrol });
+            Set(host, "operators", previewFirst ? new MonoBehaviour[] { preview, move } : new MonoBehaviour[] { move, preview });
+            Assert.IsTrue(host.TryStart(out var d), d.Message);
+            Assert.IsTrue(host.TryStep(.1, out d), d.Message);
+            foreach (var reader in new SampleOperation[] { move, preview })
+            {
+                CollectionAssert.AreEqual(patrolFirst ? new[] { 9, 7 } : new[] { 7 }, reader.Events.ConvertAll(hit => hit.TargetId));
+                Assert.AreEqual("青禾 出手", reader.Message);
+                Assert.AreEqual(5, reader.TargetY);
+                Assert.AreEqual(patrolFirst ? 0 : 300, reader.Speed);
+            }
+            Assert.IsEmpty(preview.Events[0].Tags);
+            CollectionAssert.AreEqual(new[] { "火", "", "火" }, move.Events[0].Tags);
+            patrol.Targets.Clear();
+            manual.Targets = null;
+            manual.Actor = "";
+            Assert.IsTrue(host.TryStep(.1, out d), d.Message);
+            Assert.IsEmpty(move.Events);
+            Assert.AreEqual("", move.Message);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ParallelHostsKeepTheirOwnMutableInputs(bool parallel)
+        {
+            Install();
+            var first = CreateHost<SampleLogic>("P003.Sample");
+            var second = CreateHost<SampleLogic>("P003.Sample");
+            var a = Start(first, "青禾", 7);
+            var b = Start(second, "白露", 9);
+            Advance(1);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 2; i <= 97; i++) Advance(i);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            timer.Stop();
+            Debug.Log($"P003 managed 2 hosts 96 ticks parallel={parallel} mainBytes={allocated} ms={timer.Elapsed.TotalMilliseconds:F2}");
+            Assert.AreEqual(97, a.Calls);
+            Assert.AreEqual(97, b.Calls);
+            Assert.AreEqual("青禾 出手", a.Message);
+            Assert.AreEqual("白露 出手", b.Message);
+            Assert.AreEqual(7, a.Events[0].TargetId);
+            Assert.AreEqual(9, b.Events[0].TargetId);
+            a.Events[0].Tags.Clear();
+            Assert.AreEqual("白露", b.Events[0].Tags[0]);
+            Advance(98);
+            Assert.AreEqual("青禾", a.Events[0].Tags[0]);
+
+            PreviewOperator Start(StateGraphHost host, string name, int target)
+            {
+                var input = host.gameObject.AddComponent<SampleIntent>();
+                input.Actor = name;
+                input.Targets[0] = target;
+                input.Damage = new SampleEvent { Skill = name, Tags = new List<string> { name } };
+                var preview = host.gameObject.AddComponent<PreviewOperator>();
+                if (parallel) Set(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
+                Set(host, "intentSources", new MonoBehaviour[] { input });
+                Set(host, "operators", new MonoBehaviour[] { preview });
+                Assert.IsTrue(host.TryStart(out var d), d.Message);
+                return preview;
+            }
+
+            void Advance(int frame)
+            {
+                if (parallel)
+                {
+                    first.TryAutomaticStep(.1, frame);
+                    second.TryAutomaticStep(.1, frame);
+                }
+                else if (!first.TryStep(.1, out var error) || !second.TryStep(.1, out error))
+                    Assert.Fail(error.Message);
+            }
+        }
+
+        [Test]
+        public void VariableDataSurvivesThreeStepsRollbackAndPersistenceWithoutReplayingEvents()
+        {
+            Install();
+            var hit = new SampleEvent
+            {
+                Skill = "青禾=出手" + new string('风', 1024), Damage = 100,
+                Tags = new List<string> { "火", "", "火" },
+                SourcePosition = new Unity.Mathematics.float3(1, 2, 3)
+            };
+            var config = new FieldConfig();
+            config.Set(nameof(SampleLogic.DefaultHit), hit);
+            var host = CreateHost<SampleLogic>("P003.Sample", config);
+            var input = host.gameObject.AddComponent<SampleIntent>();
+            input.Targets.Add(9);
+            var move = host.gameObject.AddComponent<SampleOperator>();
+            Set(host, "intentSources", new MonoBehaviour[] { input });
+            Set(host, "operators", new MonoBehaviour[] { move });
+            Set(host, "temporalHistoryCapacity", 4);
+            Set(host, "operatorRecovery", new[] { new HostOperatorRecovery { component = move, temporal = true, persistence = true } });
+            var deliveries = new List<SampleEvent>();
+            var events = new CoCoEventAgent();
+            events.Subscribe((in SampleEvent value) => deliveries.Add(value));
+            try
+            {
+                Assert.IsTrue(host.TryStart(out var d), d.Message);
+                Step(0, 5);
+                CollectionAssert.AreEqual(new[] { 7, 9 }, deliveries.ConvertAll(e => e.TargetId));
+                Check(deliveries[1]);
+                Assert.IsTrue(host.TryCapturePersistencePayload(out byte[] save, out d), d.Message);
+                deliveries[1].Tags.Clear();
+                input.Damage = hit;
+                input.Height = 8;
+                input.Amount = 1;
+                Step(.3f, 8);
+                Check(SampleLogic.PriorDelivery.Value);
+                Check(SampleLogic.PriorHit.Value);
+                Check(move.Events[1]);
+                hit.Tags.Clear();
+                move.Events[1].Tags.Clear();
+                input.Targets = null;
+                input.Height = 2;
+                input.Amount = 0;
+                Step(.8f, 2);
+                Assert.IsNull(move.Events);
+                Check(SampleLogic.PriorHit.Value);
+                Assert.IsTrue(host.TryBeginTemporalPreview(out d), d.Message);
+                Assert.IsTrue(host.TryPreviewTemporal(2, out d), d.Message);
+                Assert.IsTrue(host.TryConfirmTemporalRestore(out d), d.Message);
+                Check(move.Restored.Value);
+                move.Restored.Value.Tags.Clear();
+                var truncated = new byte[save.Length - 1];
+                Array.Copy(save, truncated, truncated.Length);
+                var revision = host.CurrentContext.Revision;
+                Assert.IsFalse(host.TryApplyPersistencePayload(truncated, out _));
+                Assert.AreEqual(revision, host.CurrentContext.Revision);
+                Assert.IsTrue(host.TryApplyPersistencePayload(save, out d), d.Message);
+                Check(move.Restored.Value);
+                input.Height = input.Amount = null;
+                input.Actor = null;
+                Step(.3f, 5);
+                Check(SampleLogic.PriorHit.Value);
+                Assert.IsNull(move.Speed);
+                Assert.IsNull(move.Message);
+                Step(.6f, 5);
+                Assert.AreEqual(4, deliveries.Count);
+            }
+            finally { events.UnsubscribeAll(); }
+
+            void Step(float x, float y)
+            {
+                Assert.IsTrue(host.TryStep(.1, out var d), d.Message);
+                Assert.AreEqual(x, host.transform.position.x, .001f);
+                Assert.AreEqual(y, host.transform.position.y, .001f);
+            }
+
+            void Check(SampleEvent copy)
+            {
+                Assert.AreEqual(hit.Skill, copy.Skill);
+                Assert.IsNull(copy.Scale);
+                Assert.AreEqual(9, copy.TargetId);
+                Assert.AreEqual(hit.SourcePosition, copy.SourcePosition);
+                CollectionAssert.AreEqual(new[] { "火", "", "火" }, copy.Tags);
+            }
         }
 
         [UnityTest]
-        public IEnumerator MissingAndConflictingSourcesNameThePayload()
+        public IEnumerator MissingSourceNamesThePayloadAndTwoOrderedSourcesAreAllowed()
         {
             Install();
             var host = CreateHost<EnemyLogic>("P001.Enemy");
@@ -190,8 +393,7 @@ namespace CoCoFlow.Tests.StateGraph
             other.transform.SetParent(host.transform);
             var second = other.AddComponent<EnemyIntent>();
             Set(host, "intentSources", new MonoBehaviour[] { first, second });
-            Assert.IsFalse(host.TryStart(out diagnostic));
-            StringAssert.Contains(nameof(EnemyIntentData), diagnostic.Message);
+            Assert.IsTrue(host.TryStart(out diagnostic), diagnostic.Message);
         }
 
         #endregion
@@ -207,7 +409,7 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(HostProjectBindings.TryInstall(provider, out var diagnostic), diagnostic.Message);
         }
 
-        private StateGraphHost CreateHost<T>(string stateName) where T : StateLogic
+        private StateGraphHost CreateHost<T>(string stateName, StateConfig config = null) where T : StateLogic
         {
             StandardDescriptors.TryCreate(typeof(T), stateName, out var descriptor);
             var asset = ScriptableObject.CreateInstance<StateGraphAsset>();
@@ -216,7 +418,7 @@ namespace CoCoFlow.Tests.StateGraph
             var stateId = new SerializedId128(11, 12);
             var layer = new StateGraphLayerRecord(new SerializedId128(21, 22), "Base") { InitialStateId = stateId };
             layer.States.Add(new StateGraphStateRecord(stateId, default, stateName,
-                new SerializedId128(descriptor.High, descriptor.Low), new EmptyStateConfig()));
+                new SerializedId128(descriptor.High, descriptor.Low), config ?? new EmptyStateConfig()));
             asset.Layers.Add(layer);
             var root = new GameObject(stateName);
             _objects.Add(root);

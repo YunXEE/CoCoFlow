@@ -13,17 +13,13 @@ namespace CoCoFlow.Runtime.StateGraph
     internal sealed class GraphAssetConfigFreezer
     {
         private readonly GraphDescriptorCatalog catalog;
-        private readonly HashSet<object> activeReferences =
-            new HashSet<object>(ReferenceComparer.Instance);
-        private readonly Dictionary<object, bool> referenceSerializationModes =
-            new Dictionary<object, bool>(ReferenceComparer.Instance);
 
         internal GraphAssetConfigFreezer(GraphDescriptorCatalog catalog)
         {
             this.catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         }
 
-                internal static ulong ComputeAuthoringFingerprint(object source)
+        internal static ulong ComputeAuthoringFingerprint(object source)
         {
             var builder = new AuthoringFingerprintBuilder();
             builder.AddValue(source?.GetType(), source);
@@ -65,379 +61,67 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        private bool TryValidateAuthoringConfig(object source, out CoCoDiagnostic diagnostic)
+        // FieldConfig 将 null、decimal 等值编码成条目。手写 StateConfig 的原生 Unity 字段还需能随资产往返。
+        private static bool TryValidateAuthoringConfig(StateConfig source, out CoCoDiagnostic diagnostic)
         {
-            if (source == null)
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            activeReferences.Clear();
-            referenceSerializationModes.Clear();
+            diagnostic = CoCoDiagnostic.None;
+            if (source == null) return true;
             try
             {
-
-                return TryValidateValue(source.GetType(), source, true, 0, out diagnostic);
+                Type type = source.GetType();
+                ValidateStoredType(type, type.Name);
+                ValidateStoredValue(type, source, type.Name);
+                return true;
             }
-            finally
+            catch (ArgumentException exception)
             {
-                activeReferences.Clear();
-                referenceSerializationModes.Clear();
+                diagnostic = AuthoringError(exception.Message);
+                return false;
             }
         }
 
-        private bool TryValidateValue(
-            Type declaredType,
-            object value,
-            bool preservesReferenceIdentity,
-            int collectionDepth,
-            out CoCoDiagnostic diagnostic)
+        private static void ValidateStoredType(Type type, string path)
         {
-            Type valueType = value?.GetType() ?? declaredType;
-            if (!TryValidateDeclaredShape(
-                    valueType,
-                    collectionDepth,
-                    new HashSet<Type>(),
-                    out diagnostic))
+            if (IsAllowedScalar(type)) return;
+            if (CoCoDataValue.Element(type) is Type element)
             {
-                return false;
+                ValidateStoredType(element, path + "[]");
+                return;
             }
 
-            bool isCollection = valueType.IsArray || IsList(valueType);
+            if (!type.IsSerializable || type.IsEnum || IsTopologyId(type) ||
+                type.Namespace?.StartsWith("System", StringComparison.Ordinal) == true ||
+                type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Length != 0)
+                throw new ArgumentException($"Unsupported serialized Config field {path} ({type}).");
+
+            foreach (var field in GetSerializableFields(type))
+            {
+                string child = path + "." + field.Name;
+                // 只有节点的 StateConfig 本身由 SerializeReference 承载，内部数据不依赖对象身份。
+                if (!IsSerializedDataField(field) || field.IsDefined(typeof(SerializeReference), true))
+                    throw new ArgumentException($"Config field {child} must be serialized by value.");
+                CoCoDataValue.For(field.FieldType, child);
+                ValidateStoredType(field.FieldType, child);
+            }
+        }
+
+        private static void ValidateStoredValue(Type type, object value, string path)
+        {
             if (value == null)
+                throw new ArgumentException($"Config field {path} cannot preserve null as a raw Unity field. Use FieldConfig.");
+            if (IsAllowedScalar(type)) return;
+            if (CoCoDataValue.Element(type) is Type element)
             {
-                bool nullRoundTrips = preservesReferenceIdentity &&
-                                      !isCollection &&
-                                      valueType != typeof(string) &&
-                                      !valueType.IsValueType;
-                if (!nullRoundTrips)
-                {
-                    diagnostic = AuthoringError(
-                        "Null Config values require SerializeReference and cannot be collection containers or strings.");
-                    return false;
-                }
-
-                diagnostic = CoCoDiagnostic.None;
-                return true;
+                if (value.GetType() != type)
+                    throw new ArgumentException($"Config field {path} requires the declared collection type.");
+                var items = (IList)value;
+                for (int index = 0; index < items.Count; index++)
+                    ValidateStoredValue(element, items[index], path + "[" + index + "]");
+                return;
             }
 
-            if (IsAllowedScalar(valueType))
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            if (!preservesReferenceIdentity && declaredType != valueType)
-            {
-                diagnostic = AuthoringError(
-                    "Polymorphic Config values require an explicit SerializeReference field.");
-                return false;
-            }
-
-            if (isCollection && collectionDepth > 0)
-            {
-                diagnostic = AuthoringError(
-                    "Config collections must be one-dimensional and may not contain nested collections.");
-                return false;
-            }
-
-            bool valuePreservesReferenceIdentity = preservesReferenceIdentity && !isCollection;
-            bool tracksReference = !valueType.IsValueType;
-            if (tracksReference && activeReferences.Contains(value))
-            {
-                diagnostic = AuthoringError("Config data may not contain object cycles.");
-                return false;
-            }
-
-            if (tracksReference &&
-                referenceSerializationModes.TryGetValue(value, out bool previousPreservesIdentity) &&
-                (!valuePreservesReferenceIdentity || !previousPreservesIdentity))
-            {
-                diagnostic = AuthoringError(
-                    "Shared Config references require SerializeReference at every use site.");
-                return false;
-            }
-
-            if (tracksReference)
-            {
-                referenceSerializationModes[value] = valuePreservesReferenceIdentity;
-                activeReferences.Add(value);
-            }
-
-            try
-            {
-                if (valueType.IsArray)
-                {
-                    var array = (Array)value;
-                    if (array.Rank != 1)
-                    {
-                        diagnostic = AuthoringError("Config arrays must be one-dimensional.");
-                        return false;
-                    }
-
-                    Type elementType = valueType.GetElementType();
-                    foreach (object item in array)
-                    {
-                        if (!TryValidateValue(
-                                elementType,
-                                item,
-                                preservesReferenceIdentity,
-                                collectionDepth + 1,
-                                out diagnostic))
-                        {
-                            return false;
-                        }
-                    }
-
-                    diagnostic = CoCoDiagnostic.None;
-                    return true;
-                }
-
-                if (IsList(valueType))
-                {
-                    Type elementType = valueType.GetGenericArguments()[0];
-                    foreach (object item in (IEnumerable)value)
-                    {
-                        if (!TryValidateValue(
-                                elementType,
-                                item,
-                                preservesReferenceIdentity,
-                                collectionDepth + 1,
-                                out diagnostic))
-                        {
-                            return false;
-                        }
-                    }
-
-                    diagnostic = CoCoDiagnostic.None;
-                    return true;
-                }
-
-                if (valueType.GetProperties(
-                        BindingFlags.Instance |
-                        BindingFlags.Public |
-                        BindingFlags.NonPublic).Length > 0)
-                {
-                    diagnostic = AuthoringError(
-                        $"Config type '{valueType.FullName}' must use serialized data fields, not properties.");
-                    return false;
-                }
-
-                foreach (FieldInfo field in GetSerializableFields(valueType))
-                {
-                    if (!TryValidateFieldMetadata(field, out diagnostic))
-                    {
-                        return false;
-                    }
-
-                    object fieldValue = field.GetValue(value);
-                    bool fieldPreservesReferenceIdentity =
-                        field.IsDefined(typeof(SerializeReference), true);
-                    if (!TryValidateValue(
-                            field.FieldType,
-                            fieldValue,
-                            fieldPreservesReferenceIdentity,
-                            0,
-                            out diagnostic))
-                    {
-                        return false;
-                    }
-                }
-
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-            finally
-            {
-                if (tracksReference)
-                {
-                    activeReferences.Remove(value);
-                }
-            }
-        }
-
-        private static bool TryValidateDeclaredShape(
-            Type type,
-            int collectionDepth,
-            ISet<Type> activeTypes,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryValidateType(type, out diagnostic))
-            {
-                return false;
-            }
-
-            if (IsAllowedScalar(type))
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            if (type.IsArray)
-            {
-                if (type.GetArrayRank() != 1)
-                {
-                    diagnostic = AuthoringError("Config arrays must be one-dimensional.");
-                    return false;
-                }
-
-                if (collectionDepth > 0)
-                {
-                    diagnostic = AuthoringError(
-                        "Config collections must be one-dimensional and may not contain nested collections.");
-                    return false;
-                }
-
-                return TryValidateDeclaredShape(
-                    type.GetElementType(),
-                    collectionDepth + 1,
-                    activeTypes,
-                    out diagnostic);
-            }
-
-            if (IsList(type))
-            {
-                if (collectionDepth > 0)
-                {
-                    diagnostic = AuthoringError(
-                        "Config collections must be one-dimensional and may not contain nested collections.");
-                    return false;
-                }
-
-                return TryValidateDeclaredShape(
-                    type.GetGenericArguments()[0],
-                    collectionDepth + 1,
-                    activeTypes,
-                    out diagnostic);
-            }
-
-            if (!activeTypes.Add(type))
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            try
-            {
-                if (type.GetProperties(
-                        BindingFlags.Instance |
-                        BindingFlags.Public |
-                        BindingFlags.NonPublic).Length > 0)
-                {
-                    diagnostic = AuthoringError(
-                        $"Config type '{type.FullName}' must use serialized data fields, not properties.");
-                    return false;
-                }
-
-                foreach (FieldInfo field in GetSerializableFields(type))
-                {
-                    if (!TryValidateFieldMetadata(field, out diagnostic) ||
-                        !TryValidateDeclaredShape(
-                            field.FieldType,
-                            0,
-                            activeTypes,
-                            out diagnostic))
-                    {
-                        return false;
-                    }
-                }
-
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-            finally
-            {
-                activeTypes.Remove(type);
-            }
-        }
-
-        private static bool TryValidateFieldMetadata(
-            FieldInfo field,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!IsSerializedDataField(field))
-            {
-                diagnostic = AuthoringError(
-                    $"Config type '{field.DeclaringType?.FullName}' contains non-serialized instance state in field '{field.Name}'.");
-                return false;
-            }
-
-            if (field.IsDefined(typeof(SerializeReference), true) &&
-                !SupportsSerializeReference(field.FieldType))
-            {
-                diagnostic = AuthoringError(
-                    $"Config field '{field.Name}' uses SerializeReference with an unsupported value type.");
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private static bool SupportsSerializeReference(Type fieldType)
-        {
-            Type referencedType = fieldType;
-            if (fieldType.IsArray)
-            {
-                if (fieldType.GetArrayRank() != 1)
-                {
-                    return false;
-                }
-
-                referencedType = fieldType.GetElementType();
-            }
-            else if (IsList(fieldType))
-            {
-                referencedType = fieldType.GetGenericArguments()[0];
-            }
-
-            return referencedType != null &&
-                   !referencedType.IsValueType &&
-                   referencedType != typeof(string) &&
-                   !referencedType.IsArray &&
-                   !IsList(referencedType) &&
-                   !typeof(UnityEngine.Object).IsAssignableFrom(referencedType);
-        }
-
-        private static bool TryValidateType(Type type, out CoCoDiagnostic diagnostic)
-        {
-            if (type == null ||
-                typeof(UnityEngine.Object).IsAssignableFrom(type) ||
-                IsUnityType(type) ||
-                typeof(Delegate).IsAssignableFrom(type) ||
-                typeof(IDictionary).IsAssignableFrom(type) ||
-                IsTopologyId(type))
-            {
-                diagnostic = AuthoringError(
-                    $"Config type '{type?.FullName ?? "<null>"}' is outside the pure authoring envelope.");
-                return false;
-            }
-
-            if (IsAllowedScalar(type) || type.IsArray || IsList(type))
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            if (type.IsEnum)
-            {
-                diagnostic = AuthoringError(
-                    $"Config enum '{type.FullName}' must use a 32-bit-or-smaller underlying type.");
-                return false;
-            }
-
-            if ((type.Namespace != null &&
-                 type.Namespace.StartsWith("System", StringComparison.Ordinal)) ||
-                !type.IsSerializable)
-            {
-                diagnostic = AuthoringError(
-                    $"Config type '{type.FullName}' must be a serializable pure data type.");
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
+            foreach (var field in GetSerializableFields(type))
+                ValidateStoredValue(field.FieldType, field.GetValue(value), path + "." + field.Name);
         }
 
         private static IEnumerable<FieldInfo> GetSerializableFields(Type type)
@@ -474,8 +158,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return !field.IsNotSerialized &&
                    !field.IsInitOnly &&
                    (field.IsPublic ||
-                    field.IsDefined(typeof(SerializeField), true) ||
-                    field.IsDefined(typeof(SerializeReference), true));
+                    field.IsDefined(typeof(SerializeField), true));
         }
 
         private static bool IsAllowedScalar(Type type)

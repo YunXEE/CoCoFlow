@@ -70,7 +70,7 @@ namespace CoCoFlow.Runtime.StateGraph
             Mode == HostHistoryMode.Previewing && depth >= 0 && depth < History.Count;
 
         internal bool TrySelect(int depth, IReadOnlyList<StateSlotDescriptor> retainedSlots,
-            byte[] authority, out TemporalSelection selection, out CoCoDiagnostic diagnostic)
+            ContextBuffer authority, out TemporalSelection selection, out CoCoDiagnostic diagnostic)
         {
             selection = default;
             if (depth <= 0 || !IsAvailableDepth(depth))

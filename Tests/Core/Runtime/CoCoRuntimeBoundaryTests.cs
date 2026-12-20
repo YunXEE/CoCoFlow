@@ -19,7 +19,7 @@ namespace CoCoFlow.Tests.Runtime.Core
             var consoleTypes = new List<LogType>();
             int ordinaryMessageBuilds = 0;
             var agent = new CoCoEventAgent();
-            agent.Subscribe((ref CoCoLogEvent entry) =>
+            agent.Subscribe((in CoCoLogEvent entry) =>
             {
                 if (entry.Message != null && entry.Message.StartsWith(marker, StringComparison.Ordinal))
                     events.Add(entry);
@@ -108,9 +108,9 @@ namespace CoCoFlow.Tests.Runtime.Core
             var priorities = new List<int>();
             try
             {
-                agent.Subscribe((ref float _) => priorities.Add(0));
-                agent.Subscribe((ref float _) => priorities.Add(2), priority: 2);
-                agent.Subscribe((ref float _) => priorities.Add(1), priority: 1);
+                agent.Subscribe((in float _) => priorities.Add(0));
+                agent.Subscribe((in float _) => priorities.Add(2), priority: 2);
+                agent.Subscribe((in float _) => priorities.Add(1), priority: 1);
                 CoCoEventBus.Publish(1f);
                 Assert.That(priorities, Is.EqualTo(new[] { 2, 1, 0 }));
             }
@@ -123,18 +123,127 @@ namespace CoCoFlow.Tests.Runtime.Core
         }
 
         [Test]
+        public void ReverseRepliesOnlyReachTheOriginalSubscriptions()
+        {
+            var agent = new CoCoEventAgent();
+            var requests = new List<CoCoEventAddress?>();
+            var results = new List<string>();
+            try
+            {
+                var first = agent.Subscribe((in int value) => results.Add("A" + value));
+                var second = agent.Subscribe((in int value) => results.Add("B" + value));
+                agent.Subscribe((in int _) => results.Add("Observer"));
+                agent.Subscribe((in string _) => requests.Add(CoCoEventBus.Sender));
+                CoCoEventBus.Publish("相同请求", replyTo: first);
+                CoCoEventBus.Publish("相同请求", replyTo: second);
+                Assert.That(requests, Is.EqualTo(new[] { first, second }));
+                Assert.That(CoCoEventBus.Sender, Is.Null);
+                CoCoEventBus.Publish(2, to: requests[1]);
+                CoCoEventBus.Publish(1, to: requests[0]);
+                CoCoEventBus.Publish(3, to: default(CoCoEventAddress));
+                Assert.That(results, Is.EqualTo(new[] { "B2", "A1" }));
+            }
+            finally { agent.UnsubscribeAll(); }
+        }
+
+        [Test]
+        public void ReplacingASubscriptionDuringDispatchInvalidatesItsOldAddressImmediately()
+        {
+            var probe = new GameObject("Resubscribe").AddComponent<CoreEventProbe>();
+            var agent = new CoCoEventAgent();
+            var previous = CoCoEventBus.Subscribe(probe);
+            CoCoEventAddress current = default;
+            try
+            {
+                agent.Subscribe((in int _) =>
+                {
+                    CoCoEventBus.Unsubscribe(probe);
+                    current = CoCoEventBus.Subscribe(probe);
+                    CoCoEventBus.Publish(1, to: current);
+                }, priority: 1);
+                CoCoEventBus.Publish(0);
+                Assert.That(probe.Count, Is.Zero);
+                Assert.That(current, Is.Not.EqualTo(previous));
+                Assert.That(CoCoEventBus.Subscribe(probe), Is.EqualTo(current));
+                CoCoEventBus.Publish(2, to: previous);
+                CoCoEventBus.Publish(3, to: current);
+                Assert.That(probe.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                agent.UnsubscribeAll();
+                CoCoEventBus.Unsubscribe(probe);
+                Object.DestroyImmediate(probe.gameObject);
+            }
+        }
+
+        [Test]
+        public void NestedFailureRestoresTheOuterSenderWithoutForwardingIt()
+        {
+            var agent = new CoCoEventAgent();
+            var observed = new List<CoCoEventAddress?>();
+            try
+            {
+                var reply = agent.Subscribe((in int _) => { });
+                agent.Subscribe((in string _) =>
+                {
+                    observed.Add(CoCoEventBus.Sender);
+                    CoCoEventBus.Publish(false);
+                    observed.Add(CoCoEventBus.Sender);
+                });
+                agent.Subscribe((in bool _) =>
+                {
+                    observed.Add(CoCoEventBus.Sender);
+                    throw new InvalidOperationException("P003 nested failure");
+                });
+                LogAssert.Expect(LogType.Error, new Regex("P003 nested failure"));
+                CoCoEventBus.Publish("outer", replyTo: reply);
+                Assert.That(observed, Is.EqualTo(new CoCoEventAddress?[] { reply, null, reply }));
+                Assert.That(CoCoEventBus.Sender, Is.Null);
+            }
+            finally { agent.UnsubscribeAll(); }
+        }
+
+        [Test]
+        public void EachListenerReadsTheOriginalSnapshotAndInvalidDataReportsItsField()
+        {
+            var original = new List<string> { "火", "", "火" };
+            List<string> observed = null;
+            var agent = new CoCoEventAgent();
+            try
+            {
+                agent.Subscribe((in List<string> tags) =>
+                {
+                    tags.Clear();
+                    original.Add("追加");
+                });
+                agent.Subscribe((in List<string> tags) => observed = tags);
+                CoCoEventBus.Publish(original);
+                Assert.That(observed, Is.EqualTo(new[] { "火", "", "火" }));
+                Assert.That(original, Has.Count.EqualTo(4));
+                Assert.Throws<ArgumentException>(() => agent.Subscribe((in InvalidEvent _) => { }));
+                var error = Assert.Throws<ArgumentException>(() => CoCoEventBus.Publish(new InvalidEvent { Owner = null }));
+                StringAssert.Contains("InvalidEvent.Owner", error.Message);
+            }
+            finally { agent.UnsubscribeAll(); }
+        }
+
+        private struct InvalidEvent { public GameObject Owner; }
+
+        [Test]
         public void DestroyedListenerIsSkippedAndLiveListenerStillReceivesTheEvent()
         {
             var first = new GameObject("Removed listener").AddComponent<CoreEventProbe>();
             var second = new GameObject("Live listener").AddComponent<CoreEventProbe>();
-            CoCoEventBus.Subscribe(first);
+            var former = CoCoEventBus.Subscribe(first);
             CoCoEventBus.Subscribe(second);
             try
             {
                 Object.DestroyImmediate(first.gameObject);
-                int value = 0;
-                CoCoEventBus.Publish(ref value);
-                Assert.That(value, Is.EqualTo(1));
+                CoCoEventBus.Publish(1, to: former);
+                CoCoEventBus.Publish(2);
+                Assert.That(first.Count, Is.Zero);
+                Assert.That(second.Count, Is.EqualTo(1));
             }
             finally
             {
@@ -207,6 +316,7 @@ namespace CoCoFlow.Tests.Runtime.Core
     }
     internal sealed class CoreEventProbe : MonoBehaviour, ICoCoEventListener<int>
     {
-        public void OnEvent(ref int value) => value++;
+        public int Count { get; private set; }
+        public void OnEvent(in int value) => Count++;
     }
 }

@@ -192,6 +192,49 @@ namespace CoCoFlow.Tests.StateGraph
                 "fields");
         }
 
+        [TestCase("identical")]
+        [TestCase("different")]
+        [TestCase("shorter")]
+        [TestCase("locked")]
+        public void CompiledDependenciesShareAFileNameOnlyWhenBytesMatch(string variant)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "CoCoFlow-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var section = typeof(IPlayerMetadataGenericSection).Assembly;
+                string original = typeof(IOperation).Assembly.Location;
+                string copy = Path.Combine(directory, Path.GetFileName(original));
+                byte[] bytes = File.ReadAllBytes(original);
+                if (variant == "different") bytes[bytes.Length - 1] ^= 1;
+                if (variant == "shorter") Array.Resize(ref bytes, bytes.Length - 1);
+                File.WriteAllBytes(copy, bytes);
+                using var held = variant == "locked"
+                    ? File.Open(copy, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+
+                var assembly = new UnityEditor.Compilation.Assembly(section.GetName().Name, section.Location,
+                    Array.Empty<string>(), Array.Empty<string>(), Array.Empty<UnityEditor.Compilation.Assembly>(),
+                    new[] { original, copy, typeof(CoCoDiagnostic).Assembly.Location,
+                        typeof(PlayerMetadataNestedValue).Assembly.Location }, default);
+                var entries = StateGraphBuildValidation.CollectAndValidatePlayerOperationMetadata(
+                    new[] { assembly }, new[] { section.Location }, out var diagnostics);
+                if (variant == "identical")
+                {
+                    Assert.IsEmpty(diagnostics, string.Join(Environment.NewLine,
+                        Array.ConvertAll(diagnostics, item => item.Message)));
+                    Assert.IsTrue(Array.Exists(entries, item =>
+                        item.TypeFullName == typeof(IPlayerMetadataGenericSection).FullName));
+                }
+                else
+                {
+                    Assert.IsEmpty(entries);
+                    Assert.AreEqual(1, diagnostics.Length);
+                    StringAssert.Contains(Path.GetFileName(original), diagnostics[0].Message);
+                }
+            }
+            finally { Directory.Delete(directory, true); }
+        }
+
         [Test]
         public void UnityLinkerDirectoryScanFailsClosedWithStableDiagnostic()
         {
@@ -345,14 +388,14 @@ namespace CoCoFlow.Tests.StateGraph
                     "Synthetic.Values.Payload")?.Attributes?["preserve"]?.Value);
         }
 
-        public interface ILinkerTestSection : IOperation
+        public interface ILinkerTestSection : IOperation<Continuous>
         {
             LinkerOuterValue Payload { get; }
         }
 
-        public interface IInvalidRuntimeLinkerSection : IOperation
+        public interface IInvalidRuntimeLinkerSection : IOperation<Continuous>
         {
-            string Value { get; }
+            object Value { get; }
         }
 
         [State("linker-attributed-state")]
@@ -372,7 +415,7 @@ namespace CoCoFlow.Tests.StateGraph
             public int Value;
         }
 
-        public interface IGenericLinkerSection : IOperation
+        public interface IGenericLinkerSection : IOperation<Continuous>
         {
             ValueTuple<GenericNestedValue, int> Payload { get; }
         }

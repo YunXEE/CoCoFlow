@@ -9,7 +9,6 @@ namespace CoCoFlow.Runtime.StateGraph
 {
     /// <summary>表示一个节点在提交帧中的激活身份、路径标志、时间和项目状态值。</summary>
     public readonly struct GraphStateRecord<TState> : IEquatable<GraphStateRecord<TState>>
-        where TState : unmanaged
     {
 
         #region Public API
@@ -169,7 +168,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>在激活记忆与 Context 中可保存的状态值之间执行捕获和恢复。</summary>
     public interface IActivationMemoryStateBinding<TMemory, TState>
         where TMemory : StateActivationMemory
-        where TState : unmanaged
     {
         ulong SemanticFingerprint { get; }
 
@@ -188,7 +186,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>从本步候选图状态生成一个声明过的 Context 槽值。</summary>
     public interface IGraphContextValueProducer<TValue>
-        where TValue : unmanaged
     {
         ulong SemanticFingerprint { get; }
 
@@ -321,8 +318,7 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryGetState<TState>(
             ulong token,
             StateId stateId,
-            out GraphStateRecord<TState> state)
-            where TState : unmanaged;
+            out GraphStateRecord<TState> state);
     }
 
     /// <summary>让 Context 生产方在准备阶段读取同一候选的图状态。</summary>
@@ -353,7 +349,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryGetState<TState>(
             StateId stateId,
             out GraphStateRecord<TState> state)
-            where TState : unmanaged
         {
             if (!IsValid || !stateId.IsValid)
             {
@@ -754,7 +749,7 @@ namespace CoCoFlow.Runtime.StateGraph
         ContextRevision Revision { get; }
         ContextFrameOrigin Origin { get; }
         /// <summary>读取该帧布局中类型化槽的值，调用方须持有有效帧及匹配的槽句柄。</summary>
-        T Read<T>(StateSlot<T> slot) where T : unmanaged;
+        T Read<T>(StateSlot<T> slot);
     }
 
     /// <summary>向回调提供指定代次的已提交槽值和帧头，帧存储本身由实例管理。</summary>
@@ -764,7 +759,7 @@ namespace CoCoFlow.Runtime.StateGraph
         ContextRevision Revision { get; }
         ContextFrameOrigin Origin { get; }
         bool IsAlive(ulong generation);
-        TValue Read<TValue>(StateSlot<TValue> slot) where TValue : unmanaged;
+        TValue Read<TValue>(StateSlot<TValue> slot);
     }
 
     /// <summary>框架传给回调的上一提交视图，首次提交前读取布局默认值。</summary>
@@ -780,7 +775,7 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => _layout != null && (_source == null || _source.IsAlive(_generation));
 
         /// <summary>读上一成功提交的槽值，首步读取布局默认值。视图失效或槽属于其他布局时抛出异常。</summary>
-        public TValue Read<TValue>(StateSlot<TValue> slot) where TValue : unmanaged
+        public TValue Read<TValue>(StateSlot<TValue> slot)
         {
             if (!IsValid)
                 throw new InvalidOperationException("The ContextFrame read view is no longer valid.");

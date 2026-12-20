@@ -26,6 +26,30 @@ namespace CoCoFlow.Tests.Runtime.Locomotion
             RotationSmoothTime = 0.1f,
         };
 
+        private sealed class LocoOperationInput : ILocomotionOperation
+        {
+            public float MoveX { get; set; }
+            public float MoveZ { get; set; }
+            public float ForcedX { get; set; }
+            public float ForcedZ { get; set; }
+            public bool UseGravity { get; set; }
+            public float GravityScale { get; set; }
+            public bool JumpRequested { get; set; }
+            public bool LaunchForced { get; set; }
+            public float VerticalImpulse { get; set; }
+            public float LookX { get; set; }
+            public float LookZ { get; set; }
+            public bool InstantRotation { get; set; }
+            public bool TeleportRequested { get; set; }
+            public float TeleportX { get; set; }
+            public float TeleportY { get; set; }
+            public float TeleportZ { get; set; }
+            public float TeleportRotationX { get; set; }
+            public float TeleportRotationY { get; set; }
+            public float TeleportRotationZ { get; set; }
+            public float TeleportRotationW { get; set; }
+        }
+
         private static LocoOperationInput Idle() => new LocoOperationInput
         {
             UseGravity = true,

@@ -162,7 +162,7 @@ namespace CoCoFlow.Runtime.StateGraph
         #endregion
     }
 
-    /// <summary>收集标量与数组字段并分配稳定的配置槽位。</summary>
+    /// <summary>收集单值与数组字段并分配稳定的配置槽位。</summary>
     public sealed class FrozenConfigSchemaBuilder<TSchema>
         where TSchema : struct, IFrozenConfigSchema
     {
@@ -176,7 +176,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         #region Public API
 
-        /// <summary>在 schema 冻结前登记标量字段并返回类型化句柄，标识重复或类型不支持时返回 false。</summary>
+        /// <summary>在 schema 冻结前登记值字段并返回类型化句柄，标识重复或类型不支持时返回 false。</summary>
         public bool TryAddField<TValue>(
             FrozenConfigFieldId fieldId,
             out FrozenConfigField<TSchema, TValue> field,
@@ -250,10 +250,14 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            if (!FrozenConfigValueContract.IsAllowedScalar(valueType))
+            try
             {
-                diagnostic = Error(
-                    "Frozen configuration fields support only primitive, enum, decimal, or string values.");
+                CoCoDataValue.For(isArray ? valueType.MakeArrayType() : valueType,
+                    typeof(TSchema).Name + "." + fieldId);
+            }
+            catch (ArgumentException exception)
+            {
+                diagnostic = Error(exception.Message);
                 return false;
             }
 
@@ -367,18 +371,13 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            if (ReferenceEquals(value, null))
-            {
-                return Fail("Frozen configuration values cannot be null.", out diagnostic);
-            }
-
-            _values[index] = value;
+            _values[index] = CoCoDataValue.Copy(value);
             _written[index] = true;
             diagnostic = CoCoDiagnostic.None;
             return true;
         }
 
-        /// <summary>将数组值写入已登记的数组字段，类型或字段不匹配时返回 false 并提供诊断。</summary>
+        /// <summary>将数组值写入已登记的数组字段，保留 null 和空数组的区别，类型或字段不匹配时返回 false 并提供诊断。</summary>
         public bool TryWriteArray<TElement>(
             FrozenConfigArrayField<TSchema, TElement> field,
             IReadOnlyList<TElement> values,
@@ -394,20 +393,13 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            if (values == null)
-            {
-                return Fail("Frozen configuration arrays cannot be null.", out diagnostic);
-            }
-
             try
             {
-                _values[index] = new FrozenArray<TElement>(values);
+                _values[index] = values == null ? null : new FrozenArray<TElement>(values);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
-                return Fail(
-                    "Frozen configuration arrays must contain only non-null supported scalar values.",
-                    out diagnostic);
+                return Fail($"Cannot freeze array field {field.FieldId}: {exception.Message}", out diagnostic);
             }
 
             _written[index] = true;
@@ -539,12 +531,15 @@ namespace CoCoFlow.Runtime.StateGraph
 
         #region Public API
 
-        public T this[int index] => _items[index];
+        public T this[int index] => CoCoDataValue.Copy(_items[index]);
 
-        /// <summary>按冻结时保留的顺序遍历元素，不向调用方暴露原可变数组。</summary>
-        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)_items).GetEnumerator();
-        /// <summary>按冻结时保留的顺序遍历元素，不向调用方暴露原可变数组。</summary>
-        IEnumerator IEnumerable.GetEnumerator() => _items.GetEnumerator();
+        /// <summary>按冻结时的顺序读取元素，每次读取独立复制可变成员。</summary>
+        public IEnumerator<T> GetEnumerator()
+        {
+            for (int index = 0; index < Count; index++) yield return this[index];
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
         void IFrozenArrayValue.AddToHash(ref ulong hash)
         {
@@ -561,22 +556,9 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal FrozenArray(IReadOnlyList<T> items)
         {
-            if (items == null)
-            {
-                throw new ArgumentNullException(nameof(items));
-            }
-
             _items = new T[items.Count];
-            for (int index = 0; index < items.Count; index++)
-            {
-                T item = items[index];
-                if (ReferenceEquals(item, null))
-                {
-                    throw new ArgumentException("Frozen configuration array elements cannot be null.", nameof(items));
-                }
-
-                _items[index] = item;
-            }
+            for (int index = 0; index < _items.Length; index++)
+                _items[index] = CoCoDataValue.Copy(items[index]);
         }
 
         #endregion
@@ -611,7 +593,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         #region Public API
 
-        /// <summary>按同一 schema 的标量字段取值，快照无效或字段不匹配时返回 false。</summary>
+        /// <summary>按同一 schema 的单值字段取值，快照无效或字段不匹配时返回 false。</summary>
         public bool TryRead<TSchema, TValue>(
             FrozenConfigField<TSchema, TValue> field,
             out TValue value)
@@ -626,7 +608,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            value = (TValue)_values[index];
+            value = CoCoDataValue.Copy((TValue)_values[index]);
             return true;
         }
 
@@ -775,27 +757,6 @@ namespace CoCoFlow.Runtime.StateGraph
         void AddToHash(ref ulong hash);
     }
 
-    /// <summary>约束配置值可复制、可比较和可稳定散列的范围。</summary>
-    internal static class FrozenConfigValueContract
-    {
-        public static bool IsAllowedScalar(Type type) =>
-            type == typeof(bool) ||
-            type == typeof(byte) ||
-            type == typeof(sbyte) ||
-            type == typeof(short) ||
-            type == typeof(ushort) ||
-            type == typeof(int) ||
-            type == typeof(uint) ||
-            type == typeof(long) ||
-            type == typeof(ulong) ||
-            type == typeof(char) ||
-            type == typeof(float) ||
-            type == typeof(double) ||
-            type == typeof(decimal) ||
-            type == typeof(string) ||
-            type.IsEnum;
-    }
-
     /// <summary>根据字段类型和内容计算冻结配置的稳定指纹。</summary>
     internal static class FrozenConfigHash
     {
@@ -824,7 +785,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 Add(ref hash, definition.FieldId.Low);
                 if (definition.IsArray)
                 {
-                    ((IFrozenArrayValue)values[index]).AddToHash(ref hash);
+                    if (values[index] is IFrozenArrayValue items) items.AddToHash(ref hash);
+                    else Add(ref hash, ulong.MaxValue);
                 }
                 else
                 {
@@ -837,6 +799,12 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public static void AddScalar(ref ulong hash, Type type, object value)
         {
+            if (!type.IsEnum && !type.IsPrimitive && type != typeof(decimal) && type != typeof(string))
+            {
+                foreach (byte item in CoCoDataValue.For(type).Encode(value)) AddWidenedByte(ref hash, item);
+                return;
+            }
+
             if (type.IsEnum)
             {
                 Type underlying = Enum.GetUnderlyingType(type);
@@ -847,7 +815,8 @@ namespace CoCoFlow.Runtime.StateGraph
 
             if (type == typeof(string))
             {
-                AddString(ref hash, (string)value);
+                if (value == null) Add(ref hash, ulong.MaxValue);
+                else AddString(ref hash, (string)value);
                 return;
             }
 
@@ -892,8 +861,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         public static void AddType(ref ulong hash, Type type)
         {
-            AddString(ref hash, GraphTypeIdentity.AssemblyName(type));
-            AddString(ref hash, GraphTypeIdentity.FullName(type));
+            AddString(ref hash, CoCoDataValue.For(type).Schema);
         }
 
         public static void Add(ref ulong hash, ulong value)

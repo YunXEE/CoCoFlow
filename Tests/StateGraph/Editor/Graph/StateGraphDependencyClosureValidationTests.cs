@@ -39,6 +39,14 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
+        public void MathematicsValuesAreAllowedWithoutOpeningOtherUnityAssemblies()
+        {
+            var references = new[] { "Unity.Mathematics", "Unity.Mathematics.Editor" };
+            AssertDiagnosticMessages(Validate(new[] { "Author" }, Node("Author", references: references)),
+                "Graph author dependency closure Author -> Unity.Mathematics.Editor references a forbidden framework boundary.");
+        }
+
+        [Test]
         public void DirectForbiddenDependencyReportsTheCompletePath()
         {
             CoCoDiagnostic[] diagnostics = Validate(

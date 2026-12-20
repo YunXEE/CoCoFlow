@@ -28,10 +28,7 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(result.Succeeded);
             Assert.IsFalse(result.HasErrors);
             Assert.IsNotNull(result.Graph);
-            Assert.AreEqual(
-                2,
-                result.Diagnostics.Count(diagnostic =>
-                    diagnostic.Diagnostic.Code == CoCoDiagnosticCode.ActivePathOperationOverlap));
+            Assert.IsEmpty(result.Diagnostics);
             Assert.AreEqual(source.ContentFingerprint, result.ContentFingerprint);
             Assert.AreEqual(source.ContentFingerprint, result.Graph.ContentFingerprint);
             Assert.AreEqual(source.SchemaVersion, result.Graph.SchemaVersion);
@@ -156,8 +153,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion,
                 2050UL,
                 StateGraphTestFactory.GraphId,
-                new[] { firstLayer, secondLayer },
-                System.Array.Empty<EventToIntentDeclarationSource>());
+                new[] { firstLayer, secondLayer });
 
             StateGraphCompileResult result = new StateGraphCompiler().Compile(source, catalog);
 

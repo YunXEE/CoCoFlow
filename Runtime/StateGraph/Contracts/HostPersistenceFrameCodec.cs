@@ -112,13 +112,13 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            byte[] encoded = new byte[EnvelopeHeaderSize + _projection.MaxEncodedSize];
+            byte[] encoded = new byte[checked(EnvelopeHeaderSize + _projection.RequiredSize(frame.Buffer))];
             if (!_projection.TryEncode(
                     frame,
                     new Span<byte>(
                         encoded,
                         EnvelopeHeaderSize,
-                        _projection.MaxEncodedSize),
+                        encoded.Length - EnvelopeHeaderSize),
                     out int durableLength,
                     out CoCoDiagnosticCode diagnosticCode))
             {
@@ -146,7 +146,7 @@ namespace CoCoFlow.Runtime.StateGraph
             StateFlowBinary.WriteUInt32(encoded, ref cursor, (uint)durableLength);
             if (cursor != EnvelopeHeaderSize ||
                 durableLength <= 0 ||
-                durableLength > _projection.MaxEncodedSize)
+                durableLength > encoded.Length - EnvelopeHeaderSize)
             {
                 diagnostic = RestoreError(
                     CoCoDiagnosticCode.InvalidRestoreMetadata,
@@ -219,7 +219,6 @@ namespace CoCoFlow.Runtime.StateGraph
             if (cursor != EnvelopeHeaderSize ||
                 durableLength <= 0 ||
                 durableLength != source.Length - cursor ||
-                durableLength > _projection.MaxEncodedSize ||
                 !_projection.TryValidateSource(
                     source.Slice(cursor, durableLength),
                     out persistedSource,

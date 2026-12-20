@@ -187,8 +187,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion,
                 3005UL,
                 StateGraphTestFactory.GraphId,
-                new[] { firstLayer, secondLayer },
-                Array.Empty<EventToIntentDeclarationSource>());
+                new[] { firstLayer, secondLayer });
 
             StateGraphCompileResult result = Compile(source);
 
@@ -243,8 +242,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion + 1U,
                 0UL,
                 default,
-                valid.Layers,
-                Array.Empty<EventToIntentDeclarationSource>());
+                valid.Layers);
 
             StateGraphCompileResult result = Compile(source);
 
@@ -509,7 +507,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void ParentAndChildOperationOverlapWarnsButStillCompiles()
+        public void ParentAndChildOperationOverlapCompilesWithoutWarnings()
         {
             catalog = StateGraphTestFactory.CreateCatalog(true);
 
@@ -517,12 +515,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphTestFactory.CreateHierarchicalSource(3104UL));
 
             Assert.IsTrue(result.Succeeded);
-            Assert.AreEqual(
-                2,
-                result.Diagnostics.Count(diagnostic =>
-                    diagnostic.Diagnostic.Code == CoCoDiagnosticCode.ActivePathOperationOverlap &&
-                    diagnostic.Diagnostic.IsWarning &&
-                    diagnostic.Location.Field == GraphField.Descriptor));
+            Assert.IsEmpty(result.Diagnostics);
         }
 
         [Test]
@@ -557,14 +550,12 @@ namespace CoCoFlow.Tests.StateGraph
                             StateGraphTestFactory.State(secondStateId, default, default, 2)
                         },
                         Array.Empty<TransitionSource>())
-                },
-                Array.Empty<EventToIntentDeclarationSource>());
+                });
 
             StateGraphCompileResult result = Compile(source);
 
             Assert.IsTrue(result.Succeeded);
-            Assert.IsFalse(result.Diagnostics.Any(diagnostic =>
-                diagnostic.Diagnostic.Code == CoCoDiagnosticCode.ActivePathOperationOverlap));
+            Assert.IsEmpty(result.Diagnostics);
         }
 
         [Test]
@@ -574,8 +565,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion + 1U,
                 0UL,
                 default,
-                System.Array.Empty<StateLayerSource>(),
-                Array.Empty<EventToIntentDeclarationSource>());
+                System.Array.Empty<StateLayerSource>());
 
             StateGraphCompileResult first = new StateGraphCompiler().Compile(source, catalog);
             StateGraphCompileResult second = new StateGraphCompiler().Compile(source, catalog);

@@ -30,21 +30,48 @@ namespace CoCoFlow.CI
         }
     }
 
-    /// <summary>验证项目实现可用已声明的输入、结果槽和出件目标执行图的一步。</summary>
+    internal sealed partial class ExternalIntent : MonoBehaviour, IExternalIntent
+    {
+        private void Sample()
+        {
+            Hit = new ExternalHit { Skill = "青禾", Tags = new List<string> { "火", "", "火" } };
+            Targets = new[] { 7, 9 };
+        }
+    }
+
+    internal sealed partial class ExternalMover : MonoBehaviour, IExternalOperation,
+        IHostTemporalRestoreOperator, IHostPersistenceRestoreOperator
+    {
+        private struct State { public ExternalHit? LastHit; }
+
+        private void Execute(float deltaTime, ref State state)
+        {
+            state.LastHit = Hit;
+            if (Hit is ExternalHit hit) CoCoEventBus.Publish(hit);
+        }
+
+        private void Restore(in State state) => Hit = state.LastHit;
+    }
+
+    internal sealed partial class ExternalPreview : MonoBehaviour, IExternalOperation
+    {
+        private void Execute(float deltaTime) => _ = Targets;
+    }
+
+    /// <summary>验证显式拥有的结果槽和声明的操作仍可经同一事务读写。</summary>
     internal sealed class ExternalOperator : IOperator
     {
         [OperatorDefinition]
-        private static HostOperatorDefinition Define => Definition(default, default, default, default, default);
+        private static HostOperatorDefinition Define => Definition(default, default, default);
 
         OperatorDescriptor IOperator.Descriptor => Define.Descriptor;
 
         private static HostOperatorDefinition Definition(OperatorId id,
-            StateBlockId block, StateSlotId slot, EventTypeId type, EventDomainId domain)
+            StateBlockId block, StateSlotId slot)
         {
             var builder = new HostOperatorBuilder();
             OperationRequirement operation = builder.Require<IExternalOperation>();
             builder.OwnOutcome(block, slot, ContextProjection.Temporal, ContextRestorePolicy.Stored, 0, 1);
-            EventOutboxRequirement output = builder.Emit<int>(type, domain, 98);
             return builder.Freeze<ExternalOperator>(id);
         }
 
@@ -153,15 +180,6 @@ namespace CoCoFlow.CI
             bool requiresCorrection = host.RequiresWorldCorrection;
             bool valid = host.TryValidateRestore(host.CurrentContext, default, out ContextCommitStatus _);
             InboxEnqueueResult result = host.TryEnqueueLocal(in packet);
-        }
-
-        internal static void WriteOperatorEvent(OperatorExecutionContext context,
-            EventTypeId type, EventDomainId domain, EventOutboxTarget target, int payload)
-        {
-            if (EventOutboxRequirement.TryCreate<int>(type, domain, 1, out var requirement, out _))
-            {
-                EventOutboxWriteResult written = context.EventOutbox.TryWrite(requirement, target, in payload);
-            }
         }
 
         internal static void ReadIntent<TIntent>(IIntentFrame frame, IntentHandle<TIntent> handle)

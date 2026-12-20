@@ -295,7 +295,6 @@ namespace CoCoFlow.Tests.StateGraph
 
     internal sealed class TemporalHostTestScenario
     {
-        internal bool WithEvent { get; set; }
         internal TemporalHostTestIds Ids { get; set; }
         internal TemporalHostBindingProvider Provider { get; set; }
         internal StateGraphAsset Asset { get; set; }
@@ -308,7 +307,6 @@ namespace CoCoFlow.Tests.StateGraph
     {
         internal static TemporalHostTestScenario Create(
             int historyCapacity,
-            bool withEvent = false,
             bool assignRestoreBinding = true,
             bool withDurableProjection = false,
             IContextValueCodec<int> actorCodec = null)
@@ -350,11 +348,6 @@ namespace CoCoFlow.Tests.StateGraph
             SetField(host, "traceCapacity", 64);
             SetField(host, "temporalHistoryCapacity", historyCapacity);
             SetField(host, "hostContextBinding", binding);
-            if (withEvent)
-            {
-                var adapter = gameObject.AddComponent<TemporalHostEventAdapterComponent>();
-                SetField(host, "eventAdapters", new MonoBehaviour[] { adapter });
-            }
 
             SetField(
                 host,
@@ -362,7 +355,6 @@ namespace CoCoFlow.Tests.StateGraph
                 assignRestoreBinding ? binding : null);
             return new TemporalHostTestScenario
             {
-                WithEvent = withEvent,
                 Ids = ids,
                 Provider = provider,
                 Asset = asset,
@@ -394,16 +386,10 @@ namespace CoCoFlow.Tests.StateGraph
             SetField(host, "traceCapacity", 64);
             SetField(host, "temporalHistoryCapacity", historyCapacity);
             SetField(host, "hostContextBinding", binding);
-            if (source.WithEvent)
-            {
-                var adapter = gameObject.AddComponent<TemporalHostEventAdapterComponent>();
-                SetField(host, "eventAdapters", new MonoBehaviour[] { adapter });
-            }
 
             SetField(host, "contextRestoreBinding", binding);
             return new TemporalHostTestScenario
             {
-                WithEvent = source.WithEvent,
                 Ids = source.Ids,
                 Provider = source.Provider,
                 Asset = source.Asset,

@@ -148,6 +148,15 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
+        internal int RequiredSize(ContextBuffer buffer)
+        {
+            int size = MaxEncodedSize;
+            if (buffer.Variable)
+                foreach (var binding in _bindings)
+                    if (binding.Variable) size = checked(size + buffer.Payload(binding.Slot.ByteOffset).Length);
+            return size;
+        }
+
         public bool TryEncode(
             ContextFrame frame,
             Span<byte> destination,
@@ -178,7 +187,7 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool TryEncodeFinalized(
             StateFlowFrameHeader header,
             ContextRevision revision,
-            byte[] buffer,
+            ContextBuffer buffer,
             Span<byte> destination,
             out int bytesWritten,
             out CoCoDiagnosticCode diagnosticCode)
@@ -211,13 +220,13 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool TryEncodeCore(
             StateFlowFrameHeader header,
             ContextRevision revision,
-            byte[] buffer,
+            ContextBuffer buffer,
             Span<byte> destination,
             out int bytesWritten,
             out CoCoDiagnosticCode diagnosticCode)
         {
             bytesWritten = 0;
-            if (destination.Length < MaxEncodedSize)
+            if (destination.Length < RequiredSize(buffer))
             {
                 diagnosticCode = CoCoDiagnosticCode.CommitPreparationFailed;
                 return false;
@@ -273,10 +282,16 @@ namespace CoCoFlow.Runtime.StateGraph
                 StateFlowBinary.WriteUInt32(destination, ref cursor, 0U);
 
                 int payloadLength;
-                if (binding.Adapter == null)
+                if (binding.Variable)
+                {
+                    var data = buffer.Payload(slot.ByteOffset);
+                    data.AsSpan().CopyTo(destination.Slice(cursor));
+                    payloadLength = data.Length;
+                }
+                else if (binding.Adapter == null)
                 {
                     payloadLength = slot.ByteSize;
-                    new ReadOnlySpan<byte>(buffer, slot.ByteOffset, slot.ByteSize)
+                    new ReadOnlySpan<byte>(buffer.Bytes, slot.ByteOffset, slot.ByteSize)
                         .CopyTo(destination.Slice(cursor, slot.ByteSize));
                 }
                 else if (!binding.Adapter.TryEncode(
@@ -395,10 +410,10 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal bool TryDecodePayload(
             ReadOnlySpan<byte> source,
-            byte[] destination,
+            ContextBuffer destination,
             out CoCoDiagnosticCode diagnosticCode,
             IReadOnlyList<StateSlotDescriptor> retainedSlots = null,
-            byte[] authority = null)
+            ContextBuffer authority = null)
         {
             if (destination == null || destination.Length != _layout.ByteSize)
             {
@@ -420,10 +435,21 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 int payloadLength = (int)payloadLengthValue;
                 ReadOnlySpan<byte> payload = source.Slice(cursor, payloadLength);
-                if (binding.Adapter == null)
+                if (binding.Variable)
+                {
+                    var bytes = payload.ToArray();
+                    try { CoCoDataValue.For(binding.Slot.ValueType).Decode(bytes); }
+                    catch (Exception)
+                    {
+                        diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
+                        return false;
+                    }
+                    destination.Set(binding.Slot.ByteOffset, bytes);
+                }
+                else if (binding.Adapter == null)
                 {
                     payload.CopyTo(new Span<byte>(
-                        destination,
+                        destination.Bytes,
                         binding.Slot.ByteOffset,
                         binding.Slot.ByteSize));
                 }
@@ -559,8 +585,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
 
                 int payloadLength = (int)payloadLengthValue;
-                if (payloadLength <= 0 || payloadLength > binding.MaxValueSize ||
-                    (binding.Adapter == null && payloadLength != binding.Slot.ByteSize) ||
+                if (payloadLength <= 0 || (!binding.Variable && payloadLength > binding.MaxValueSize) ||
+                    (!binding.Variable && binding.Adapter == null && payloadLength != binding.Slot.ByteSize) ||
                     payloadLength > source.Length - cursor)
                 {
                     diagnosticCode = CoCoDiagnosticCode.InvalidRestoreMetadata;
@@ -634,6 +660,7 @@ namespace CoCoFlow.Runtime.StateGraph
             public StateSlotDescriptor Slot { get; }
             public IContextValueCodecAdapter Adapter { get; }
             public int MaxValueSize { get; }
+            public bool Variable => Adapter == null && Slot.DefaultBytes.Variable;
             public ulong ValueTypeHash { get; }
         }
     }
@@ -644,7 +671,7 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryGetMaterializedRead(
             ulong token,
             out ContextFrameLayout layout,
-            out byte[] buffer,
+            out ContextBuffer buffer,
             out StateFlowFrameHeader header,
             out ContextRevision revision,
             out ContextFrameOrigin origin);
@@ -713,12 +740,11 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool TryRead<TValue>(
             StateSlot<TValue> slot,
             out TValue value)
-            where TValue : unmanaged
         {
             value = default;
             if (!TryResolve(
                     out ContextFrameLayout layout,
-                    out byte[] buffer,
+                    out ContextBuffer buffer,
                     out _,
                     out _,
                     out _) ||
@@ -765,7 +791,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool TryRead<TValue>(
             StateSlotId slotId,
             out TValue value)
-            where TValue : unmanaged
         {
             value = default;
             ContextFrameLayout layout = Layout;
@@ -776,7 +801,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private bool TryResolve(
             out ContextFrameLayout layout,
-            out byte[] buffer,
+            out ContextBuffer buffer,
             out StateFlowFrameHeader header,
             out ContextRevision revision,
             out ContextFrameOrigin origin)
@@ -830,17 +855,16 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>当前存储代次仍与此帧匹配时为真。</summary>
         public bool IsAlive => _storage != null && _storage.IsAlive(_generation);
 
-        internal byte[] Buffer => IsAlive ? _storage.Buffer : null;
+        internal ContextBuffer Buffer => IsAlive ? _storage.Buffer : null;
         internal ContextFrameReadView ReadView => new ContextFrameReadView(Layout, _storage, _generation);
 
         #region Public API
 
         /// <summary>从仍存活的帧读取所属布局的类型化槽，帧已释放或句柄不匹配时抛出异常。</summary>
         /// <param name="slot">目标布局中的类型化槽或槽标识。</param>
-        /// <typeparam name="T">要读取的非托管槽值类型。</typeparam>
+        /// <typeparam name="T">要读取的槽值类型。</typeparam>
         /// <returns>当前帧中指定槽的值。使用失效帧或不匹配的槽会抛出异常。</returns>
         public T Read<T>(StateSlot<T> slot)
-            where T : unmanaged
         {
             if (!IsAlive)
             {
@@ -922,12 +946,12 @@ namespace CoCoFlow.Runtime.StateGraph
         public ContextRevision Revision { get; private set; }
         public ContextFrameOrigin Origin { get; private set; }
         public ContextFrameLayout Layout { get; }
-        public byte[] Buffer { get; }
+        public ContextBuffer Buffer { get; }
         public ulong Generation { get; private set; }
         public long RetainCount => (_isArenaOwned ? 1L : 0L) + _externalRetainCount;
         public bool CanReuse => RetainCount == 0 && Generation != ulong.MaxValue;
 
-        public TValue Read<TValue>(StateSlot<TValue> slot) where TValue : unmanaged
+        public TValue Read<TValue>(StateSlot<TValue> slot)
         {
             if (!slot.IsValid || !slot.IsFor(Layout))
                 throw new InvalidOperationException("The ContextFrame or StateSlot handle is not valid for this read.");
@@ -988,7 +1012,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return true;
             }
 
-            System.Buffer.BlockCopy(sourceStorage.Buffer, 0, Buffer, 0, Buffer.Length);
+            ContextBuffer.Copy(sourceStorage.Buffer, 0, Buffer, 0, Buffer.Length);
             status = ContextCommitStatus.None;
             return true;
         }
@@ -1110,10 +1134,9 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>在租约有效时将值写入该候选布局的槽，过期或槽不匹配时返回 false。</summary>
         /// <param name="slot">目标布局中的类型化槽或槽标识。</param>
         /// <param name="value">写入目标槽的值。</param>
-        /// <typeparam name="TValue">状态槽的非托管值类型。</typeparam>
+        /// <typeparam name="TValue">状态槽的数据值类型。</typeparam>
         /// <returns>写者及槽属于本次准备且写入成功时为真。</returns>
         public bool Write<TValue>(StateSlot<TValue> slot, in TValue value)
-            where TValue : unmanaged
         {
             return IsValid && _arena.TryWrite(_token, _block, slot, value);
         }
@@ -1220,6 +1243,8 @@ namespace CoCoFlow.Runtime.StateGraph
             return view.IsValid;
         }
 
+        internal int RequiredSize(ContextProjectionCodec codec) => _arena.RequiredSize(codec);
+
         internal bool TryGetMetadata(
             out StateFlowFrameHeader header,
             out ContextRevision revision,
@@ -1319,7 +1344,7 @@ namespace CoCoFlow.Runtime.StateGraph
         bool IContextMaterializedReadSource.TryGetMaterializedRead(
             ulong token,
             out ContextFrameLayout layout,
-            out byte[] buffer,
+            out ContextBuffer buffer,
             out StateFlowFrameHeader header,
             out ContextRevision revision,
             out ContextFrameOrigin origin)
@@ -1531,7 +1556,6 @@ namespace CoCoFlow.Runtime.StateGraph
             StateBlockHandle block,
             StateSlot<TValue> slot,
             in TValue value)
-            where TValue : unmanaged
         {
             if (!IsPreparationActive(token) ||
                 !slot.IsValid || !slot.IsFor(Layout) ||
@@ -1745,6 +1769,8 @@ namespace CoCoFlow.Runtime.StateGraph
             origin = _reserved.Origin;
             return true;
         }
+
+        internal int RequiredSize(ContextProjectionCodec codec) => codec.RequiredSize(_reserved.Buffer);
 
         internal bool TryEncodeFinalized(
             ulong token,
@@ -2197,10 +2223,12 @@ namespace CoCoFlow.Runtime.StateGraph
                     AddUInt64(ref hash, dependency.Low);
                 }
 
+                if (slot.DefaultBytes.Variable)
+                    foreach (byte b in slot.DefaultBytes.Payload(0)) AddByte(ref hash, b);
                 AddUInt32(ref hash, (uint)slot.DefaultBytes.Length);
                 for (int byteIndex = 0; byteIndex < slot.DefaultBytes.Length; byteIndex++)
                 {
-                    AddByte(ref hash, slot.DefaultBytes[byteIndex]);
+                    AddByte(ref hash, slot.DefaultBytes.Bytes[byteIndex]);
                 }
             }
 
@@ -2220,6 +2248,11 @@ namespace CoCoFlow.Runtime.StateGraph
                 return hash == 0UL ? OffsetBasis : hash;
             }
 
+            if (CoCoDataValue.Supports(valueType) && CoCoDataValue.For(valueType).Variable)
+            {
+                AddString(ref hash, CoCoDataValue.For(valueType).Schema);
+                return hash == 0UL ? OffsetBasis : hash;
+            }
             AddUInt32(ref hash, (uint)valueType.Attributes);
             StructLayoutAttribute layout = valueType.StructLayoutAttribute;
             if (layout != null)
@@ -2335,30 +2368,60 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        public static T Read<T>(byte[] buffer, int offset)
-            where T : unmanaged
+        private struct Cell<T> { public T Value; }
+
+        private static bool Variable<T>() => System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+
+        public static T Read<T>(ContextBuffer buffer, int offset)
         {
-            T value = default;
-            Span<byte> destination = MemoryMarshal.AsBytes(
-                MemoryMarshal.CreateSpan(ref value, 1));
-            new ReadOnlySpan<byte>(buffer, offset, destination.Length).CopyTo(destination);
-            return value;
+            if (Variable<T>()) return (T)CoCoDataValue.For(typeof(T)).Decode(buffer.Payload(offset));
+            Cell<T> cell = default;
+            var destination = MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref cell, 1));
+            buffer.Bytes.AsSpan(offset, destination.Length).CopyTo(destination);
+            return cell.Value;
         }
 
-        public static void Write<T>(byte[] buffer, int offset, in T value)
-            where T : unmanaged
+        public static void Write<T>(ContextBuffer buffer, int offset, in T value)
         {
-            T copy = value;
-            ReadOnlySpan<byte> source = MemoryMarshal.AsBytes(
-                MemoryMarshal.CreateReadOnlySpan(ref copy, 1));
-            source.CopyTo(new Span<byte>(buffer, offset, source.Length));
+            if (Variable<T>())
+            {
+                buffer.Set(offset, CoCoDataValue.For(typeof(T)).Encode(value));
+                return;
+            }
+            var cell = new Cell<T> { Value = value };
+            MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref cell, 1)).CopyTo(buffer.Bytes.AsSpan(offset));
         }
 
         public static int SizeOf<T>()
-            where T : unmanaged
         {
-            T value = default;
-            return MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref value, 1)).Length;
+            if (Variable<T>()) return sizeof(int);
+            Cell<T> cell = default;
+            return MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref cell, 1)).Length;
+        }
+    }
+
+    // 变长槽只共享已封存的字节。读取时解码到本次调用的独立值。
+    internal sealed class ContextBuffer
+    {
+        internal readonly byte[] Bytes;
+        private Dictionary<int, byte[]> _payloads;
+        internal int Length => Bytes.Length;
+        internal ContextBuffer(int size) => Bytes = new byte[size];
+        internal byte[] Payload(int offset) => _payloads[offset];
+        internal bool Variable => _payloads != null;
+        internal void Set(int offset, byte[] bytes)
+        {
+            (_payloads ??= new Dictionary<int, byte[]>())[offset] = bytes;
+            BitConverter.TryWriteBytes(Bytes.AsSpan(offset), bytes.Length);
+        }
+
+        internal static void Copy(ContextBuffer source, int from, ContextBuffer target, int to, int size)
+        {
+            Buffer.BlockCopy(source.Bytes, from, target.Bytes, to, size);
+            if (source._payloads == null) return;
+            foreach (var pair in source._payloads)
+                if (pair.Key >= from && pair.Key - from < size)
+                    target.Set(to + (pair.Key - from), pair.Value);
         }
     }
 }

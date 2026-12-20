@@ -12,9 +12,11 @@ namespace CoCoFlow.Runtime.Camera
     public sealed class CameraOperator : MonoBehaviour, IHostPersistenceRestoreOperator
     {
         [SerializeField] private CameraDirector director;
-        private static readonly OperationRequirement Requirement;
         [OperatorDefinition]
-        private static HostOperatorDefinition Definition { get; }
+        private static HostOperatorDefinition Definition { get; } =
+            HostOperatorDefinition.For<CameraOperator, CameraOperation, CamSnapshotState>(
+                CamContractIds.OperatorId, CamContractIds.OperationId, CamContractIds.Fingerprint,
+                CamContractIds.SnapshotBlockId, CamContractIds.SnapshotSlotId);
         public OperatorDescriptor Descriptor => Definition.Descriptor;
 
         #region Public API
@@ -23,7 +25,7 @@ namespace CoCoFlow.Runtime.Camera
         public bool TryExecute(in OperatorExecutionContext context, out OperatorOutcome outcome)
         {
             if (director == null || !context.IsValid ||
-                !context.TryGet(Requirement, out OperationEntry<CameraOperation> request))
+                !context.TryGet(Descriptor.Requires[0], out OperationEntry<CameraOperation> request))
             {
                 outcome = OperatorOutcome.Rejected(Error("Camera execution requires a Director and valid request."));
                 return false;
@@ -68,16 +70,6 @@ namespace CoCoFlow.Runtime.Camera
         #endregion
 
         #region Internal Logic
-
-        static CameraOperator()
-        {
-            var builder = new HostOperatorBuilder();
-            Requirement = builder.Require<CameraOperation>(CamContractIds.OperationId, CamContractIds.Fingerprint);
-            builder.OwnOutcome(CamContractIds.SnapshotBlockId, CamContractIds.SnapshotSlotId,
-                ContextProjection.Durable, ContextRestorePolicy.Stored,
-                default(CamSnapshotState), CamContractIds.Fingerprint);
-            Definition = builder.Freeze<CameraOperator>(CamContractIds.OperatorId);
-        }
 
         private static CoCoDiagnostic Error(string message) => CoCoDiagnostic.Error(
             CoCoDiagnosticDomain.Operator, CoCoDiagnosticCode.OperatorExecutionFailed, message);

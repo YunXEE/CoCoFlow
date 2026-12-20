@@ -137,17 +137,16 @@ namespace CoCoFlow.Tests.StateGraph
                 var actors = groups.ToArray();
                 byte[] replay;
                 using (var world = new World(actors, Parallel, true)) replay = world.Replay(ref frame);
-                if (output == null)
-                {
-                    using var reference = new World(actors, StateGraphDriver.Manual, true);
+                using (var reference = new World(actors, StateGraphDriver.Manual, true))
                     Assert.IsTrue(replay.AsSpan().SequenceEqual(reference.Replay(ref frame)));
-                    return;
-                }
+                if (output == null) return;
                 File.WriteAllBytes(Path.Combine(output, actors.Length + ".bin"), replay);
                 using var timed = new World(actors, Parallel, false);
                 timed.Measure(Path.Combine(output, actors.Length + ".csv"), ref frame);
             }
         }
+
+        private struct LaneEvent { internal int Index; }
 
         private sealed class World : IDisposable
         {
@@ -204,45 +203,59 @@ namespace CoCoFlow.Tests.StateGraph
                 using var writer = new BinaryWriter(bytes);
                 var moves = new float[Hosts.Length];
                 var ids = new int[Hosts.Length];
+                var published = new List<int>(Hosts.Length);
+                var events = new CoCoEventAgent();
+                events.Subscribe((in LaneEvent value) => published.Add(value.Index));
                 StateGraphHostBatchLogic.Observed = (lane, move) =>
                 {
+                    CoCoEventBus.Publish(new LaneEvent { Index = lane });
                     ids[lane] = Thread.CurrentThread.ManagedThreadId;
                     moves[lane] = move;
                 };
-                for (int t = 1; t <= CheckTicks; t++)
+                try
                 {
-                    Step(++frameIndex);
-                    int records = 0;
-                    for (int i = 0; i < Hosts.Length; i++)
+                    for (int t = 1; t <= CheckTicks; t++)
                     {
-                        var host = Hosts[i];
-                        var frame = host.CurrentContext;
-                        Assert.AreEqual((ulong)t, frame.Header.TickFrame.Tick.Value);
-                        Assert.IsTrue(frame.Layout.TryResolveSlot(LocoContractIds.StateSlotId, out StateSlot<LocomotionState> slot));
-                        var loco = frame.Read(slot);
-                        var point = new Vector3(loco.PositionX, loco.PositionY, loco.PositionZ);
-                        Assert.Less((host.transform.position - point).sqrMagnitude, 1e-8f);
-                        writer.Write(host.ActivePaths[0].ActiveLeaf.Low);
-                        writer.Write(frame.Revision.Value);
-                        writer.Write(moves[i]);
-                        writer.Write(frame.Buffer);
-                        foreach (var field in frame.Layout.Slots)
-                            if (field.ValueType == typeof(GraphStateRecord<(int, byte)>)) records++;
-                        int count = host.Trace.CopyLatestTo(entries);
-                        for (int j = 0; j < count; j++)
+                        published.Clear();
+                        Step(++frameIndex);
+                        Assert.AreEqual(Hosts.Length, published.Count);
+                        foreach (int lane in published) writer.Write(lane);
+                        int records = 0;
+                        for (int i = 0; i < Hosts.Length; i++)
                         {
-                            var item = entries[j];
-                            if (item.TickFrame.Tick.Value != (ulong)t) continue;
-                            writer.Write((int)item.Kind);
-                            writer.Write(item.TransitionId.Low);
-                            writer.Write((int)item.TransitionRole);
-                            writer.Write(item.OperationId.Low);
-                            writer.Write((int)item.OperatorOutcome);
+                            var host = Hosts[i];
+                            var frame = host.CurrentContext;
+                            Assert.AreEqual((ulong)t, frame.Header.TickFrame.Tick.Value);
+                            Assert.IsTrue(frame.Layout.TryResolveSlot(LocoContractIds.StateSlotId, out StateSlot<LocomotionState> slot));
+                            var loco = frame.Read(slot);
+                            var point = new Vector3(loco.PositionX, loco.PositionY, loco.PositionZ);
+                            Assert.Less((host.transform.position - point).sqrMagnitude, 1e-8f);
+                            writer.Write(host.ActivePaths[0].ActiveLeaf.Low);
+                            writer.Write(frame.Revision.Value);
+                            writer.Write(moves[i]);
+                            writer.Write(frame.Buffer.Bytes);
+                            foreach (var field in frame.Layout.Slots)
+                                if (field.ValueType == typeof(GraphStateRecord<(int, byte)>)) records++;
+                            int count = host.Trace.CopyLatestTo(entries);
+                            for (int j = 0; j < count; j++)
+                            {
+                                var item = entries[j];
+                                if (item.TickFrame.Tick.Value != (ulong)t) continue;
+                                writer.Write((int)item.Kind);
+                                writer.Write(item.TransitionId.Low);
+                                writer.Write((int)item.TransitionRole);
+                                writer.Write(item.OperationId.Low);
+                                writer.Write((int)item.OperatorOutcome);
+                            }
                         }
+                        if (Hosts.Length == 100) Assert.AreEqual(2130, records);
                     }
-                    if (Hosts.Length == 100) Assert.AreEqual(2130, records);
                 }
-                StateGraphHostBatchLogic.Observed = null;
+                finally
+                {
+                    StateGraphHostBatchLogic.Observed = null;
+                    events.UnsubscribeAll();
+                }
                 for (int i = 0; i < Hosts.Length; i++)
                     if (i % 10 < 3) Assert.That(Hosts[i].transform.position.z, Is.InRange(.1f, 1.45f));
                     else Assert.Greater(Hosts[i].transform.position.z, 2f);
@@ -353,10 +366,10 @@ namespace CoCoFlow.Tests.StateGraph
             private InputIntentContract even, odd;
             public void Configure(int actor)
             {
-                var map = FixedString64.FromString("Gameplay");
+                var map = "Gameplay";
                 var record = new RawInputRecord
                 {
-                    Action = FixedString64.FromString("Move"),
+                    Action = "Move",
                     Phase = RawInputPhase.Held,
                     ValueX = actor,
                     ValueY = 2f + (actor % LanesPerWall) * 0.125f

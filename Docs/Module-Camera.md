@@ -164,12 +164,14 @@ CameraControl.SchedulingEnabled = true;
 CameraIntentContract exposes world PositionX/Y/Z (Unity units) and RotationX/Y/Z
 (Euler degrees). An inactive source, missing Director or missing output camera
 makes `TrySample` return false with a default pose.
-CameraOperation is a discrete five-property request, not a collection of Slots.
+`CameraOperation` implements `IOperation<Discrete>`. The five properties describe
+one request per Tick.
 Write all five properties: omitted properties do not retain the previous Tick's
 values. An available but disabled request leaves scheduling alone and still
 captures state. Failure to retrieve the request entry rejects execution.
-Multiple writers follow existing per-field coalescing; changing RigId repeatedly
-in one Tick does not submit multiple Rig commands. Missing targets reject the
+Multiple writers compose by field. Later Layers win, followed within each Layer
+by AnyState, the leaf, then ancestors. The last RigId from a given State replaces
+its earlier value. Zero and false are valid contributions. Missing targets reject the
 request with a diagnostic and never create cameras. SchedulingEnabled controls
 the entire Director; Active only controls the selected Rig.
 

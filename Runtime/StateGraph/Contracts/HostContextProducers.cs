@@ -58,8 +58,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         bool TryGetCaptured<TState>(
             ulong token,
-            out GraphStateRecord<TState> record)
-            where TState : unmanaged;
+            out GraphStateRecord<TState> record);
 
         bool TryGetCapturedHeader(
             ulong token,
@@ -90,7 +89,6 @@ namespace CoCoFlow.Runtime.StateGraph
     internal sealed class GraphStateContextBinding<TMemory, TState, TBinding> :
         IGraphStateContextBinding
         where TMemory : StateActivationMemory
-        where TState : unmanaged
         where TBinding : IActivationMemoryStateBinding<TMemory, TState>
     {
         private readonly TBinding _binding;
@@ -279,7 +277,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryGetCaptured<TRequested>(
             ulong token,
             out GraphStateRecord<TRequested> record)
-            where TRequested : unmanaged
         {
             if (token == 0UL || token != _captureToken || typeof(TRequested) != typeof(TState))
             {
@@ -401,7 +398,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>在当前图采集期间调用项目供值器，并检查写入目标。</summary>
     internal sealed class GraphValueContextBinding<TValue, TProducer> :
         IGraphValueContextBinding
-        where TValue : unmanaged
         where TProducer : IGraphContextValueProducer<TValue>
     {
         private readonly TProducer _producer;

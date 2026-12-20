@@ -26,7 +26,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>为声明了记忆字段的状态保存一次激活的字段副本。</summary>
     internal sealed class FieldMemory<TLogic, TState> : StateActivationMemory, IFieldMemory
         where TLogic : StateLogic, new()
-        where TState : unmanaged
+        where TState : struct
     {
         internal static readonly FieldInfo[] Fields = StateFields.Fields(typeof(TLogic), typeof(StateMemoryAttribute));
         internal static readonly TState Initial = (TState)PackValue(new TLogic(), typeof(TState), 0);
@@ -34,7 +34,7 @@ namespace CoCoFlow.Runtime.StateGraph
         internal static FieldMemoryTransfer<TState> Transfer;
         internal TState Value = Initial;
 
-        private static object PackValue(TLogic logic, Type type, int index) =>
+        internal static object PackValue(TLogic logic, Type type, int index) =>
             index == Fields.Length ? (object)(byte)0 :
             Activator.CreateInstance(type, Fields[index].GetValue(logic),
                 PackValue(logic, type.GetField("Item2").FieldType, index + 1));
@@ -53,6 +53,12 @@ namespace CoCoFlow.Runtime.StateGraph
         internal static ulong Fingerprint(FieldMemory<TLogic, TState> memory)
         {
             ulong hash = FieldPrefix;
+            if (System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<TState>())
+            {
+                foreach (byte b in CoCoDataValue.For(typeof(TState)).Encode(memory.Value))
+                    FrozenConfigHash.AddWidenedByte(ref hash, b);
+                return FrozenConfigHash.Complete(hash);
+            }
             foreach (byte value in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref memory.Value, 1)))
                 FrozenConfigHash.AddWidenedByte(ref hash, value);
             return FrozenConfigHash.Complete(hash);

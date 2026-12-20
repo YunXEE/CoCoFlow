@@ -751,7 +751,6 @@ namespace CoCoFlow.Runtime.Modules.Map.Temporal.Tests
                 new object[]
                 {
                     historyCapacity,
-                    false,
                     true,
                     withDurableProjection,
                     null

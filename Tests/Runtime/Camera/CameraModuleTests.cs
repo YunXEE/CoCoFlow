@@ -624,12 +624,7 @@ namespace CoCoFlow.Tests.Runtime.Camera
             {
                 IIntentFrameSource<CameraIntentContract> source = fixture.RootObject.AddComponent<CameraIntent>();
                 Assert.IsFalse(source.TrySample(default, out var pose));
-                Assert.AreEqual(0f, pose.PositionX);
-                Assert.AreEqual(0f, pose.PositionY);
-                Assert.AreEqual(0f, pose.PositionZ);
-                Assert.AreEqual(0f, pose.RotationX);
-                Assert.AreEqual(0f, pose.RotationY);
-                Assert.AreEqual(0f, pose.RotationZ);
+                Assert.IsNull(pose);
             }
             finally
             {

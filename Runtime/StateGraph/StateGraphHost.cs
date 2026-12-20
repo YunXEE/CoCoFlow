@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 using UnityEngine;
-using UnityEngine.Serialization;
-using UnityEngine.Scripting.APIUpdating;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
@@ -18,7 +16,6 @@ namespace CoCoFlow.Runtime.StateGraph
     }
 
     /// <summary>将场景组件绑定到一个独立的图实例，持有该实例的事务、事件订阅与历史。</summary>
-    [MovedFrom(true, sourceNamespace: "CoCoFlow.Runtime.Core", sourceClassName: "CoCoStateGraphHost")]
     [DisallowMultipleComponent]
     public sealed class StateGraphHost : MonoBehaviour
     {
@@ -308,14 +305,13 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>将以本实例为来源的事件投给本地已注册的载荷通道。</summary>
         /// <param name="packet">当前事件包，包含投递元数据和类型化载荷。</param>
-        /// <typeparam name="TEvent">此事件的非托管载荷类型。</typeparam>
+        /// <typeparam name="TEvent">此事件的纯数据载荷类型。</typeparam>
         /// <returns>本次接收、拒绝、通道不可用或溢出的结果。</returns>
         public InboxEnqueueResult TryEnqueueLocal<TEvent>(
             in EventPacket<TEvent> packet)
-            where TEvent : unmanaged
         {
             if (!CanAcceptEventInput || _bindings == null ||
-                _events?.Inbox.Find<TEvent>() == null)
+                _events == null || !_events.Listens<TEvent>())
             {
                 return InboxEnqueueResult.MailboxUnavailable;
             }
@@ -344,9 +340,7 @@ namespace CoCoFlow.Runtime.StateGraph
         [SerializeField] private bool autoStart = true;
         [SerializeField, Min(0.0001f)] private float timeScale = 1f;
         [SerializeField] private MonoBehaviour[] intentSources = Array.Empty<MonoBehaviour>();
-        [SerializeField] private MonoBehaviour[] eventAdapters = Array.Empty<MonoBehaviour>();
         [SerializeField] private MonoBehaviour[] operators = Array.Empty<MonoBehaviour>();
-        [FormerlySerializedAs("actorContextBinding")]
         [SerializeField] private MonoBehaviour hostContextBinding;
         [SerializeField] private HostOperatorRecovery[] operatorRecovery = Array.Empty<HostOperatorRecovery>();
         [SerializeField] private MonoBehaviour contextRestoreBinding;
@@ -361,7 +355,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private HostStepTransaction _transaction;
         private HostHistoryController _temporal;
         private HostRestoreBindings _restore;
-        private HostInboxBindings _events;
+        private HostEvents _events;
         private bool _hasStoppedInstance;
         private bool _isDisposed;
         private CoCoDiagnostic _lastDiagnostic;
@@ -384,8 +378,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal float TimeScale => timeScale;
         internal IReadOnlyList<MonoBehaviour> IntentSources =>
             intentSources ?? Array.Empty<MonoBehaviour>();
-        internal IReadOnlyList<MonoBehaviour> EventAdapters =>
-            eventAdapters ?? Array.Empty<MonoBehaviour>();
         internal IReadOnlyList<MonoBehaviour> Operators => operators ?? Array.Empty<MonoBehaviour>();
         internal MonoBehaviour HostContextBinding => hostContextBinding;
         internal MonoBehaviour ContextRestoreBinding => contextRestoreBinding;
@@ -398,10 +390,8 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool CanAcceptEventInput =>
             _acceptsEventInput &&
             _instance != null &&
-            (_instance.Lifecycle == RuntimeLifecycleState.Running ||
-             _instance.Lifecycle == RuntimeLifecycleState.Suspended) &&
-            (!_instance.IsFaulted ||
-             (_temporal != null && _temporal.Mode == HostHistoryMode.Previewing)) &&
+            _instance.Lifecycle == RuntimeLifecycleState.Running && !_instance.IsFaulted &&
+            !_isTemporalOperation && _temporal.Mode != HostHistoryMode.Previewing &&
             !_reliableOverflowPending;
 
         private void Start()
@@ -454,7 +444,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 !Enum.IsDefined(typeof(StateGraphDriver), driver) ||
                 temporalHistoryCapacity < 0 ||
                 contextFrameCapacity < 2 ||
-                eventOutboxCapacity < 0 ||
+                eventOutboxCapacity < 0 || eventLaneCapacity < 1 ||
                 traceCapacity < 0)
             {
                 diagnostic = CoCoDiagnostic.Error(
@@ -466,12 +456,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             var boundary = HostComponentBoundary.For(this);
-            if (!HostInboxBindings.TryValidateAdapters(boundary, EventAdapters, out diagnostic))
-            {
-                _lastDiagnostic = diagnostic;
-                return false;
-            }
-
             CommitGuard guard = _commitGuard ?? new CommitGuard(this);
             if (!HostStartup.TryPrepare(stateGraphAsset, boundary, IntentSources, Operators, operatorRecovery,
                     hostContextBinding, contextRestoreBinding, (ulong)driver + 1UL, temporalHistoryCapacity,
@@ -494,11 +478,8 @@ namespace CoCoFlow.Runtime.StateGraph
             try
             {
                 // 在所有实例资源就绪后才订阅，避免启动中的 Host 接受事件。
-                _events = new HostInboxBindings(_instance.GraphInstanceId, eventLaneCapacity,
-                    () => CanAcceptEventInput && _instance.Lifecycle == RuntimeLifecycleState.Running &&
-                          !_isTemporalOperation && _temporal.Mode != HostHistoryMode.Previewing, MarkReliableOverflowPending);
-                _instance.AttachEvents(_events.Inbox, _transaction.Outbox);
-                _events.Subscribe(boundary, EventAdapters, GetComponentsInChildren<MonoBehaviour>(true), ready.InboxEventTypes);
+                _events = new HostEvents(this, ready.ListenerTypes, _transaction.Events, eventLaneCapacity);
+                _instance.AttachEvents(_transaction.Events);
                 _acceptsEventInput = true;
                 _hasStoppedInstance = false;
                 RegisterBatch();
@@ -994,7 +975,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            AdvanceInputAuthorityRevision();
+            AdvanceInputAuthorityRevision(clearStateInbox: false);
             bool succeeded;
             _isTemporalOperation = true;
             try
@@ -1005,6 +986,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     envelope,
                     persistedSource,
                     out diagnostic);
+                if (succeeded) _events?.Invalidate();
             }
             finally
             {
@@ -1217,7 +1199,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 // A capacity failure remains retryable because no inbox has been exchanged.
                 _step.Prepared = true;
-                _events.Inbox.Seal(_step.Tick);
+                _transaction.Events.Seal(_step.Tick);
             }
             catch (Exception) { _step.Threw = true; }
         }
@@ -1485,7 +1467,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 if (succeeded)
                 {
-                    _events?.Inbox.Clear();
+                    _events?.Invalidate();
                 }
             }
             finally
@@ -2192,7 +2174,7 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             if (clearStateInbox)
             {
-                _events?.Inbox.Clear();
+                _events?.Invalidate();
             }
             _inputAuthorityRevision =
                 _inputAuthorityRevision == ulong.MaxValue

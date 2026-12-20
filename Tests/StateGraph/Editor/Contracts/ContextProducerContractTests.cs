@@ -623,7 +623,6 @@ namespace CoCoFlow.Tests.StateGraph
                 ulong token,
                 StateId stateId,
                 out GraphStateRecord<TState> state)
-                where TState : unmanaged
             {
                 if (IsActive(token) &&
                     stateId == _state.StateId &&
@@ -721,7 +720,6 @@ namespace CoCoFlow.Tests.StateGraph
                 IHostContextBinding binding,
                 StateSlotId slotId,
                 in TValue value)
-                where TValue : unmanaged
             {
                 return IsActive(token, binding) &&
                        _layout.TryResolveSlot(slotId, out StateSlot<TValue> slot) &&

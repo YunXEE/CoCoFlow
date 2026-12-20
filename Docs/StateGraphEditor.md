@@ -114,8 +114,7 @@ will also be deleted. Cancel leaves the graph intact; deletion uses the normal U
 The Asset Inspector is an entry point, summary, and diagnostic surface built
 with the same unified visual language. It shows identity and count summaries,
 a read-only Host-requirements card derived from the three compilation
-manifests, the Event Adapter Declarations editor (the single non-topology
-authoring surface outside the graph editor), Analyze with Locate, and the graph
+manifests, Analyze with Locate, and the graph
 editor entry points. It does not provide a second raw serialized topology
 editor that can bypass the command boundary. All Asset authoring becomes
 read-only while Unity is entering or running Play Mode; navigation, search,
@@ -154,7 +153,7 @@ Analyze always analyzes the saved asset, including while a draft is pending.
 ### Configuring AnyState
 
 Write an attributed project Logic deriving from `AnyStateLogic`, overriding
-`Update`. It uses the normal Config/Memory/Intent/Operation and mailbox binding
+`Update`. It uses the normal Config/Memory/Intent/Operation and event binding
 paths. Do not implement Enter or Exit. The normal **Add Logic** script wizard
 still creates ordinary Logic; AnyState requires the explicit special base class.
 
@@ -201,7 +200,7 @@ Every topology mutation and explicit layout movement goes through the Editor
 authoring operations and records one Unity Undo group per user gesture. This
 includes topology creation, deletion, reordering, renaming, Transition
 declarations and preset creation. State
-authoring configs and Event Adapter declarations use bound serialized fields
+authoring configs use bound serialized fields
 outside the topology command boundary.
 
 - Deleting a State subtree also removes every incident Transition.
@@ -262,8 +261,8 @@ The overlay shows only the three manifests already produced by compilation:
 - `GraphOperationProvisionManifest`;
 - `ContextFrameStateRequirementManifest`.
 
-Event-to-Intent declarations remain part of the Intent manifest and do not form
-a fourth Manifest or a ContextGraph.
+The Host discovers `ICoCoEventListener<T>` declarations on Logic. Event delivery
+requires no graph entries or extra scene components.
 
 Presets are ordinary Undoable authoring commands parameterized by compatible
 Catalog selections:
@@ -283,21 +282,26 @@ persistent Asset is created.
 
 The Graph Asset stores no scene references. `StateGraphHost` is the single
 Actor assembly surface and owns the user-confirmed ordered references for Intent
-Sources, Event-to-Intent Adapters, and Operators, plus the Actor Context and
+Sources and Operators, plus the Host Context and
 Restore references when their manifests require them. Driver, TimeScale, Clock,
 capacity, and lifecycle remain Host-owned settings.
 
 The Project Provider retains authority for the frozen Catalog, State and
-State factories, generic Intent and Adapter bindings, Operation and Context
+State factories, generic Intent bindings, Operation and Context
 types, Codecs, defaults, and all AOT-safe construction. Host references choose
 the concrete scene instances and their order; they do not replace Provider type
 authority. Inspector suggestions are advisory and remain unsaved until the user
 confirms them. Running configuration is read-only.
 
-Validation rejects missing, extra, duplicate, destroyed, type-incompatible,
-out-of-boundary, nested-Host-crossing, or manifest-order-incompatible entries
+Use the row arrows to move sources or Operators. Save the scene or prefab to
+persist the order. The top source has first choice for each non-null field.
+Distinct Operators can consume the same contract and run in displayed order.
+Recovery settings follow the component when its row moves.
+
+Validation rejects missing, extra, duplicate component, destroyed, type-incompatible,
+out-of-boundary or nested-Host-crossing entries
 before Runtime publication. A failure keeps the Host in `Created` with no user
-callback, Tick, or Router registration.
+callback, Tick, or event subscription.
 
 ## Committed snapshot and Trace
 
@@ -305,7 +309,7 @@ The Runtime Debugger reads one internal immutable snapshot copied from the last
 committed authority boundary. It is a point-in-time view used for Host identity,
 lifecycle/fault, Context revision, Tick/Clock/Epoch, and per-Layer active-path
 and committed Transition inspection. It never exposes a candidate Tick, mutable
-runtime collection, retained Context handle, payload, Inbox, Envelope, or
+runtime collection, retained Context handle, payload, event queue, envelope, or
 private reflected field.
 
 Snapshot and Trace have different jobs:
@@ -349,7 +353,7 @@ The Editor may request one internal debug step from a healthy Suspended Host,
 regardless of whether its configured Driver is Update, FixedUpdate, or Manual.
 The request requires one explicit finite positive delta and executes exactly one
 ordinary forward Tick through the normal Intent, Graph, Operator, Context,
-Temporal, Trace, and EventOutbox boundaries. A healthy success returns the Host
+Temporal, Trace and event publication boundaries. A healthy success returns the Host
 to Suspended.
 
 This operation is not Rewind or an authority-neutral Preview: it can commit

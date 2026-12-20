@@ -20,7 +20,6 @@ Actor GameObject
 ├─ StateGraphHost        required, exactly one
 │  └─ StateGraphAsset       required
 ├─ Intent Source scripts     explicit ordered Host references as required
-├─ Event Adapters           typed Inbox filters inside the nearest Host boundary
 ├─ Operator scripts          optional; referenced by the Host in explicit order
 ├─ Host Context binding     required only when Host-owned Slots exist
 └─ Context Restore binding   optional scene projection for restore and correction
@@ -28,23 +27,19 @@ Actor GameObject
 
 `StateGraphHost` is the only public `MonoBehaviour` introduced by this
 runtime and disallows duplicate instances on the same GameObject. Runtime,
-Clock, Inbox, Router, StateLogic, StateActivationMemory, and Factory
+Clock, event queues, StateLogic, StateActivationMemory, and Factory
 objects are ordinary C# objects, not components or extra Inspector assets.
 
 ### Migrating a 0.4.10 scene
 
-The Unity component is `CoCoFlow.Runtime.StateGraph.StateGraphHost`. Its script
-and the `StateGraphAsset` script retain their original Unity GUIDs. The
-serialized `actorContextBinding` reference loads into `hostContextBinding`.
-Check the original graph, operator order and both recovery switches when
-opening a migrated prefab. The Host owns a separate instance for each scene
-component, even when two components share the same graph asset.
-
-Move each retired transition Condition into the source StateLogic before
-issuing the transition request. An edge with the old `MailboxReadyCondition`
-stays at its source when the logic makes no request. An explicit request can
-now take the edge even when the old condition would have rejected it. Exercise
-both values of the guard before saving the migrated graph.
+The Unity component is `CoCoFlow.Runtime.StateGraph.StateGraphHost`. Rebuild
+project assemblies against the current contracts. Rebind `hostContextBinding`,
+check graph and Logic type identities, and review the explicit source and
+Operator order on every affected prefab. Replace graph event declarations and
+filters with typed listeners on the receiving Logic. Move transition guards into
+the source State before requesting an edge. Test both outcomes of each guard
+before saving the graph. This version provides no old-type or serialized field
+aliases.
 
 The legacy Animation module has been removed in 0.4.11. In scenes and prefabs
 that used it, remove the missing Animation component and its entry in the
@@ -75,18 +70,86 @@ otherwise it scans loaded non-package assemblies for concrete
 `StateAttribute` logic classes. Finding no attributed State is a valid
 no-op for projects that do not use the standard path.
 
-Standard Intent binding matches each Host source by its exact
-IIntentFrameSource<T> payload type, not list position. InputIntentContract uses the
-Host-local InputIntent. Use `CameraIntentContract` for both the State's
-`[Intent]` property and the `CameraIntent` source payload. Missing, extra,
-duplicate or ambiguous sources reject startup. Each Host owns its source handles.
+Bind each source and Operator in the Host lists. A graph declares interfaces
+and stays independent of scene component types. For instance, the following
+pure gameplay code can read either a manual or an AI source.
 
-For a single source, mark the State property `[Intent]` and supply an
-`IIntentFrameSource<T>` component in the Host's Intent Sources list.
-The standard catalog derives the ID from the payload. Modules with multiple
-sources can declare an explicit reducer and capacity using `IntentRegistrationAttribute`.
-An operator uses `[OperatorDefinition]` and `HostOperatorBuilder`
-to declare consumed operations, owned Outcome slots and emitted packets.
+```csharp
+using System.Collections.Generic;
+using CoCoFlow.Runtime.StateGraph;
+
+public interface IOrders : IIntentContract
+{
+    string Actor { get; }
+    List<int> Targets { get; }
+}
+
+public interface IAttack : IOperation<Discrete>
+{
+    string Actor { get; set; }
+    List<int> Targets { get; set; }
+}
+
+[State("Attack")]
+public sealed class Attack : StateLogic, IStateUpdate
+{
+    [Intent] public IOrders Orders { get; set; }
+    [Operation] public IAttack Output { get; set; }
+
+    public void Update(StateExecutionContext context)
+    {
+        Output.Actor = Orders.Actor;
+        Output.Targets = Orders.Targets;
+    }
+}
+```
+
+Put these components in their own files in a Unity-facing assembly referencing
+the gameplay assembly, Core, StateGraph.Contracts and StateGraph. The package
+generator supplies the properties, sampling and execution bindings.
+
+```csharp
+using System.Collections.Generic;
+using CoCoFlow.Runtime.Core;
+using UnityEngine;
+
+public sealed partial class ManualOrders : MonoBehaviour, IOrders
+{
+    private void Sample()
+    {
+        Actor = name;
+        Targets = new List<int> { 7, 9 };
+    }
+}
+
+public sealed partial class AttackOperator : MonoBehaviour, IAttack
+{
+    private void Execute(float deltaTime)
+    {
+        if (Targets != null)
+            foreach (int id in Targets) CoCoEventBus.Publish(id);
+    }
+}
+```
+
+A source implements its contract on a top-level `partial` component. Generated
+properties start at their defaults for each `Sample()`. The Host matches the
+contract by type and merges sources in displayed order, first row first. Each
+field takes its first non-null value. For example, `Targets = [9, 7]` in the
+first source wins over `[7]` in the second. An omitted `Actor` can come from
+the second source. Empty strings, empty lists, zero and false all count as
+values. Use a nullable value type such as `float?` when absence matters.
+Built-in reader components can still supply `IIntentFrameSource<T>` snapshots
+such as `InputIntentContract` or `CameraIntentContract`.
+
+An Operator can implement multiple Operation contracts. Add a nested pure
+`struct State` and implement `Execute(float deltaTime, ref State state)` for
+persistent results. The initial state is the layout default. Later executions
+receive the last committed value. For recovery implement the required
+`IHostTemporalRestoreOperator` or `IHostPersistenceRestoreOperator` interface,
+write `Restore(in State state)`, and enable that switch on the Host.
+A stateless Operator uses `Execute(float deltaTime)`. The Host invokes bound
+Operators in list order. Each reads its own copy of the merged collections.
 
 Standard Config arrays and `List<T>` are restored from the frozen Values by the
 existing standard Factory. Omitted fields retain Logic constructor defaults;
@@ -102,14 +165,10 @@ and the Temporal Begin/Preview/Confirm/Cancel/Correction surface. Driver mode,
 AutoStart, Actor TimeScale, history capacity, and diagnostic capacity are
 settings on that same Host, not reasons to add another component. The custom
 Inspector validates the Asset, explicit component references, project runtime
-bindings, EventDomain, Driver, and Temporal configuration. It may suggest
+bindings, event capacities, Driver, and Temporal configuration. It may suggest
 compatible components inside the Host boundary, but never assigns or saves a
 suggestion until the user confirms it. All configuration is read-only while the
 Host is Running.
-
-Intent Sources and Operators retain their explicit Host references. Typed Inbox
-adapters can be assigned or discovered among components inside the nearest
-Host boundary. A nested Host owns its own descendants.
 
 The Host Context binding is also one explicit Host reference. It must implement
 the binding contract, stay inside the Host's transform scope without crossing a
@@ -127,7 +186,7 @@ both fields.
 Hosts may share one immutable compiled result from the same Asset. Everything
 that can change at runtime remains instance-owned: StateLogic
 instances, double-buffered State memory, the active leaf of every Layer, Clock,
-Inbox, pending staged Tick, Temporal Ring/cursor, and the latched Fault.
+event queues, pending staged Tick, Temporal Ring/cursor, and the latched Fault.
 
 The standard binding provider freezes the discovered State and Operator
 declarations into a catalog. To limit discovery, use
@@ -140,7 +199,7 @@ Transaction preflight runs before Clock creation and before
 `StateGraphInstance.TryCreate`. It classifies every non-Derived Context Slot
 exactly once as Graph state, Graph auxiliary value, canonical Claim, Operator
 Outcome, or Actor binding output; existing rebuilders exclusively own Derived
-Slots. Invalid producer, Operator, Claim, Actor-binding, or Outbox setup is
+Slots. Invalid producer, Operator, Claim, Actor-binding, or event capacity is
 therefore rejected before Logic, Memory create/reset/fingerprint, or
 Graph-capture callbacks can run. A Transaction created for a later Runtime
 create/start/initial-validation failure is disposed before the Host returns.
@@ -151,9 +210,6 @@ semantic compatibility with the Manifest, not a canonical hash recomputed from
 the supplied default value. After Runtime start but before Host publication, an
 initial Graph-state capture verifies that Graph records match those Layout
 defaults without creating Revision 0.
-
-For assets containing old Event-to-Intent declarations, remove the declarations,
-read the payload from the State Inbox and use an Inbox adapter for filtering.
 
 Each State factory also supplies AOT-safe Memory create, copy, reset, and
 fingerprint operations. Memory references are valid only while the owning State
@@ -210,7 +266,7 @@ complete Logic binding surface:
 | Config / Intent / previous Context | Existing frozen Config, current Intent and callback-scoped read rules |
 | Memory / Activation | Independent, persistent for this Graph instance; candidate writes remain transactional |
 | Operation | Existing declared Operations, field composition and callback-scoped writer |
-| Inbox / Outbox | Existing typed mailbox and commit-only publication; no extra permission restriction |
+| Events | Typed callbacks before Update and publication after commit |
 | Transition requests | Predeclared AnyState outgoing edges to ordinary leaves in its own Layer |
 | LocalSeconds / ActionProgress | AnyState's own Activation clock/progress; progress requires the usual declaration |
 
@@ -271,7 +327,7 @@ the framework deliberately does not deduplicate requests to the active leaf.
 Writing Movement alone does not exit C. AnyState's rank is current leaf depth
 plus one, so its MoveX/MoveZ override this Layer's ordinary writes, including
 later Exit writes; untouched fields retain lower-ranked contributions. A higher
-Layer still wins. Ordinary Update outputs and Outbox entries are not discarded
+Layer still wins. Ordinary Update outputs and staged events are not discarded
 because AnyState won the transition; all follow the same transaction rules.
 
 ## Declared Transition evaluation
@@ -325,12 +381,18 @@ The writer accepts only Operations declared by that State's `OperationProvides`
 manifest and expires when the callback returns; an escaped or undeclared write
 faults and rolls back the candidate Tick.
 
-Continuous Operations compose per field: fields that a higher-ranked State does
-not write retain lower-ranked contributions. A Discrete Operation allocates its
-OperationSequence once, for the final winning contribution only. Declaring the
-same Operation on parent and child is legal and produces a non-blocking warning;
-the same declaration across Layers is normal composition and produces no
-warning.
+For each field, the last write by a State replaces that State’s earlier value.
+A final `null` yields to the next State in rank order. Later Layers win. Within
+a Layer, rank runs from AnyState to the leaf, then up to the root. A parent
+writing `[A]`, a leaf writing `[B, C]` and AnyState writing `null` produce
+`[B, C]`. If AnyState writes `[]` the result is empty. Sharing a contract on
+an active path is valid. There is no list concatenation or warning.
+
+Declare exactly one mode on the interface. `IOperation<Continuous>` is readable
+every Tick, including when all optional fields are null. `IOperation<Discrete>`
+is disabled if there is no non-null contribution. A new command consumes one
+sequence only on successful commit. Independent events follow their own
+publication order, irrespective of which fields win.
 
 OperationFrame creation uses a transactional protocol:
 
@@ -338,7 +400,7 @@ OperationFrame creation uses a transactional protocol:
 TryBegin -> Write -> TryFinalize -> FinalizedFrame -> Commit / Cancel
 ```
 
-Finalize freezes candidate bytes only. It does not consume a sequence or update
+Finalize freezes the candidate values. It does not consume a sequence or update
 the last committed Tick. The Runtime returns a single-use staged Tick containing the
 candidate active leaves, State memory, Clock, and finalized OperationFrame, and
 refuses another Step while that Tick is unresolved.
@@ -348,9 +410,9 @@ StateGraphHost resolves that staged Tick in one fixed transaction:
 ```text
 Preview -> Context Prepare -> Intent Collect/Freeze -> Graph Stage + Trace
   -> Graph-owned State/Value Capture -> Claim Arbitration/Claim Capture
-  -> Operators/Outcomes/Outbox -> Host-owned Capture -> Derived Finalize
+  -> Operators/Outcomes/Staged events -> Host-owned Capture -> Derived Finalize
   -> Composite Preflight -> Temporal Projection Capture
-  -> no-fail Commit + Temporal Publish -> complete Outbox Publish
+  -> no-fail Commit + Temporal Publish -> publish committed events
 ```
 
 The first Tick receives a `ContextFrameReadView` backed by the layout's
@@ -364,7 +426,7 @@ Claims are calculated for every Operator before the first real callback. A
 discrete claim binds `Enabled + ActivationId`; all claims of one Operator win or
 lose together. Arbitration uses descending Priority, Host list order, then
 stable Operator ID. A loser produces `ClaimDenied`, runs no callback, and leaves
-no Context or Outbox write. Ordinary competition therefore does not fault the
+no Context write or event. Ordinary competition therefore does not fault the
 Tick. Every Claim declaration identifies one Graph-owned Claim State Slot;
 competitors for one Claim ID must identify the same Slot, and arbitration writes
 its canonical owner once. Claim authority is released on Activation change,
@@ -416,8 +478,8 @@ the stopped one.
   represented by Suspend, never by a zero-delta Tick.
 - `Update` and `FixedUpdate` drivers accept at most one CoCoTick per Unity frame.
   Manual calls are independent Ticks; there is no accumulator or catch-up loop.
-- Suspend preserves Runtime, path, memory, Actor time, pending Enter state, and
-  Inbox contents within their fixed capacities. It samples and Steps nothing.
+- Suspend preserves Runtime, path, memory, Actor time and pending Enter state.
+  It clears queued events, closes ingress and stops sampling and stepping.
 - Stop discards the current Graph instance. Starting again creates a fresh
   instance rather than resuming the old one.
 - Stop, Dispose, and GameObject destruction never synthesize a final Tick or
@@ -433,7 +495,7 @@ the stopped one.
 The package also exposes one internal Editor-only debug seam for a healthy Suspended
 Host. It accepts one explicit finite positive delta under Update, FixedUpdate,
 or Manual driving, executes exactly one ordinary forward Tick through the same
-Intent, Graph, Operator, Context, Temporal, Trace, and Outbox boundaries, and
+Intent, Graph, Operator, Context, Temporal, Trace and event publication boundaries, and
 returns a healthy success to Suspended. It does not change the configured Driver
 or run an accumulator/catch-up loop. Temporal Preview, an unresolved Tick,
 Fault, or required world Correction rejects the request. If the Tick fails, the
@@ -441,7 +503,7 @@ real lifecycle, Fault, and correction state remain visible; the Host does not
 fabricate a successful suspension.
 
 Callback exceptions, failed Operation finalization, and reliable
-Inbox overflow cancel the candidate and latch Fault at a safe boundary. A
+event queue overflow cancel the candidate and latch Fault at a safe boundary. A
 faulted Host rejects normal Resume and new gameplay input. Recovery requires
 Stop followed by a fresh instance, except for the narrow world-correction
 path described below. CoCoFlow does not expose a general `ClearFault()` API.
@@ -514,7 +576,7 @@ explicitly copied identity and diagnostic state, including Host/Graph identity,
 lifecycle and Fault, committed Context/Tick/Clock/Epoch information, and each
 Layer's committed active path and Transition result. It never exposes a staged
 candidate, mutable Runtime collection, retained Context handle, Context payload,
-Inbox, Envelope, Unity object graph, or private reflected field.
+event queue, envelope, Unity object graph, or private reflected field.
 
 Snapshot and Trace are deliberately separate:
 
@@ -546,7 +608,7 @@ capture.
 The suspended debug step is not an authority-neutral debugger preview. Because
 it is one normal positive-delta Tick, it may advance Context/Clock, append
 Temporal and Trace entries, execute Operators, and publish a successfully
-committed EventOutbox before returning to Suspended.
+committed events before returning to Suspended.
 
 ## Host Inspector and Runtime Debugger tooling (0.4.1)
 
@@ -559,17 +621,14 @@ contracts above are unchanged.
 The inspector for `StateGraphHost` is organized into six zones:
 
 - **Overview** — StateGraph asset, driver, auto-start, time scale.
-- **Bindings** — the three ordered reference arrays (Intent Sources, Event
-  Adapters, Operators) plus the single Actor Context reference. Intent Sources
-  and Operators offer Host-boundary-scoped candidate menus and per-row assembly
-  hints; Actor Context offers the same boundary-scoped candidates. Event
-  Adapters are presented as an ordered list only: slots must match the compiled
-  adapter manifest slot-for-slot, which the runtime validates at startup.
+- **Bindings** — ordered lists of Intent Sources and Operators plus the Host
+  Context reference. Choose components within the Host boundary. Distinct
+  components may supply or consume the same contract. Use ↑ and ↓ to change order.
 - **Restore** — Context Restore root, chain preview, and one-click Auto-wire.
   Auto-wire validates the candidate chain first, then writes the root and all
   downstream links as a single Undo gesture; a failed validation writes
   nothing.
-- **Capacities** — the seven capacity fields, with the Trace capacity
+- **Capacities** — capacity fields, with the Trace capacity
   lifecycle note.
 - **Runtime Status** — read-only live lifecycle/fault/correction/instance
   state during Play, plus an Open Debugger action.
@@ -626,66 +685,81 @@ Resume, single-step, Trace, or Context mutation action.
 
 ## Actor event boundary
 
-The Host is the Actor's single gameplay-event boundary. StateLogic cannot
-publish an immediately visible gameplay event; Operators may only append typed,
-preallocated EventOutbox candidates owned by their current transaction token.
+### Publication and delivery
 
-### Direct State mailbox (D043-04/07/11/12/14/15)
+Ordinary scripts, Logic and Operators all call `CoCoEventBus.Publish(value)`.
+An independent main-thread call delivers immediately. A call inside Logic or an
+Operator, including one made by a synchronous helper, stages the value in that
+Host’s transaction. The Host publishes on the main thread after commit, in call
+order. Cancellation publishes nothing and consumes no final EventSequence.
+The current Host and sender are scoped to the synchronous call stack. Nested
+callbacks restore the outer scope even on an exception. An asynchronous
+continuation does not inherit transaction access.
 
-An attached component implements `IEventInboxAdapter<TEvent>.Accept(in TEvent)`
-for each unmanaged event it receives. Place the component inside the nearest Host boundary. A Host supports multiple components and each component supports
-multiple event interfaces. One subscription per event type ORs their filters;
-one bus delivery enters the typed Incoming queue at most once. Separate Publish
-calls remain separate messages. Target/group filtering belongs to the payload
-and Adapter, not a second routing API.
+Use the same `ICoCoEventListener<T>` interface in ordinary scripts and Logic.
+Ordinary listeners subscribe explicitly and keep a strong reference to their
+listener. Host startup discovers the graph’s listener types. Do not subscribe
+a State manually. Before invoking ordinary listeners the bus records the event
+for every eligible Host. Nested publication therefore cannot reverse the order
+of mixed event types on a Host.
 
-Adapters must belong to this Host boundary; a nested Host owns its own descendants.
-Direct mail is accepted only while Running. Each event type keeps at most
-`eventLaneCapacity` incoming messages; a full queue drops new arrivals without
-faulting the Host (D043-14). Suspended and Previewing Hosts drop direct input.
-A serialized zero capacity retains no direct mail only when the Graph has no
-legacy Event declarations. Legacy or mixed Graphs require positive capacity;
-the Host Inspector keeps its minimum of 1.
+Each Host seals pending events after preparing its Tick. Later arrivals wait
+for its next unsealed Tick. Each active listening State receives every matching
+event once in publication order, after Enter and property injection and before
+its Update. Exit does not replay events. A different State receives an
+independent copy, even if a previous callback edited the list.
 
-At the Tick boundary the Host freezes Incoming buffers, including Hosts without
-business Intents. State callbacks use `context.Inbox.TryGetBatch<TEvent>(out var mails)`
-and `mails.TryRead(index, out var mail)`. Registered empty batches have Count 0;
-unknown types return false. Views expire after their callback. Reading does not
-consume mail, and later Ticks replace unread batches. Mail arriving after the
-freeze waits for a later Tick. Subscription cleanup follows Host Stop/Dispose;
-lifecycle input-authority changes clear the direct mailbox backlog. Temporal
-attempts still advance `InputAuthorityRevision`, but clear direct mail only when
-the operation succeeds. Rejected Temporal calls preserve pending mail (D043-15).
+### Directed replies
 
-`context.Outbox.Publish(in mail)` snapshots an unmanaged payload during Enter,
-Update, or Exit. It requires no send registration or receiving Adapter. Success
-publishes the original `TEvent` through ordinary `CoCoEventBus.Publish` after
-the complete commit barrier, in State call order; failure/cancellation publishes
-nothing. Capacity shares the Host outbox limit. Cached typed publication items
-are reused after warm-up without per-message allocation. Ordinary bus subscribers
-and other Hosts' mailbox Adapters observe the same published event type.
+```csharp
+using CoCoFlow.Runtime.Core;
+using UnityEngine;
 
-A State marked `[State("Attack", ProvidesActionProgress = true)]` may advance
-its own action progress and request a declared edge from Update. Evaluate any
-gameplay rule before requesting the edge. A progress window and source priority
-then determine which request can win on this Tick.
+public sealed class Weapon : MonoBehaviour, ICoCoEventListener<bool>
+{
+    private CoCoEventAddress reply;
+    private void OnEnable() => reply = CoCoEventBus.Subscribe<bool>(this);
+    private void OnDisable() => CoCoEventBus.Unsubscribe<bool>(this);
+    public void Attack(int damage) => CoCoEventBus.Publish(damage, replyTo: reply);
+    public void OnEvent(in bool blocked) => Debug.Log(blocked);
+}
+```
+
+A receiving Logic implements `ICoCoEventListener<int>`. Its callback can reply
+to just that weapon.
+
+```csharp
+public void OnEvent(in int damage)
+{
+    if (CoCoEventBus.Sender is { } sender)
+        CoCoEventBus.Publish(damage <= 0, to: sender);
+}
+```
+
+`Sender` is available only during delivery. Copy the address to reply later.
+A Host supplies its own return address by default. An independent script
+supplies `replyTo` explicitly. Omit `to` for broadcast. A stale address after
+unsubscribe, destruction, Host restart or timeline change drops the message.
+It never becomes a broadcast. The address is transient routing metadata and
+does not belong in a gameplay snapshot or save file.
 
 ### Packet delivery and lifecycle
 
-`TryEnqueueLocal` accepts a typed packet for a running Host with a registered
-lane. Targeted packets must identify that Host. Reliable packet overflow
-latches a fault at the next boundary. An unreliable packet reports a drop.
-Direct payload publication uses the bounded Inbox and drops excess values.
-Suspend or Temporal Preview clears pending State Inbox values and closes input.
-Resume or completion of the temporal operation reopens the running Host.
+Each receiving type has room for `eventLaneCapacity` pending messages (at
+least one). Excess ordinary arrivals are dropped. `TryEnqueueLocal` accepts a
+valid `EventPacket<T>` from the same running instance for a registered type.
+A targeted packet must also identify that Host. Reliable overflow latches a
+fault at the next boundary. Unreliable overflow reports a drop.
+Only running Hosts accept ingress. Suspend, successful preview entry, stop and
+timeline changes clear queued events. Rejected Temporal calls preserve pending
+events.
 
-Outbox finalization validates capacity and metadata without consuming sequence.
-After commit, all event types of one GraphInstance/Epoch share one contiguous
-EventSequence range, published in Host Operator order and then append order.
-Subscriber exceptions remain isolated. An infrastructure exception records a
-Fault but publication continues for the remaining committed packets; sequences
-are neither reclaimed nor automatically retried. Destroy, Stop, or Dispose
-requested during publication is deferred until the committed list completes.
+Logic and Operators share `eventOutboxCapacity` per Tick. Exceeding this limit
+rejects the transaction. Committed events share one contiguous EventSequence
+range for the instance and epoch. Subscriber exceptions are logged and isolated.
+An infrastructure failure records a Fault and the Host attempts the remaining
+committed messages. Assigned sequences stay consumed. Stop, Dispose or
+destruction during publication takes effect after this list completes.
 
 Runtime Trace is an optional fixed-capacity immutable ring. Capacity zero creates
 no buffer, and Running never resizes it. Accepted Transition Candidates are emitted in compiled order after
@@ -699,7 +773,7 @@ Successful ordering is Tick inputs, Candidates, Winner, Operations,
 Operator Outcomes, Context commit, ActivePath, EventSequence, then publication
 or publish diagnostics. A failed transaction ends with Cancelled and cannot
 contain commit, sequence, or published entries. Trace never stores payloads,
-Unity objects, mutable Frames, Router/Inbox state, or diagnostic strings, and it
+Unity objects, mutable Frames, event queues, or diagnostic strings, and it
 does not retain Context; a caller that needs long-lived Context access must
 explicitly retain and release it. Filters may constrain entries by State ID or
 Transition ID without changing the stored evidence.
@@ -713,7 +787,7 @@ validate source and selection generation
   -> materialize Stored + Default + Derived Context candidate
   -> prepare Graph Path/Memory + Clock + Claim + branch-head entry
   -> IHostRestoreBinding.TryApply(Confirm)
-  -> no-fail authority swap + future discard + mailbox Epoch switch
+  -> no-fail authority swap + future discard + event address invalidation
 ```
 
 The source TimelineId and ClockDomainId remain unchanged. The target
@@ -723,14 +797,14 @@ from the historical source; Revision advances from the current authority and
 Origin records the selected source identity.
 
 All compatibility, overflow, graph-path, Memory, Clock, Claim, history capacity,
-mailbox, and token validation completes before the Unity binding. Once that
+event queue and token validation completes before the Unity binding. Once that
 binding succeeds, the remaining authority exchange and branch-head publication
 cannot fail. Restore itself invokes no State, Transition, Operator,
-Actor capture, Event, Trace, Outbox, OperationSequence, or EventSequence work.
+Actor capture, Event, Trace, OperationSequence, or EventSequence work.
 
 This is same-session, same-GraphInstance, exact-layout restoration. Temporal
 payloads are not durable documents or stable wire identities. They do not restore
-Inbox contents, IntentFrame, CoCoEventAgent subscription, unpublished Outbox,
+Event queues, IntentFrame, CoCoEventAgent subscriptions, reply addresses,
 half-executed Operator work, another Actor, or already delivered cross-Actor
 consequences.
 

@@ -198,22 +198,22 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>将路由信封和一个不可变的类型化载荷一同交给接收方。</summary>
     public readonly struct EventPacket<TEvent>
-        where TEvent : unmanaged
     {
 
         #region Public API
 
         public GraphEventEnvelope Envelope { get; }
-        public TEvent Payload { get; }
+        /// <summary>读取封存的值，每次都复制可修改的数组和列表。</summary>
+        public TEvent Payload => CoCoDataValue.Copy(PayloadSnapshot);
         public bool IsValid => Envelope.IsValid;
 
-        /// <summary>将有效信封与非托管载荷配成数据包。信封无效时输出默认值并返回 false。</summary>
+        /// <summary>将信封与载荷快照配成数据包。信封无效或载荷类型不受支持时输出默认值并返回 false。</summary>
         public static bool TryCreate(
             GraphEventEnvelope envelope,
             in TEvent payload,
             out EventPacket<TEvent> packet)
         {
-            if (!envelope.IsValid)
+            if (!envelope.IsValid || !CoCoDataValue.Supports(typeof(TEvent)))
             {
                 packet = default;
                 return false;
@@ -227,10 +227,13 @@ namespace CoCoFlow.Runtime.StateGraph
 
         #region Internal Logic
 
+        // Host 入队时直接从这里复制一次，避免经公开读取路径额外复制。
+        internal readonly TEvent PayloadSnapshot;
+
         private EventPacket(GraphEventEnvelope envelope, TEvent payload)
         {
             Envelope = envelope;
-            Payload = payload;
+            PayloadSnapshot = CoCoDataValue.Copy(payload);
         }
 
         #endregion

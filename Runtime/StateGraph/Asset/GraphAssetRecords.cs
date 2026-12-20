@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
-using UnityEngine.Scripting.APIUpdating;
 
 // 图资产保存这些层、节点和转换记录。快照构建器读取稳定标识、窗口、优先级及托管配置。
 namespace CoCoFlow.Runtime.StateGraph
@@ -114,7 +113,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
     /// <summary>储存节点身份、父子关系、描述符与可共享的节点配置。</summary>
     [Serializable]
-    [MovedFrom(false, "CoCoFlow.Runtime.StateGraphHost", "CoCoFlow.Runtime.StateGraphHost", "StateGraphStateRecord")]
     internal sealed class StateGraphStateRecord
     {
         [SerializeField, HideInInspector] private SerializedId128 stateId;
@@ -239,24 +237,5 @@ namespace CoCoFlow.Runtime.StateGraph
             get => windowEndExclusive;
             set => windowEndExclusive = value;
         }
-    }
-
-    /// <summary>记录图资产中显式的事件到输入声明，供编译器校验。</summary>
-    [Serializable]
-    internal sealed class StateGraphEventAdapterDeclarationRecord
-    {
-        [SerializeField] private SerializedId128 eventTypeId;
-        [SerializeField] private SerializedId128 providedIntentId;
-
-        internal StateGraphEventAdapterDeclarationRecord(
-            SerializedId128 eventTypeId,
-            SerializedId128 providedIntentId)
-        {
-            this.eventTypeId = eventTypeId;
-            this.providedIntentId = providedIntentId;
-        }
-
-        internal SerializedId128 EventTypeId => eventTypeId;
-        internal SerializedId128 ProvidedIntentId => providedIntentId;
     }
 }

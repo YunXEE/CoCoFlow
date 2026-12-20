@@ -21,7 +21,7 @@ namespace CoCoFlow.Runtime.StateGraph
         internal Type ValueType { get; }
         internal bool IsValid => SlotId.IsValid &&
                                  ValueType != null &&
-                                 StateFlowTypeRules.IsReferenceFreeValueType(ValueType);
+                                 CoCoDataValue.Supports(ValueType);
 
         public bool Equals(HostContextValueRequirement other) =>
             SlotId == other.SlotId && ValueType == other.ValueType;
@@ -64,7 +64,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool Produces<TValue>(StateSlotId slotId)
-            where TValue : unmanaged
         {
             for (int index = 0; index < _values.Length; index++)
             {
@@ -96,7 +95,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryProduce<TValue>(
             StateSlotId slotId,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
             var requirement = new HostContextValueRequirement(slotId, typeof(TValue));
             if (_isFrozen || !requirement.IsValid)
@@ -188,8 +186,7 @@ namespace CoCoFlow.Runtime.StateGraph
             ulong token,
             IHostContextBinding binding,
             StateSlotId slotId,
-            in TValue value)
-            where TValue : unmanaged;
+            in TValue value);
     }
 
     /// <summary>限定场景组件在当前捕获期间可以写入的声明槽。</summary>
@@ -212,7 +209,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryWrite<TValue>(
             StateSlot<TValue> slot,
             in TValue value)
-            where TValue : unmanaged
         {
             return slot.IsValid
                 ? TryWrite(slot.SlotId, value)
@@ -223,7 +219,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool TryWrite<TValue>(
             StateSlotId slotId,
             in TValue value)
-            where TValue : unmanaged
         {
             if (!IsValid || !_descriptor.Produces<TValue>(slotId))
             {

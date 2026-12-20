@@ -18,8 +18,6 @@ namespace CoCoFlow.Runtime.StateGraph
             foreach (PropertyInfo property in logicType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
                 var operation = property.GetCustomAttribute<OperationAttribute>();
-                if (operation != null && operation.HasMode)
-                    throw new InvalidOperationException($"{logicType.FullName}.{property.Name} must use [Operation] without a mode.");
                 if (property.IsDefined(typeof(IntentAttribute), false) || operation != null)
                 {
                     result.Add(property);

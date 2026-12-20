@@ -113,7 +113,9 @@ namespace CoCoFlow.Runtime.StateGraph
         private static IStandardIntentRegistration CreateTyped<T>()
         {
             IntentId.TryCreate(0x434F434F494E544EUL, HostBindingIds.Hash(typeof(T)), out var id);
-            return new HostIntentRegistration<T, IntentPassThrough<T>, IntentPassThroughFactory<T>>(id, 1, 1);
+            bool contract = typeof(IIntentContract).IsAssignableFrom(typeof(T));
+            return new HostIntentRegistration<T, IntentPassThrough<T>, IntentPassThroughFactory<T>>(id,
+                contract ? int.MaxValue : 1, 1);
         }
 
     }
