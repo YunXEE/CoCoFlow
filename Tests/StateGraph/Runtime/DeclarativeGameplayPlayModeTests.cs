@@ -248,12 +248,19 @@ namespace CoCoFlow.Tests.StateGraph
             var a = Start(first, "青禾", 7);
             var b = Start(second, "白露", 9);
             Advance(1);
+            long probe = GC.GetAllocatedBytesForCurrentThread();
+            var control = new byte[4096];
+            probe = GC.GetAllocatedBytesForCurrentThread() - probe;
+            GC.KeepAlive(control);
+            long heap = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
             var timer = System.Diagnostics.Stopwatch.StartNew();
             long start = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 2; i <= 97; i++) Advance(i);
             long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
             timer.Stop();
-            Debug.Log($"P003 managed 2 hosts 96 ticks parallel={parallel} mainBytes={allocated} ms={timer.Elapsed.TotalMilliseconds:F2}");
+            long heapDelta = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() - heap;
+            Debug.Log($"P003 managed 2 hosts 96 ticks parallel={parallel} mainBytes={allocated} " +
+                $"control4096={probe} monoUsedDelta={heapDelta} ms={timer.Elapsed.TotalMilliseconds:F2}");
             Assert.AreEqual(97, a.Calls);
             Assert.AreEqual(97, b.Calls);
             Assert.AreEqual("青禾 出手", a.Message);

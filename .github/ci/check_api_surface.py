@@ -18,6 +18,16 @@ CAMERA_BASE = "d1fb31bf91fa34d5b14a4522a77a9d4c560b0c57"
 CAMERA_BRANCH = "refactor/0.4.12-P005-camera"
 # D0412-005-02, 9df930d surface with method summaries only and interface summaries expanded.
 CAMERA_SHA256 = "43664e3d7fdbbd571f4312a1148f03d8a34c1ba400f99ff6f9630ce3478199e3"
+# P003 updates these exact reviewed lists together. Other branches still compare to their own target.
+P003_ROUTE = ("feat/0.4.12-P003-operation", "dev/0.4.12")
+RELEASE_ROUTE = ("dev/0.4.12", "master")
+P003_LISTS = {
+    "Camera": (CAMERA_SHA256, "a7eb05806f3d64754989397b65749ae671d669462a5ae895d5b47e0187624684"),
+    "Core": ("262cfe0f09a2209a14404444a567fc1570f44fa8970af4c68188089403db9f54",
+             "21b41acf8fc90d0fa29ec181872e498eb7d5fd07095311ded47ed3ded8f5a466"),
+    "StateGraph": ("872793442018ea4b784788ab376882fb4a25318900ec1b81c24a6d5f95d054e9",
+                   "6fd5eef186818b5602a291098faea36558ebb3e6de51c308e07bdc76b3a542b4"),
+}
 PLACEHOLDER = re.compile(r"^(?:todo\b|tbd\b|fixme\b|placeholder\b|待补|占位)", re.I)
 
 
@@ -145,6 +155,14 @@ def approved_ref(base, head, head_branch, base_branch):
     return base
 
 
+def is_operation_migration(args, module, target):
+    if (args.head_branch, args.base_branch) not in (P003_ROUTE, RELEASE_ROUTE):
+        return False
+    return (hashlib.sha256(target).hexdigest() == P003_LISTS[module][0] and
+            all(hashlib.sha256((BASELINES / (name + ".jsonl")).read_bytes()).hexdigest() == after
+                for name, (_, after) in P003_LISTS.items()))
+
+
 def camera_reference(args, baseline, relative):
     # A failed Git lookup must not be treated as an absent target list.
     if git("ls-tree", "--full-tree", "--name-only", args.base, "--", relative):
@@ -157,7 +175,7 @@ def camera_reference(args, baseline, relative):
     else:
         raise ValueError(f"Camera: no approved initial list for {route} at {args.base}")
     digest = hashlib.sha256(baseline.read_bytes()).hexdigest()
-    if digest != CAMERA_SHA256:
+    if digest != CAMERA_SHA256 and not (route == RELEASE_ROUTE and digest == P003_LISTS["Camera"][1]):
         raise ValueError(f"Camera: expected initial SHA-256 {CAMERA_SHA256}, got {digest}")
     return reference
 
@@ -181,10 +199,11 @@ def check(args):
             ref = camera_reference(args, baseline, relative) if module == "Camera" else reference
             if ref:
                 target_rows = subprocess.check_output(["git", "show", f"{ref}:{relative}"])
-                if module == "Camera" and ref != args.base and hashlib.sha256(target_rows).hexdigest() != CAMERA_SHA256:
+                if module == "Camera" and ref != args.base and target_rows != baseline.read_bytes():
                     errors.append(f"Camera: initial release source {ref} differs from approved SHA-256")
                 target = unique((tuple(row[:2]), row) for row in map(json.loads, target_rows.splitlines()))
-                errors.extend(compare(module + " target", target, approved))
+                if not is_operation_migration(args, module, target_rows):
+                    errors.extend(compare(module + " target", target, approved))
         else:
             for identity in actual:
                 if docs[identity] and (error := documentation_error(identity[1], all_docs, inherits)):
