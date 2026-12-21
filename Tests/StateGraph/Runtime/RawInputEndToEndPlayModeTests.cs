@@ -15,7 +15,7 @@ namespace CoCoFlow.Tests.StateGraph
 {
     public sealed class RawInputEndToEndPlayModeTests : InputTestFixture
     {
-        private const string SubmitAction = "Submit";
+        private const string SubmitAction = "确认";
         private static readonly ulong High = 0x524157494E505242UL;
 
         private readonly List<Object> _objects = new List<Object>();
@@ -63,7 +63,7 @@ namespace CoCoFlow.Tests.StateGraph
             InputActionAsset actions = CreateActions();
             _objects.Add(actions);
             playerInput.actions = actions;
-            playerInput.defaultActionMap = "Player";
+            playerInput.defaultActionMap = "玩家控制";
             var reader = gameObject.AddComponent<InputReader>();
             var input = gameObject.AddComponent<InputIntent>();
             input.SetReader(reader);
@@ -75,7 +75,7 @@ namespace CoCoFlow.Tests.StateGraph
 
             yield return null;
 
-            playerInput.actions.FindActionMap("Player").Enable();
+            playerInput.SwitchCurrentActionMap("玩家控制");
 
             Require(host.TryStart(out CoCoDiagnostic startDiagnostic),
                 "host start: " + startDiagnostic.Message);
@@ -98,11 +98,12 @@ namespace CoCoFlow.Tests.StateGraph
             InputSystem.Update();
 
             Require(host.TryStep(1f / 60f, out CoCoDiagnostic delivery), delivery.Message);
-            Assert.That(records.Exists(record => record.Action.ToString() == "Move"), Is.True,
-                "State logic should receive the Move record");
+            Assert.AreEqual("玩家控制", RawInputProbeCapture.ActiveMap);
+            Assert.IsTrue(records.Exists(r => r.Action == "移动" && r.Phase == RawInputPhase.Performed));
+            Assert.IsTrue(records.Exists(r => r.Action == "移动" && r.Phase == RawInputPhase.Held));
 
             List<RawInputRecord> submitRecords =
-                records.FindAll(record => record.Action.ToString() == SubmitAction);
+                records.FindAll(record => record.Action == SubmitAction);
             Assert.That(submitRecords, Has.Count.EqualTo(2),
                 "A short press should yield exactly two changes and no Held record");
             Assert.That(submitRecords[0].Phase, Is.EqualTo(RawInputPhase.Performed));
@@ -111,7 +112,7 @@ namespace CoCoFlow.Tests.StateGraph
 
             records.Clear();
             Require(host.TryStep(1f / 60f, out CoCoDiagnostic following), following.Message);
-            Assert.That(records.Exists(record => record.Action.ToString() == SubmitAction), Is.False,
+            Assert.That(records.Exists(record => record.Action == SubmitAction), Is.False,
                 "The next successful tick should not replay the committed short press");
 
             Press(keyboard.spaceKey);
@@ -124,22 +125,22 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(host.TryStep(1f / 60f, out var rejected), Is.False);
             Assert.That(rejected.IsError, Is.True);
             Assert.That(host.CurrentContext.Revision, Is.EqualTo(beforeFailure));
-            var sampled = records.FindAll(record => record.Action.ToString() == SubmitAction);
+            var sampled = records.FindAll(record => record.Action == SubmitAction);
             Assert.That(sampled, Has.Count.EqualTo(2));
 
             InputSystem.Update();
             Assert.That(input.TrySample(default, out InputIntentContract remaining), Is.True);
             var pending = new List<ulong>();
             foreach (var record in remaining.Changes.ToArray())
-                if (record.Action.ToString() == SubmitAction) pending.Add(record.Sequence);
+                if (record.Action == SubmitAction) pending.Add(record.Sequence);
             CollectionAssert.AreEqual(new[] { sampled[0].Sequence, sampled[1].Sequence }, pending);
         }
 
         private static InputActionAsset CreateActions()
         {
             var asset = ScriptableObject.CreateInstance<InputActionAsset>();
-            InputActionMap map = asset.AddActionMap("Player");
-            InputAction move = map.AddAction("Move", InputActionType.Value);
+            InputActionMap map = asset.AddActionMap("玩家控制");
+            InputAction move = map.AddAction("移动", InputActionType.Button);
             move.AddBinding("<Keyboard>/w", null, null, "W");
             map.AddAction(SubmitAction, InputActionType.Button, "<Keyboard>/space");
             return asset;

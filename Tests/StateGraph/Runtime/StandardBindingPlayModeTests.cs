@@ -304,9 +304,10 @@ namespace CoCoFlow.Tests.StateGraph
             SetField(host, "autoStart", false);
             SetField(host, "driver", StateGraphDriver.Manual);
             Assert.IsTrue(host.TryStart(out var d), d.Message);
-            // Captured after two 0.25 s steps with the 0.4.11 Runtime and this exact graph/catalog.
-            const string snapshot = "UEdTQwEAAADsQtJ4si922Osa8y/g8DaEAAAAAAAA0D8AAAAAAADgP/QAAABQRkNDAgAAAAIAAADcl8A0GaZgW25cw5mPXismAQAAAMzLU4dFsbprAQAAAAAAAAABAAAAAAAAAAdYIVdS30BcAwAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAEAAABUQVRTT0NPQ8eVOQKW9xbdAAAAAAAAAAAAAAAAAAAAAAAAAABcMyWZQli8BlgAAAAVAAAAAAAAABYAAAAAAAAACwAAAAAAAAAMAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAAAAAAAAADgPwAAAAAAAAAAAAAAAAAAAADzNixoXUeDIAAAQEABAAAA";
-            byte[] bytes = System.Convert.FromBase64String(snapshot);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
+            Assert.IsTrue(host.TryCapturePersistencePayload(out byte[] bytes, out d), d.Message);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
             Assert.IsTrue(host.TryApplyPersistencePayload(bytes, out d), d.Message);
             Assert.AreEqual(2UL, host.CurrentContext.Header.TickFrame.Tick.Value);
             Assert.IsTrue(host.TryStep(0.25, out d), d.Message);

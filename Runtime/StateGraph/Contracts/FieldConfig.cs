@@ -4,26 +4,24 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.Core;
 
 // 图编辑器保存节点字段覆盖，标准 Host 冻结这些条目并在创建对应 Logic 时应用。
+// 数组、列表可含带集合的结构。先分配外层容器，再分配其成员，最后应用叶值。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>保存图节点覆盖的字段路径和值，由标准 freezer 转交给运行时 Logic。</summary>
     [Serializable]
     public sealed class FieldConfig : StateConfig
     {
-
-        #region Public API
-
         public string[] Values = Array.Empty<string>();
 
-        /// <summary>替换该路径及子路径的节点覆盖，保留其他字段。不支持的值或 null 会抛出异常，已有配置保持原值。</summary>
+        /// <summary>替换该路径及子路径的节点覆盖，保留其他字段。显式 null 区别于未覆盖，不支持的类型抛出异常，已有配置保持原值。</summary>
         public void Set(string path, object value)
         {
-            if (value == null || !StateFields.IsConfigType(value.GetType()))
-                throw new ArgumentException("Unsupported Config value: " + path);
+            if (value != null) StateFields.ValidateConfigType(value.GetType(), path);
             var entries = new List<string>();
             Encode(path, value, entries);
             Values = Values.Where(entry => !ContainsPath(entry, path)).Concat(entries).ToArray();
@@ -32,15 +30,18 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>先解析并校验所有覆盖，再将值写入 Logic 的配置字段。路径、类型或值无效时抛出异常。</summary>
         public void Apply(StateLogic logic)
         {
+            foreach (var member in StateFields.Fields(logic.GetType(), typeof(StateConfigAttribute)))
+                StateFields.ValidateConfigType(member.FieldType, logic.GetType().Name + "." + member.Name);
+
             var staged = new Dictionary<FieldInfo, object>();
-            foreach (string entry in Values.OrderByDescending(IsCollectionCount))
+            foreach (string entry in Values.OrderBy(CollectionOrder))
             {
                 int separator = entry.IndexOf('=');
                 if (separator <= 0) throw new FormatException("Invalid Config entry: " + entry);
                 string[] path = entry.Substring(0, separator).Replace("[", ".").Replace("]", "").Split('.');
                 FieldInfo field = logic.GetType().GetField(path[0], BindingFlags.Public | BindingFlags.Instance);
                 if (field == null || !field.IsDefined(typeof(StateConfigAttribute), false) ||
-                    field.IsInitOnly || !StateFields.IsConfigType(field.FieldType))
+                    field.IsInitOnly)
                     throw new InvalidOperationException("Invalid Config field: " + path[0]);
                 if (!staged.TryGetValue(field, out object value)) value = field.GetValue(logic);
                 staged[field] = SetPath(value, field.FieldType, path, entry.Substring(separator + 1), 1);
@@ -51,9 +52,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>按指定 Logic 类型校验节点覆盖，并把独立的配置条目写入冻结快照。</summary>
         public sealed class Freezer : IConfigFreezer<FieldConfig, FieldConfigSchema>
         {
-
-            #region Public API
-
             /// <summary>选择用于验证节点覆盖的 Logic 类型，冻结时用该类型的实例检查字段与赋值。</summary>
             public Freezer(Type logicType) => this.logicType = logicType;
 
@@ -65,18 +63,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return writer.TryWriteArray(FieldConfigSchema.Values, source.Values, out diagnostic);
             }
 
-            #endregion
-
-            #region Internal Logic
-
             private readonly Type logicType;
-
-            #endregion
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal static bool ContainsPath(string entry, string path) =>
             entry.StartsWith(path + "=", StringComparison.Ordinal) ||
@@ -85,7 +73,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static void Encode(string path, object value, List<string> entries)
         {
-            if (value == null) throw new ArgumentException("Unsupported null Config value: " + path);
+            if (value == null) { entries.Add(path + ".$null=1"); return; }
             Type type = value.GetType();
             if (StateFields.ConfigElementType(type) != null)
             {
@@ -101,20 +89,28 @@ namespace CoCoFlow.Runtime.StateGraph
                 entries.Add(path + "=" + text);
             }
             else
-                foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                foreach (var field in StateFields.ConfigMembers(type))
                     Encode(path + "." + field.Name, field.GetValue(value), entries);
         }
 
-        private static bool IsCollectionCount(string entry)
+        private static int CollectionOrder(string entry)
         {
             const string suffix = ".$count";
             int separator = entry.IndexOf('=');
             return separator >= suffix.Length &&
-                   string.CompareOrdinal(entry, separator - suffix.Length, suffix, 0, suffix.Length) == 0;
+                   string.CompareOrdinal(entry, separator - suffix.Length, suffix, 0, suffix.Length) == 0
+                ? separator : int.MaxValue;
         }
 
         private static object SetPath(object value, Type type, string[] path, string text, int index)
         {
+            Type inner = Nullable.GetUnderlyingType(type);
+            if (index == path.Length - 1 && path[index] == "$null")
+            {
+                if (text != "1" || type.IsValueType && inner == null) throw new FormatException("Invalid null: " + string.Join(".", path));
+                return null;
+            }
+            type = inner ?? type;
             if (index == path.Length)
             {
                 if (!StateFields.IsConfigScalar(type)) throw new FormatException("Expected a Config leaf.");
@@ -138,25 +134,17 @@ namespace CoCoFlow.Runtime.StateGraph
             }
             FieldInfo field = type.GetField(path[index], BindingFlags.Public | BindingFlags.Instance);
             if (field == null || field.IsInitOnly) throw new FormatException("Invalid Config member: " + path[index]);
+            if (inner != null) value ??= Activator.CreateInstance(type);
             field.SetValue(value, SetPath(field.GetValue(value), field.FieldType, path, text, index + 1));
             return value;
         }
-
-        #endregion
     }
 
     /// <summary>声明存放字段配置条目数组的冻结布局。</summary>
     public struct FieldConfigSchema : IFrozenConfigSchema
     {
-
-        #region Public API
-
         public static readonly FrozenConfigArrayField<FieldConfigSchema, string> Values;
         public static readonly FrozenConfigSchema<FieldConfigSchema> Schema;
-
-        #endregion
-
-        #region Internal Logic
 
         static FieldConfigSchema()
         {
@@ -165,7 +153,7 @@ namespace CoCoFlow.Runtime.StateGraph
             builder.TryAddArrayField(id, out Values, out _);
             builder.TryFreeze(out Schema, out _);
         }
-
-        #endregion
     }
+
+    #endregion
 }

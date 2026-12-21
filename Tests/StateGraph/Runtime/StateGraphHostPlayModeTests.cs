@@ -15,7 +15,6 @@ namespace CoCoFlow.Tests.StateGraph
     {
         private readonly List<UnityEngine.Object> _objects = new List<UnityEngine.Object>();
 
-        private readonly HashSet<StateGraphAsset> _eventGraphs = new HashSet<StateGraphAsset>();
 
         [SetUp]
         public void SetUp()
@@ -36,7 +35,6 @@ namespace CoCoFlow.Tests.StateGraph
             }
 
             _objects.Clear();
-            _eventGraphs.Clear();
             HostProjectBindings.ResetForTests();
             HostTestLogic.Reset();
         }
@@ -49,7 +47,7 @@ namespace CoCoFlow.Tests.StateGraph
             var provider = new StartupExceptionBindingProvider(
                 new HostTestBindingProvider(ids, withIntentSource: true), duringCompilation);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install), install);
-            StateGraphHost host = CreateHost(CreateAsset(ids, withEvent: true), StateGraphDriver.Manual, 4);
+            StateGraphHost host = CreateHost(CreateAsset(ids), StateGraphDriver.Manual, 4);
             var source = host.gameObject.AddComponent<ThrowingHostTestIntentSource>();
             SetField(host, "intentSources", new MonoBehaviour[] { source });
             provider.Fail = true;
@@ -110,7 +108,7 @@ namespace CoCoFlow.Tests.StateGraph
             Type logicType = missingUpdate ? typeof(HostTestMissingUpdateLogic) : typeof(HostTestStartupLogic);
             var provider = HostBindingProvider.Build(new[] { logicType.Assembly });
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install), install);
-            StateGraphAsset asset = CreateAsset(HostTestIds.Create(), withEvent: false);
+            StateGraphAsset asset = CreateAsset(HostTestIds.Create());
             StateGraphStateRecord state = asset.Layers[0].States[0];
             Require(StandardDescriptors.TryCreate(logicType, logicType.Name, out StateDescriptorId descriptor));
             state.StateDescriptorId = new SerializedId128(descriptor.High, descriptor.Low);
@@ -155,7 +153,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void MissingProviderWithValidAssetLeavesHostCreated()
         {
             HostTestIds ids = HostTestIds.Create();
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 32);
 
             Assert.That(host.TryStart(out CoCoDiagnostic diagnostic), Is.False);
@@ -172,7 +170,7 @@ namespace CoCoFlow.Tests.StateGraph
                 ids,
                 ignoreExtraBinding: true);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
 
             Assert.That(host.TryStart(out CoCoDiagnostic diagnostic), Is.False);
@@ -191,7 +189,7 @@ namespace CoCoFlow.Tests.StateGraph
                 ids,
                 mismatchedFactory: true);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
 
             Assert.That(host.TryStart(out CoCoDiagnostic diagnostic), Is.False);
@@ -227,7 +225,7 @@ namespace CoCoFlow.Tests.StateGraph
                 inner,
                 () => nestedDispose = host.TryDispose(out nestedDiagnostic));
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             host = CreateHost(asset, StateGraphDriver.Manual, 4);
 
             Require(host.TryStart(out CoCoDiagnostic start), start);
@@ -257,7 +255,7 @@ namespace CoCoFlow.Tests.StateGraph
                     nestedStep = host.TryStep(0.02d, out nestedDiagnostic);
                 });
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             host = CreateHost(asset, StateGraphDriver.Manual, 4);
 
             bool started = host.TryStart(out CoCoDiagnostic start);
@@ -279,7 +277,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 32);
 
             Require(host.TryStart(out CoCoDiagnostic start));
@@ -311,9 +309,7 @@ namespace CoCoFlow.Tests.StateGraph
             Require(HostProjectBindings.TryInstall(
                 provider,
                 out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(
-                ids,
-                withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(
                 asset,
                 StateGraphDriver.Manual,
@@ -348,7 +344,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             StateGraphInstance runtime = GetRuntime(host);
@@ -375,7 +371,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             StateGraphInstance runtime = GetRuntime(host);
@@ -412,7 +408,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             Require(host.TryStep(0.02d, out CoCoDiagnostic step));
@@ -465,7 +461,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             if (suspend)
@@ -487,7 +483,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             Require(host.TryStep(0.02d, out CoCoDiagnostic step));
@@ -516,7 +512,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             SetAssetGraphId(asset, 1UL, 0UL);
             StateGraphHost first = CreateHost(asset, StateGraphDriver.Manual, 4);
             StateGraphHost second = CreateHost(asset, StateGraphDriver.Manual, 4);
@@ -551,7 +547,7 @@ namespace CoCoFlow.Tests.StateGraph
             var provider = new HostTestBindingProvider(
                 ids,
                 omitStateFactory: true);
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             GraphAssetCompileResult result =
                 new GraphAssetCompiler().Compile(asset, provider.Catalog);
             Assert.That(result.Succeeded, Is.True);
@@ -563,41 +559,6 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(diagnostic.IsError, Is.True);
             Assert.That(HostTestLogic.EnterCount, Is.Zero);
             Assert.That(HostTestLogic.UpdateCount, Is.Zero);
-        }
-
-        [Test]
-        public void ExplicitInboxAdaptersMustStayInsideNearestHost()
-        {
-            HostTestIds ids = HostTestIds.Create();
-            var provider = new HostTestBindingProvider(ids);
-            Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
-
-            StateGraphHost outside =
-                CreateHost(asset, StateGraphDriver.Manual, 4);
-            var outsideObject = new GameObject("Outside StateGraph Host");
-            _objects.Add(outsideObject);
-            var outsideAdapter = outsideObject.AddComponent<HostTestEventAdapterComponent>();
-            SetField(outside, "eventAdapters", new MonoBehaviour[] { outsideAdapter });
-            Assert.That(
-                outside.TryStart(out CoCoDiagnostic outsideDiagnostic),
-                Is.False);
-            Assert.That(
-                outsideDiagnostic.Code,
-                Is.EqualTo(CoCoDiagnosticCode.DescriptorTypeMismatch));
-            Assert.That(
-                outside.Lifecycle,
-                Is.EqualTo(RuntimeLifecycleState.Created));
-
-            StateGraphHost outer = CreateHost(asset, StateGraphDriver.Manual, 4);
-            var nestedObject = new GameObject("Nested StateGraph Host");
-            nestedObject.transform.SetParent(outer.transform, false);
-            nestedObject.AddComponent<StateGraphHost>();
-            var nestedAdapter = nestedObject.AddComponent<HostTestEventAdapterComponent>();
-            SetField(outer, "eventAdapters", new MonoBehaviour[] { nestedAdapter });
-            Assert.That(outer.TryStart(out CoCoDiagnostic nestedDiagnostic), Is.False);
-            Assert.That(nestedDiagnostic.Code, Is.EqualTo(CoCoDiagnosticCode.DescriptorTypeMismatch));
-            Assert.That(outer.Lifecycle, Is.EqualTo(RuntimeLifecycleState.Created));
         }
 
         [TestCase(0)]
@@ -612,7 +573,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, selectedDriver, 4);
             SetField(host, "timeScale", 2f);
             Require(host.TryStart(out CoCoDiagnostic start), start);
@@ -672,7 +633,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Update, 4);
             Require(host.TryStart(out CoCoDiagnostic start), start);
             Require(host.TrySuspend(out CoCoDiagnostic suspend), suspend);
@@ -704,7 +665,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start), start);
             Require(host.TrySuspend(out CoCoDiagnostic suspend), suspend);
@@ -721,7 +682,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             SetField(host, "contextFrameCapacity", 2);
             ContextFrame first = default;
@@ -780,7 +741,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             var ids = HostTestIds.Create();
             Require(HostProjectBindings.TryInstall(new HostTestBindingProvider(ids), out _));
-            var graph = CreateAsset(ids, false);
+            var graph = CreateAsset(ids);
             var update = CreateHost(graph, StateGraphDriver.ExperimentalParallelUpdate, 4);
             var fixedStep = CreateHost(graph, StateGraphDriver.ExperimentalParallelFixedUpdate, 4);
             var manual = CreateHost(graph, StateGraphDriver.Manual, 4);
@@ -806,7 +767,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             var ids = HostTestIds.Create();
             Require(HostProjectBindings.TryInstall(new HostTestBindingProvider(ids), out _));
-            var host = CreateHost(CreateAsset(ids, true), StateGraphDriver.ExperimentalParallelUpdate, 1);
+            var host = CreateHost(CreateAsset(ids), StateGraphDriver.ExperimentalParallelUpdate, 1);
             Require(host.TryStart(out _));
             var packet = Packet(ids, host.GraphInstanceId, host.GraphInstanceId, 1, 3, EventReliability.Reliable);
             Assert.AreEqual(InboxEnqueueResult.Accepted, host.TryEnqueueLocal(packet));
@@ -830,7 +791,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 1);
             Require(host.TryStart(out CoCoDiagnostic start));
 
@@ -874,6 +835,9 @@ namespace CoCoFlow.Tests.StateGraph
                 64,
                 EventReliability.Reliable);
             Assert.That(host.TryEnqueueLocal(fillsLane), Is.EqualTo(InboxEnqueueResult.Accepted));
+            var dropped = Packet(ids, host.GraphInstanceId, host.GraphInstanceId, 4UL, 99, EventReliability.Unreliable);
+            Assert.AreEqual(InboxEnqueueResult.UnreliableOverflowDropped, host.TryEnqueueLocal(dropped));
+            Assert.IsFalse(host.Fault.IsFaulted);
             Assert.That(
                 host.TryEnqueueLocal(overflow),
                 Is.EqualTo(InboxEnqueueResult.ReliableOverflowFaultRequired));
@@ -891,7 +855,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 1);
             Require(host.TryStart(out CoCoDiagnostic start));
 
@@ -934,7 +898,7 @@ namespace CoCoFlow.Tests.StateGraph
                 ids,
                 withIntentSource: true);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             var throwing =
                 host.gameObject.AddComponent<ThrowingHostTestIntentSource>();
@@ -977,12 +941,12 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void TargetedRouterDeliveryStopsAfterTargetHostStops()
+        public void LocalDeliveryRejectsForgedSourcesAndOtherTargetsAndStopsWithHost()
         {
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost source = CreateHost(asset, StateGraphDriver.Manual, 4);
             StateGraphHost target = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(source.TryStart(out CoCoDiagnostic sourceStart));
@@ -995,40 +959,36 @@ namespace CoCoFlow.Tests.StateGraph
                 1UL,
                 77,
                 EventReliability.Reliable);
-            CoCoEventBus.Publish(ref packet);
+            Assert.That(target.TryEnqueueLocal(packet), Is.EqualTo(InboxEnqueueResult.InvalidPacket));
+            Assert.That(source.TryEnqueueLocal(packet), Is.EqualTo(InboxEnqueueResult.EventTargetMismatch));
+            packet = Packet(ids, target.GraphInstanceId, target.GraphInstanceId, 1UL, 77, EventReliability.Reliable);
+            Assert.That(target.TryEnqueueLocal(packet), Is.EqualTo(InboxEnqueueResult.Accepted));
             Require(target.TryStep(0.02d, out CoCoDiagnostic targetStep));
             Require(source.TryStep(0.02d, out CoCoDiagnostic sourceStep));
             Assert.That(HostTestLogic.GetLastEvent(target.GraphInstanceId), Is.EqualTo(77));
             Assert.That(HostTestLogic.GetLastEvent(source.GraphInstanceId), Is.Zero);
 
             Require(target.TryStop(out CoCoDiagnostic targetStop));
-            CoCoEventBus.Publish(ref packet);
+            Assert.That(target.TryEnqueueLocal(packet), Is.EqualTo(InboxEnqueueResult.MailboxUnavailable));
             Require(source.TryStep(0.02d, out CoCoDiagnostic afterStop), afterStop);
             Assert.That(HostTestLogic.EventCount, Is.EqualTo(1));
             Require(source.TryStop(out CoCoDiagnostic sourceStop));
 
-            CoCoEventBus.Publish(ref packet);
+            Assert.That(target.TryEnqueueLocal(packet), Is.EqualTo(InboxEnqueueResult.MailboxUnavailable));
         }
 
         [Test]
-        public void DeclaredBroadcastReachesEveryRegisteredHostInTheDomain()
+        public void BroadcastReachesEveryRegisteredHost()
         {
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost first = CreateHost(asset, StateGraphDriver.Manual, 4);
             StateGraphHost second = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(first.TryStart(out CoCoDiagnostic firstStart));
             Require(second.TryStart(out CoCoDiagnostic secondStart));
-            Require(GraphInstanceId.TryCreate(999UL, out GraphInstanceId externalSource));
-
-            EventPacket<HostTestEvent> packet = BroadcastPacket(
-                ids,
-                externalSource,
-                1UL,
-                88);
-            CoCoEventBus.Publish(ref packet);
+            CoCoEventBus.Publish(new HostTestEvent { Value = 88 });
             Require(first.TryStep(0.02d, out CoCoDiagnostic firstStep));
             Require(second.TryStep(0.02d, out CoCoDiagnostic secondStep));
             Assert.That(HostTestLogic.GetLastEvent(first.GraphInstanceId), Is.EqualTo(88));
@@ -1041,7 +1001,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost healthy = CreateHost(asset, StateGraphDriver.Manual, 1);
             StateGraphHost faulted = CreateHost(asset, StateGraphDriver.Manual, 1);
             Require(healthy.TryStart(out CoCoDiagnostic healthyStart));
@@ -1087,15 +1047,14 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: true);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, StateGraphDriver.Manual, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
-            Require(GraphInstanceId.TryCreate(999UL, out GraphInstanceId source));
 
             ulong sequence = 1UL;
             for (int index = 0; index < 100; index++)
             {
-                Assert.That(TryRunRoutedTick(host, ids, source, sequence++), Is.True);
+                Assert.That(TryRunRoutedTick(host, sequence++), Is.True);
             }
 
             GC.Collect();
@@ -1105,7 +1064,7 @@ namespace CoCoFlow.Tests.StateGraph
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int index = 0; index < 10000; index++)
             {
-                failed |= !TryRunRoutedTick(host, ids, source, sequence++);
+                failed |= !TryRunRoutedTick(host, sequence++);
             }
 
             long routedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -1143,15 +1102,10 @@ namespace CoCoFlow.Tests.StateGraph
             SetField(host, "driver", selectedDriver);
             SetField(host, "autoStart", false);
             SetField(host, "eventLaneCapacity", laneCapacity);
-            if (_eventGraphs.Contains(asset))
-            {
-                gameObject.AddComponent<HostTestEventAdapterComponent>();
-            }
-
             return host;
         }
 
-        private StateGraphAsset CreateAsset(HostTestIds ids, bool withEvent)
+        private StateGraphAsset CreateAsset(HostTestIds ids)
         {
             StateGraphAsset asset = ScriptableObject.CreateInstance<StateGraphAsset>();
             _objects.Add(asset);
@@ -1168,11 +1122,6 @@ namespace CoCoFlow.Tests.StateGraph
             layer.InitialStateId = new SerializedId128(ids.StateId.High, ids.StateId.Low);
             layer.States.Add(state);
             asset.Layers.Add(layer);
-            if (withEvent)
-            {
-                _eventGraphs.Add(asset);
-            }
-
             return asset;
         }
 
@@ -1183,7 +1132,7 @@ namespace CoCoFlow.Tests.StateGraph
             HostTestIds ids = HostTestIds.Create();
             var provider = new HostTestBindingProvider(ids);
             Require(HostProjectBindings.TryInstall(provider, out CoCoDiagnostic install));
-            StateGraphAsset asset = CreateAsset(ids, withEvent: false);
+            StateGraphAsset asset = CreateAsset(ids);
             StateGraphHost host = CreateHost(asset, selectedDriver, 4);
             Require(host.TryStart(out CoCoDiagnostic start));
             host.enabled = false;
@@ -1231,70 +1180,9 @@ namespace CoCoFlow.Tests.StateGraph
             return packet;
         }
 
-        private static EventPacket<HostTestEvent> BroadcastPacket(
-            HostTestIds ids,
-            GraphInstanceId source,
-            ulong sequence,
-            int value)
+        private static bool TryRunRoutedTick(StateGraphHost host, ulong sequence)
         {
-            Require(EventSequence.TryCreate(sequence, out EventSequence eventSequence));
-            Require(GraphEventEnvelope.TryCreate(
-                ids.EventTypeId,
-                ids.EventDomainId,
-                source,
-                default,
-                new TimelineEpoch(0UL),
-                new TimelineTick(0UL),
-                eventSequence,
-                EventDeliveryMode.DeclaredBroadcast,
-                EventReliability.Reliable,
-                default,
-                default,
-                default,
-                out GraphEventEnvelope envelope));
-            var payload = new HostTestEvent { Value = value };
-            Require(EventPacket<HostTestEvent>.TryCreate(
-                envelope,
-                payload,
-                out EventPacket<HostTestEvent> packet));
-            return packet;
-        }
-
-        private static bool TryRunRoutedTick(
-            StateGraphHost host,
-            HostTestIds ids,
-            GraphInstanceId source,
-            ulong sequence)
-        {
-            if (!EventSequence.TryCreate(sequence, out EventSequence eventSequence) ||
-                !GraphEventEnvelope.TryCreate(
-                    ids.EventTypeId,
-                    ids.EventDomainId,
-                    source,
-                    host.GraphInstanceId,
-                    new TimelineEpoch(0UL),
-                    new TimelineTick(0UL),
-                    eventSequence,
-                    EventDeliveryMode.Targeted,
-                    EventReliability.Reliable,
-                    default,
-                    default,
-                    default,
-                    out GraphEventEnvelope envelope))
-            {
-                return false;
-            }
-
-            var payload = new HostTestEvent { Value = (int)sequence };
-            if (!EventPacket<HostTestEvent>.TryCreate(
-                    envelope,
-                    payload,
-                    out EventPacket<HostTestEvent> packet))
-            {
-                return false;
-            }
-
-            CoCoEventBus.Publish(ref packet);
+            CoCoEventBus.Publish(new HostTestEvent { Value = (int)sequence });
             return host.TryStep(0.001d, out _);
         }
 

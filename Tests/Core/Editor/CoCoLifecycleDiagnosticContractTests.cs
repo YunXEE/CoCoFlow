@@ -6,6 +6,7 @@ namespace CoCoFlow.Tests.Editor.Core
 {
     public sealed class CoCoLifecycleDiagnosticContractTests
     {
+        #region Public API
 
         [Test]
         public void DiagnosticCodesCoverFrozenContractFailures()
@@ -104,7 +105,7 @@ namespace CoCoFlow.Tests.Editor.Core
             Assert.AreEqual(50, (int)CoCoDiagnosticCode.NonLeafTransitionEndpoint);
             Assert.AreEqual(51, (int)CoCoDiagnosticCode.DuplicateTransitionPriority);
             Assert.AreEqual(52, (int)CoCoDiagnosticCode.MissingActionProgressProvider);
-            Assert.AreEqual(53, (int)CoCoDiagnosticCode.ActivePathOperationOverlap);
+            Assert.IsFalse(Enum.IsDefined(typeof(CoCoDiagnosticCode), 53));
 
             CoCoDiagnosticCode[] preFiveCodes =
             {
@@ -295,5 +296,6 @@ namespace CoCoFlow.Tests.Editor.Core
                 "Missing information code."));
         }
 
+        #endregion
     }
 }

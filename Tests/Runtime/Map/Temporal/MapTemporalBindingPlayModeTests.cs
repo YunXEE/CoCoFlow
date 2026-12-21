@@ -15,12 +15,14 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
+// 验证 Map 与对象池的时序绑定、恢复链及失败时的清理行为。
 namespace CoCoFlow.Runtime.Modules.Map.Temporal.Tests
 {
     using StateGraphHost = global::CoCoFlow.Runtime.StateGraph.StateGraphHost;
 
     public sealed class MapTemporalBindingPlayModeTests
     {
+        #region Public API
         [SetUp]
         public void SetUp()
         {
@@ -64,7 +66,9 @@ namespace CoCoFlow.Runtime.Modules.Map.Temporal.Tests
             UniTask.ToCoroutine(
                 () => RunResetOnlyDownstreamAttachmentFailureAsync(
                     throws: true));
+        #endregion
 
+        #region Internal Logic
         private static async UniTask
             RunResetOnlyDownstreamAttachmentFailureAsync(bool throws)
         {
@@ -751,7 +755,6 @@ namespace CoCoFlow.Runtime.Modules.Map.Temporal.Tests
                 new object[]
                 {
                     historyCapacity,
-                    false,
                     true,
                     withDurableProjection,
                     null
@@ -1313,4 +1316,5 @@ namespace CoCoFlow.Runtime.Modules.Map.Temporal.Tests
                    (bool)preparedField.GetValue(runtime);
         }
     }
+    #endregion
 }

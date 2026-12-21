@@ -1031,8 +1031,7 @@ namespace CoCoFlow.Tests.StateGraph
                             ids.Root,
                             new[] { stateB, root, stateA },
                             new[] { bSelf, aToB })
-                    },
-                    Array.Empty<EventToIntentDeclarationSource>());
+                    });
                 StateGraphCompileResult result = new StateGraphCompiler().Compile(source, catalog);
                 Assert.IsTrue(result.Succeeded, JoinDiagnostics(result.Diagnostics));
                 return result.Graph;

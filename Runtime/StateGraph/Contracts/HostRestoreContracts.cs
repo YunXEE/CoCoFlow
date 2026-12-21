@@ -3,6 +3,8 @@ using CoCoFlow.Runtime.Core;
 // 场景组件通过这些接口，在 Host 的同步恢复回调里读取自己的 Context 槽。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>说明 Host 本次要求场景应用哪一种状态。</summary>
     public enum HostRestoreKind
     {
@@ -19,17 +21,15 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>提供本次恢复回调的只读槽访问。保存的副本随回调结束而失效。</summary>
     public readonly struct HostRestoreReader
     {
-        #region Public API
-
         /// <summary>创建此 Reader 的同步恢复回调仍在执行时为真。</summary>
         public bool IsValid => _lease != null && _lease.IsActive(_token);
 
         /// <summary>在本次回调中按槽标识和确切类型读取恢复值。</summary>
-        /// <typeparam name="TValue">槽登记的非托管值类型。</typeparam>
+        /// <typeparam name="TValue">槽登记的数据值类型。</typeparam>
         /// <param name="slotId">要读取的 Context 槽。</param>
         /// <param name="value">成功时为该槽的值，失败时为默认值。</param>
         /// <returns>槽存在、类型匹配且 Reader 仍有效时为真。</returns>
-        public bool TryRead<TValue>(StateSlotId slotId, out TValue value) where TValue : unmanaged
+        public bool TryRead<TValue>(StateSlotId slotId, out TValue value)
         {
             if (_lease != null)
             {
@@ -40,10 +40,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return false;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         private readonly HostRestoreReadLease _lease;
         private readonly ulong _token;
 
@@ -52,15 +48,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _lease = lease;
             _token = token;
         }
-
-        #endregion
     }
 
     /// <summary>提供场景恢复的原因、源帧、目标时钟和本次回调使用的 Reader。</summary>
     public readonly struct HostRestoreContext
     {
-        #region Public API
-
         /// <summary>本次投影的操作种类。</summary>
         public HostRestoreKind ApplyKind { get; }
         /// <summary>投影值的来源帧。</summary>
@@ -73,10 +65,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => ApplyKind >= HostRestoreKind.Preview &&
                                ApplyKind <= HostRestoreKind.Correction && Reader.IsValid;
 
-        #endregion
-
-        #region Internal Logic
-
         internal HostRestoreContext(HostRestoreKind applyKind, in HostHistoryFrame source,
             in TickFrame targetTickFrame, HostRestoreReader reader)
         {
@@ -85,8 +73,6 @@ namespace CoCoFlow.Runtime.StateGraph
             TargetTickFrame = targetTickFrame;
             Reader = reader;
         }
-
-        #endregion
     }
 
     /// <summary>让已勾选存档恢复的 Operator 应用自己负责的场景状态。</summary>
@@ -119,7 +105,10 @@ namespace CoCoFlow.Runtime.StateGraph
         bool TryApply(in HostRestoreContext context, out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>在一次场景回调期间绑定已提交视图或待恢复视图，按代次使旧 Reader 失效。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal sealed class HostRestoreReadLease
     {
         private ContextFrameReadView _authority;
@@ -164,7 +153,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool IsActive(ulong token) => _active && token == _generation;
 
         internal bool TryRead<TValue>(ulong token, StateSlotId slotId, out TValue value)
-            where TValue : unmanaged
         {
             value = default;
             if (!IsActive(token))
@@ -200,4 +188,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
     }
+
+    #endregion
 }

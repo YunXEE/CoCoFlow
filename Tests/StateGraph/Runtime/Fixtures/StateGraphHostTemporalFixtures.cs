@@ -177,7 +177,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         public int Value;
     }
 
-    public sealed class TemporalHostLogic : StateLogic, IStateUpdate
+    public sealed class TemporalHostLogic : StateLogic, IStateUpdate, ICoCoEventListener<TemporalHostEvent>
     {
         public static int EventCount { get; private set; }
         public static int UpdateCount { get; private set; }
@@ -197,21 +197,18 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         public static ulong GetMemoryFingerprint(TemporalHostMemory memory) =>
             unchecked((ulong)(uint)memory.Value);
 
+        public void OnEvent(in TemporalHostEvent payload)
+        {
+            EventCount++;
+            LastEventValue = payload.Value;
+        }
+
         public void Update(StateExecutionContext context)
         {
             UpdateCount++;
             TemporalHostMemory memory = context.Memory<TemporalHostMemory>();
             memory.Value++;
             LastMemoryValue = memory.Value;
-            if (context.Inbox.TryGetBatch<TemporalHostEvent>(out var batch))
-            {
-                for (int index = 0; batch.TryRead(index, out TemporalHostEvent payload); index++)
-                {
-                    EventCount++;
-                    LastEventValue = payload.Value;
-                }
-            }
-
             UpdateCallback?.Invoke();
         }
     }

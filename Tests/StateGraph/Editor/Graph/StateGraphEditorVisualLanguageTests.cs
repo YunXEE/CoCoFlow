@@ -235,7 +235,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void AssetInspectorUiToolkitShowsSummaryAdaptersAndEntries()
+        public void AssetInspectorUiToolkitShowsSummaryAndEntries()
         {
             StateGraphAsset asset = CreateAsset();
             StateGraphAuthoringOperations.AddLayer(asset, "Gameplay");
@@ -246,8 +246,6 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.NotNull(root);
 
             Assert.NotNull(root.Q<VisualElement>(className: "ccflow-card"));
-            Assert.NotNull(root.Q<VisualElement>("state-graph-event-adapters"),
-                "Event Adapter Declarations must remain editable in the Inspector");
             Assert.NotNull(FindButtonWithText(root, "Open State Graph Editor"));
             Assert.NotNull(FindButtonWithText(root, "Add Layer"));
             Assert.NotNull(FindButtonWithText(root, "Analyze With Registered Catalog"));

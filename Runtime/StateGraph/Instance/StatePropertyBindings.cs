@@ -6,8 +6,8 @@ using CoCoFlow.Runtime.Core;
 // 标准绑定从 Logic 的 Intent 与 Operation 属性创建注入委托，在回调前刷新该步的输入。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
 
-    /// <summary>把属性声明绑定到帧内的 Intent 和写入该步 Operation 的视图。</summary>
     internal sealed class StatePropertyBindings
     {
         private readonly Action<IIntentFrame>[] _intents;
@@ -18,8 +18,6 @@ namespace CoCoFlow.Runtime.StateGraph
             foreach (PropertyInfo property in logicType.GetProperties(BindingFlags.Public | BindingFlags.Instance))
             {
                 var operation = property.GetCustomAttribute<OperationAttribute>();
-                if (operation != null && operation.HasMode)
-                    throw new InvalidOperationException($"{logicType.FullName}.{property.Name} must use [Operation] without a mode.");
                 if (property.IsDefined(typeof(IntentAttribute), false) || operation != null)
                 {
                     result.Add(property);
@@ -69,4 +67,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
     }
+
+    #endregion
 }

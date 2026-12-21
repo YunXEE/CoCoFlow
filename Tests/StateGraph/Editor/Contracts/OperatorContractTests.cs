@@ -11,7 +11,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void DescriptorFreezesCompleteAotSafeOperatorContract()
         {
             var builder = new OperatorDescriptorBuilder();
-            Assert.IsTrue(builder.TryRequire<ITestSection>(
+            Assert.IsTrue(builder.TryRequire<ITestDiscreteSection>(
                 CreateSectionId(1UL),
                 Mode.Discrete,
                 out OperationRequirement section,
@@ -30,13 +30,6 @@ namespace CoCoFlow.Tests.StateGraph
                 CreateSlotId(3UL),
                 out diagnostic),
                 diagnostic.Message);
-            Assert.IsTrue(builder.TryEmit<TestEvent>(
-                CreateEventTypeId(4UL),
-                CreateEventDomainId(5UL),
-                8,
-                out EventOutboxRequirement emit,
-                out diagnostic),
-                diagnostic.Message);
             Assert.IsTrue(builder.TryFreeze<TestOperator>(
                 CreateOperatorId(6UL),
                 out OperatorDescriptor descriptor,
@@ -51,13 +44,11 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(claim, descriptor.Claims[0]);
             Assert.AreEqual(1, descriptor.OutcomeCount);
             Assert.AreEqual(CreateSlotId(3UL), descriptor.OutcomeRequirements[0].SlotId);
-            Assert.AreEqual(emit, descriptor.Emits[0]);
             Assert.IsTrue(claim.IsValid);
             Assert.AreEqual(CreateSlotId(2UL), claim.StateSlotId);
             Assert.AreEqual(17, claim.Priority);
             Assert.AreEqual(OperatorClaimSuspendPolicy.Retain, claim.SuspendPolicy);
             Assert.AreEqual(typeof(int), descriptor.OutcomeRequirements[0].ValueType);
-            Assert.AreEqual(typeof(TestEvent), emit.PayloadType);
 
             Assert.IsFalse(builder.TryOwnOutcome<int>(
                 CreateSlotId(7UL),
@@ -86,7 +77,7 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(CoCoDiagnosticCode.InvalidOperatorDescriptor, diagnostic.Code);
 
             var discreteBuilder = new OperatorDescriptorBuilder();
-            Assert.IsTrue(discreteBuilder.TryRequire<ITestSection>(
+            Assert.IsTrue(discreteBuilder.TryRequire<ITestDiscreteSection>(
                 CreateSectionId(12UL),
                 Mode.Discrete,
                 out OperationRequirement discrete,
@@ -110,62 +101,6 @@ namespace CoCoFlow.Tests.StateGraph
                 out _,
                 out diagnostic));
             Assert.AreEqual(CoCoDiagnosticCode.OperatorClaimConflict, diagnostic.Code);
-        }
-
-        [Test]
-        public void DistinctEventTypesMayReuseOneUnmanagedPayloadType()
-        {
-            var builder = new OperatorDescriptorBuilder();
-            Assert.IsTrue(builder.TryRequire<ITestSection>(
-                CreateSectionId(14UL),
-                Mode.Continuous,
-                out _,
-                out CoCoDiagnostic diagnostic),
-                diagnostic.Message);
-            EventTypeId firstEventType = CreateEventTypeId(15UL);
-            EventTypeId secondEventType = CreateEventTypeId(16UL);
-            EventDomainId domain = CreateEventDomainId(17UL);
-            Assert.IsTrue(builder.TryEmit<TestEvent>(
-                firstEventType,
-                domain,
-                2,
-                out EventOutboxRequirement first,
-                out diagnostic),
-                diagnostic.Message);
-            Assert.IsTrue(builder.TryEmit<TestEvent>(
-                secondEventType,
-                domain,
-                2,
-                out EventOutboxRequirement second,
-                out diagnostic),
-                diagnostic.Message);
-            Assert.AreNotEqual(first.EventTypeId, second.EventTypeId);
-            Assert.AreEqual(first.PayloadType, second.PayloadType);
-
-            Assert.IsTrue(builder.TryEmit<TestEvent>(
-                firstEventType,
-                domain,
-                2,
-                out EventOutboxRequirement duplicate,
-                out diagnostic),
-                diagnostic.Message);
-            Assert.AreEqual(first, duplicate);
-            Assert.IsFalse(builder.TryEmit<OtherEvent>(
-                firstEventType,
-                domain,
-                2,
-                out _,
-                out diagnostic));
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidOperatorDescriptor, diagnostic.Code);
-
-            Assert.IsTrue(builder.TryFreeze<TestOperator>(
-                CreateOperatorId(18UL),
-                out OperatorDescriptor descriptor,
-                out diagnostic),
-                diagnostic.Message);
-            Assert.AreEqual(2, descriptor.Emits.Count);
-            Assert.AreEqual(first, descriptor.Emits[0]);
-            Assert.AreEqual(second, descriptor.Emits[1]);
         }
 
         [Test]
@@ -297,7 +232,6 @@ namespace CoCoFlow.Tests.StateGraph
                 arena.Previous,
                 finalizedOperation.ReadView,
                 sink,
-                default,
                 99UL);
             Assert.IsTrue(context.IsValid);
             Assert.IsFalse(context.TryWriteOutcome(default(StateSlot<int>), 5));
@@ -339,18 +273,6 @@ namespace CoCoFlow.Tests.StateGraph
             return id;
         }
 
-        private static EventTypeId CreateEventTypeId(ulong low)
-        {
-            Assert.IsTrue(EventTypeId.TryCreate(0UL, low, out EventTypeId id));
-            return id;
-        }
-
-        private static EventDomainId CreateEventDomainId(ulong value)
-        {
-            Assert.IsTrue(EventDomainId.TryCreate(value, out EventDomainId id));
-            return id;
-        }
-
         private static GraphInstanceId CreateGraphInstanceId(ulong value)
         {
             Assert.IsTrue(GraphInstanceId.TryCreate(value, out GraphInstanceId id));
@@ -382,29 +304,14 @@ namespace CoCoFlow.Tests.StateGraph
             return frame;
         }
 
-        private interface ITestSection : IOperation
+        private interface ITestDiscreteSection : IOperation<Discrete>
         {
             int Value { get; }
         }
 
-        private readonly struct TestEvent
+        private interface ITestSection : IOperation<Continuous>
         {
-            public TestEvent(int value)
-            {
-                Value = value;
-            }
-
-            public readonly int Value;
-        }
-
-        private readonly struct OtherEvent
-        {
-            public OtherEvent(int value)
-            {
-                Value = value;
-            }
-
-            public readonly int Value;
+            int Value { get; }
         }
 
         private sealed class TestOperator : IOperator
@@ -461,7 +368,6 @@ namespace CoCoFlow.Tests.StateGraph
                 OperatorId operatorId,
                 StateSlotId slotId,
                 in TValue value)
-                where TValue : unmanaged
             {
                 return IsActive(token, operatorId) &&
                        _layout.TryResolveSlot(slotId, out StateSlot<TValue> slot) &&

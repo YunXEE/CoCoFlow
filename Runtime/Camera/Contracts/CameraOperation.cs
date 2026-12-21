@@ -7,8 +7,8 @@ using CoCoFlow.Runtime.StateGraph;
 // CameraOperator 用 CamSnapshotState 保存输出相机的世界位姿、调度开关和按注册顺序排列的最多 64 个机位。
 namespace CoCoFlow.Runtime.Camera.Contracts
 {
-    [Operation(Mode.Discrete)]
-    public interface CameraOperation : IOperation
+    #region Public API
+    public interface CameraOperation : IOperation<Discrete>
     {
         int RigId { get; set; }
         bool Active { get; set; }
@@ -48,8 +48,6 @@ namespace CoCoFlow.Runtime.Camera.Contracts
             get => _schedulingEnabled != 0;
             set => _schedulingEnabled = value ? 1 : 0;
         }
-
-        #region Public API
 
         /// <summary>在快照仍有容量时追加一项机位状态，无法追加时返回 false。</summary>
         public bool TryAddRig(in CamRigState rig)
@@ -100,13 +98,10 @@ namespace CoCoFlow.Runtime.Camera.Contracts
 
             return true;
         }
-
-        #endregion
     }
 
     public static class CamContractIds
     {
-        private const ulong High = 0x434F434F43414D45UL;
         public const ulong Fingerprint = 1UL;
         public static IntentId IntentId { get; }
         public static OperationId OperationId { get; }
@@ -114,7 +109,11 @@ namespace CoCoFlow.Runtime.Camera.Contracts
         public static StateBlockId SnapshotBlockId { get; }
         public static StateSlotId SnapshotSlotId { get; }
 
+        #endregion
+
         #region Internal Logic
+
+        private const ulong High = 0x434F434F43414D45UL;
 
         static CamContractIds()
         {

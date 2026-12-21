@@ -7,6 +7,8 @@ using CoCoFlow.Runtime.Core;
 // 实例在预分配的存储中按层和深度合成输出，提交时才推进离散命令的序号。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>以层与激活深度确定各次状态写入的优先顺序。</summary>
     public readonly struct OperationWriteRank : IEquatable<OperationWriteRank>
     {
@@ -20,8 +22,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsValid => _isValid && LayerIndex >= 0 && PathDepth >= 0;
 
         internal static OperationWriteRank Base => new OperationWriteRank(0, 0);
-
-        #region Public API
 
         /// <summary>把非负的层索引与路径深度组成写入排序键，任一输入无效时返回 false。</summary>
         /// <param name="layerIndex">图层的零基索引。</param>
@@ -84,10 +84,6 @@ namespace CoCoFlow.Runtime.StateGraph
             OperationWriteRank left,
             OperationWriteRank right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private OperationWriteRank(int layerIndex, int pathDepth)
         {
             _isValid = true;
@@ -100,17 +96,20 @@ namespace CoCoFlow.Runtime.StateGraph
             return LayerIndex < other.LayerIndex ||
                    (LayerIndex == other.LayerIndex && PathDepth < other.PathDepth);
         }
-
-        #endregion
     }
 
-    /// <summary>保存实例本步的操作值与离散启用状态，候选取消时丢弃写入。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal sealed class OperationFrame : IStagedOperationReader
     {
         private readonly OperationRegistry _registry;
         private readonly GraphInstanceId _graphInstanceId;
         private readonly byte[] _storage;
         private readonly OperationEntryHeader[] _entryHeaders;
+        private readonly List<(OperationWriteRank Rank, ActivationId Owner, int Slot, int Address, byte[] Data)> _values = new();
+        private readonly Dictionary<int, byte[]> _merged = new();
         private readonly OperationWriteRank[] _fieldRanks;
         private readonly bool[] _fieldHasContribution;
         private readonly OperationWriteRank[] _discreteRanks;
@@ -231,6 +230,8 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
+            _values.Clear();
+            _merged.Clear();
             Array.Clear(_storage, 0, _storage.Length);
             Array.Clear(_fieldHasContribution, 0, _fieldHasContribution.Length);
             Array.Clear(_discreteHasContribution, 0, _discreteHasContribution.Length);
@@ -335,6 +336,31 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
+        internal object ReadData(OperationDescriptor operation, int index)
+        {
+            var field = operation.Fields[index];
+            return _isFinalized && _merged.TryGetValue(operation.ByteOffset + field.ByteOffset, out var bytes)
+                ? CoCoDataValue.For(field.ValueType).Decode(bytes) : null;
+        }
+
+        internal bool WriteData(ulong token, OperationWriteRank rank, ActivationId owner,
+            OperationDescriptor operation, int index, object value)
+        {
+            if (!CanWrite(token) || !rank.IsValid || !owner.IsValid ||
+                !ReferenceEquals(_registry.Operations[operation.DenseIndex], operation)) return false;
+            var field = operation.Fields[index];
+            int address = operation.ByteOffset + field.ByteOffset;
+            for (int i = 0; i < _values.Count; i++)
+                if (_values[i].Address == address && _values[i].Owner == owner)
+                {
+                    _values.RemoveAt(i);
+                    break;
+                }
+            if (value != null)
+                _values.Add((rank, owner, operation.DenseIndex, address, CoCoDataValue.For(field.ValueType).Encode(value)));
+            return true;
+        }
+
         internal void ReadField(OperationDescriptor operation, int index, Span<byte> destination)
         {
             if (!_isFinalized) return;
@@ -420,6 +446,19 @@ namespace CoCoFlow.Runtime.StateGraph
             {
                 finalized = default;
                 return false;
+            }
+
+            foreach (var (rank, owner, slot, address, data) in _values)
+            {
+                if (_fieldHasContribution[address] && rank.IsLowerThan(_fieldRanks[address])) continue;
+                _fieldRanks[address] = rank;
+                _fieldHasContribution[address] = true;
+                _merged[address] = data;
+                if (_registry.GetMode(slot) != Mode.Discrete ||
+                    _discreteHasContribution[slot] && rank.IsLowerThan(_discreteRanks[slot])) continue;
+                _discreteRanks[slot] = rank;
+                _discreteHasContribution[slot] = true;
+                _discreteActivationIds[slot] = owner;
             }
 
             for (int index = 0; index < _discreteHasContribution.Length; index++)
@@ -558,7 +597,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool CanWrite(ulong token) => _isWriting && token != 0UL && token == _writeToken;
     }
 
-    /// <summary>向下游提供已准备的输出，保留提交或取消该候选的凭据。</summary>
     internal readonly struct FinalizedOperationFrame : IOperationFrame
     {
         private readonly OperationFrame _frame;
@@ -635,7 +673,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>在有效的写入租约内更新该候选已登记的操作字段。</summary>
     internal readonly struct OperationFrameWriter
     {
         private readonly OperationFrame _frame;
@@ -670,6 +707,9 @@ namespace CoCoFlow.Runtime.StateGraph
                 ? field
                 : default;
         }
+
+        internal bool WriteData(OperationWriteRank rank, ActivationId owner, OperationDescriptor operation, int index, object value) =>
+            _frame != null && _frame.WriteData(_token, rank, owner, operation, index, value);
 
         internal bool WriteField(OperationWriteRank rank, OperationDescriptor operation, int fieldIndex,
             ReadOnlySpan<byte> value) => _frame != null && _frame.TryWriteField(_token, rank, operation, fieldIndex, value);
@@ -722,4 +762,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal bool Cancel() => _frame != null && _frame.CancelPrepared(_token);
     }
+
+    #endregion
 }

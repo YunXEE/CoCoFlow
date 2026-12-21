@@ -9,6 +9,7 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>将图编译所需的项目绑定、场景来源与 Context 编解码器接入某个 Host。</summary>
     internal sealed class HostBindingBuilder
     {
+        #region Internal Logic
         private readonly CompiledStateGraph _graph;
         private readonly GraphInstanceId _graphInstanceId;
         private readonly HostComponentBoundary _boundary;
@@ -131,7 +132,8 @@ namespace CoCoFlow.Runtime.StateGraph
 
             if (!_intentLayout.TryRegister(
                     intentId,
-                    requirement.MaxContributions,
+                    typeof(IIntentContract).IsAssignableFrom(typeof(TIntent))
+                        ? Math.Max(1, _intentSourceComponents.Count) : requirement.MaxContributions,
                     reducerFactory,
                     out handle,
                     out diagnostic))
@@ -272,7 +274,6 @@ namespace CoCoFlow.Runtime.StateGraph
             in TValue defaultValue,
             ulong defaultValueFingerprint,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
             return TryBindContextSlot(
                 blockId,
@@ -290,7 +291,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ulong defaultValueFingerprint,
             IContextValueCodec<TValue> codec,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
             if (!TryGetNextContextSlot(
                     blockId,
@@ -342,7 +342,6 @@ namespace CoCoFlow.Runtime.StateGraph
             TBinding memoryBinding,
             out CoCoDiagnostic diagnostic)
             where TMemory : StateActivationMemory
-            where TState : unmanaged
             where TBinding : IActivationMemoryStateBinding<TMemory, TState>
         {
             return TryBindGraphStateSlot<TMemory, TState, TBinding>(
@@ -368,7 +367,6 @@ namespace CoCoFlow.Runtime.StateGraph
             TBinding memoryBinding,
             out CoCoDiagnostic diagnostic)
             where TMemory : StateActivationMemory
-            where TState : unmanaged
             where TBinding : IActivationMemoryStateBinding<TMemory, TState>
         {
             if (_isFrozen ||
@@ -416,7 +414,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ulong defaultValueFingerprint,
             TProducer producer,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
             where TProducer : IGraphContextValueProducer<TValue>
         {
             return TryBindGraphValueSlot(
@@ -437,7 +434,6 @@ namespace CoCoFlow.Runtime.StateGraph
             IContextValueCodec<TValue> codec,
             TProducer producer,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
             where TProducer : IGraphContextValueProducer<TValue>
         {
             if (_isFrozen || ReferenceEquals(producer, null) ||
@@ -524,7 +520,6 @@ namespace CoCoFlow.Runtime.StateGraph
             TRebuilder rebuilder,
             ulong rebuilderSemanticFingerprint,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
             where TRebuilder : IDerivedStateRebuilder<TValue>
         {
             return TryBindDerivedContextSlot(
@@ -547,7 +542,6 @@ namespace CoCoFlow.Runtime.StateGraph
             TRebuilder rebuilder,
             ulong rebuilderSemanticFingerprint,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
             where TRebuilder : IDerivedStateRebuilder<TValue>
         {
             diagnostic = CoCoDiagnostic.None;
@@ -998,7 +992,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ContextStateSlotRequirement requirement,
             IContextValueCodec<TValue> codec,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
             if (!requirement.Codec.UsesCustomCodec)
             {
@@ -1113,5 +1106,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic RegistryError(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
+        #endregion
     }
 }

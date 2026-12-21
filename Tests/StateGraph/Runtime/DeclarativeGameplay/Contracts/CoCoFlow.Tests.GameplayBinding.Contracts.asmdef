@@ -1,6 +1,7 @@
 {
     "name": "CoCoFlow.Tests.GameplayBinding.Contracts",
     "references": [
+        "Unity.Mathematics",
         "CoCoFlow.Runtime.StateGraph.Contracts",
         "CoCoFlow.Runtime.Camera.Contracts",
         "CoCoFlow.Runtime.Core",

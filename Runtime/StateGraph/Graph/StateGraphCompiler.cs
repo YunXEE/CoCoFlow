@@ -5,6 +5,8 @@ using CoCoFlow.Runtime.Core;
 // Host 和图编辑器调用纯编译器，验证拓扑、描述符和布局，返回可共享的图或带位置的诊断。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>汇总编译诊断和成功时可被实例使用的不可变图。</summary>
     public sealed class StateGraphCompileResult
     {
@@ -31,8 +33,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #region Internal Logic
-
         internal StateGraphCompileResult(
             CompiledStateGraph graph,
             ulong contentFingerprint,
@@ -42,11 +42,12 @@ namespace CoCoFlow.Runtime.StateGraph
             ContentFingerprint = contentFingerprint;
             _diagnostics = Array.AsReadOnly((GraphDiagnostic[])diagnostics.Clone());
         }
-
-        #endregion
     }
 
-    /// <summary>验证纯图输入和冻结目录，并产出可共享的运行拓扑。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal sealed class StateGraphCompiler
     {
         public const uint CurrentSchemaVersion = 1U;
@@ -72,7 +73,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 context.Diagnostics.ToArray());
         }
 
-        /// <summary>保存一次编译中的源索引、诊断和要件汇总。</summary>
         private sealed class CompilationContext
         {
             private readonly StateGraphSource _source;
@@ -84,9 +84,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 new HashSet<OperationId>();
             private readonly HashSet<StateBlockId> _contextStateRequirements =
                 new HashSet<StateBlockId>();
-            private readonly List<IGraphEventToIntentDeclarationRegistration>
-                _eventAdapterDeclarations =
-                    new List<IGraphEventToIntentDeclarationRegistration>();
             private IntentRequirementManifest _intentManifest;
             private GraphOperationProvisionManifest _operationManifest;
             private ContextFrameStateRequirementManifest _contextManifest;
@@ -161,8 +158,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 _structuralDiagnosticCount = Diagnostics.Count;
 
                 ValidateDescriptorsAndConfigs();
-                ValidateActivePathOperationOverlaps();
-                ValidateEventAdapterDeclarations();
 
                 ValidateReachability();
 
@@ -477,92 +472,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
             }
 
-            private void ValidateActivePathOperationOverlaps()
-            {
-                if (_catalog == null || !_catalog.IsFrozen || _source.Layers == null)
-                {
-                    return;
-                }
-
-                for (int layerIndex = 0; layerIndex < _source.Layers.Count; layerIndex++)
-                {
-                    StateLayerSource layer = _source.Layers[layerIndex];
-                    if (layer?.States == null)
-                    {
-                        continue;
-                    }
-
-                    for (int stateIndex = 0; stateIndex < layer.States.Count; stateIndex++)
-                    {
-                        StateSource state = layer.States[stateIndex];
-                        if (state == null ||
-                            !_catalog.TryGetStateDescriptor(
-                                state.DescriptorId,
-                                out StateDescriptor descriptor) ||
-                            descriptor.OperationProvides.Count == 0)
-                        {
-                            continue;
-                        }
-
-                        var providedByState = new HashSet<OperationId>(descriptor.OperationProvides);
-                        if (layer.AnyState != null && _catalog.TryGetStateDescriptor(
-                                layer.AnyState.DescriptorId, out StateDescriptor anyDescriptor))
-                        {
-                            foreach (OperationId operationId in anyDescriptor.OperationProvides)
-                            {
-                                if (providedByState.Contains(operationId))
-                                {
-                                    AddWarning(
-                                        CoCoDiagnosticDomain.Operation,
-                                        CoCoDiagnosticCode.ActivePathOperationOverlap,
-                                        $"AnyState and State {state.StateId} both provide Operation Section {operationId}.",
-                                        StateLocation(layerIndex, -1, layer, layer.AnyState, GraphField.Descriptor));
-                                }
-                            }
-                        }
-
-                        var reported = new HashSet<OperationId>();
-                        var visited = new HashSet<StateId>();
-                        StateId ancestorId = state.ParentStateId;
-                        while (ancestorId.IsValid && visited.Add(ancestorId))
-                        {
-                            if (!TryFindState(layer, ancestorId, out StateSource ancestor, out _))
-                            {
-                                break;
-                            }
-
-                            if (_catalog.TryGetStateDescriptor(
-                                    ancestor.DescriptorId,
-                                    out StateDescriptor ancestorDescriptor))
-                            {
-                                for (int operationIndex = 0;
-                                     operationIndex < ancestorDescriptor.OperationProvides.Count;
-                                     operationIndex++)
-                                {
-                                    OperationId operationId =
-                                        ancestorDescriptor.OperationProvides[operationIndex];
-                                    if (providedByState.Contains(operationId) && reported.Add(operationId))
-                                    {
-                                        AddWarning(
-                                            CoCoDiagnosticDomain.Operation,
-                                            CoCoDiagnosticCode.ActivePathOperationOverlap,
-                                            $"State and ancestor {ancestor.StateId} both provide Operation Section {operationId} on one ActivePath.",
-                                            StateLocation(
-                                                layerIndex,
-                                                stateIndex,
-                                                layer,
-                                                state,
-                                                GraphField.Descriptor));
-                                    }
-                                }
-                            }
-
-                            ancestorId = ancestor.ParentStateId;
-                        }
-                    }
-                }
-            }
-
             private void ValidateStateDescriptor(
                 StateLayerSource layer,
                 int layerIndex,
@@ -601,116 +510,6 @@ namespace CoCoFlow.Runtime.StateGraph
                         CoCoDiagnosticCode.DescriptorTypeMismatch,
                         "State frozen config does not match its descriptor.",
                         StateLocation(layerIndex, stateIndex, layer, state, GraphField.Config));
-                }
-            }
-
-            private void ValidateEventAdapterDeclarations()
-            {
-                if (_catalog == null || !_catalog.IsFrozen)
-                {
-                    return;
-                }
-
-                var seen = new HashSet<EventToIntentDeclarationKey>();
-                var countsByIntent = new Dictionary<IntentId, int>();
-                EventDomainId graphEventDomain = default;
-                for (int declarationIndex = 0;
-                     declarationIndex < _source.EventAdapterDeclarations.Count;
-                     declarationIndex++)
-                {
-                    EventToIntentDeclarationSource declaration =
-                        _source.EventAdapterDeclarations[declarationIndex];
-                    GraphDiagnosticLocation location =
-                        EventAdapterDeclarationLocation(declarationIndex);
-                    if (declaration == null)
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Topology,
-                            CoCoDiagnosticCode.MissingTopologyElement,
-                            "StateGraph contains a null Event Adapter declaration.",
-                            location);
-                        continue;
-                    }
-
-                    if (!EventToIntentDeclarationKey.TryCreate(
-                            declaration.EventTypeId,
-                            declaration.ProvidedIntentId,
-                            out EventToIntentDeclarationKey key))
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Identity,
-                            CoCoDiagnosticCode.InvalidIdentifier,
-                            "Event Adapter declaration requires valid EventTypeId and ProvidedIntentId values.",
-                            location);
-                        continue;
-                    }
-
-                    if (!seen.Add(key))
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Identity,
-                            CoCoDiagnosticCode.DuplicateIdentifier,
-                            "Event Adapter declarations must use unique EventTypeId and ProvidedIntentId pairs.",
-                            location);
-                        continue;
-                    }
-
-                    if (!_catalog.TryGetEventToIntentDeclaration(
-                            key,
-                            out IGraphEventToIntentDeclarationRegistration registration))
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Intent,
-                            CoCoDiagnosticCode.MissingDescriptor,
-                            "Event Adapter declaration is not registered in the Graph Descriptor Catalog.",
-                            location);
-                        continue;
-                    }
-
-                    if (!_catalog.TryGetIntent(
-                            declaration.ProvidedIntentId,
-                            out IGraphIntentRegistration intentRegistration) ||
-                        intentRegistration.ValueType != registration.ProvidedIntentType)
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Intent,
-                            CoCoDiagnosticCode.ManifestConflict,
-                            "Event Adapter declaration does not match its provided Intent registration.",
-                            location);
-                        continue;
-                    }
-
-                    if (!graphEventDomain.IsValid)
-                    {
-                        graphEventDomain = registration.EventDomainId;
-                    }
-                    else if (graphEventDomain != registration.EventDomainId)
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Intent,
-                            CoCoDiagnosticCode.EventDomainMismatch,
-                            "All Event Adapter declarations in one StateGraph must use the same EventDomain.",
-                            location);
-                        continue;
-                    }
-
-                    countsByIntent.TryGetValue(
-                        declaration.ProvidedIntentId,
-                        out int declarationCount);
-                    declarationCount++;
-                    countsByIntent[declaration.ProvidedIntentId] = declarationCount;
-                    if (declarationCount > intentRegistration.MaxContributions)
-                    {
-                        AddError(
-                            CoCoDiagnosticDomain.Intent,
-                            CoCoDiagnosticCode.ManifestConflict,
-                            "Event Adapter declarations exceed the provided Intent contribution capacity.",
-                            location);
-                        continue;
-                    }
-
-                    _intentRequirements.Add(declaration.ProvidedIntentId);
-                    _eventAdapterDeclarations.Add(registration);
                 }
             }
 
@@ -1283,23 +1082,13 @@ namespace CoCoFlow.Runtime.StateGraph
                     }
                 }
 
-                IGraphEventToIntentDeclarationRegistration[] declarations =
-                    _eventAdapterDeclarations.ToArray();
-                var declarationKeys = new EventToIntentDeclarationKey[declarations.Length];
-                for (int index = 0; index < declarations.Length; index++)
-                {
-                    declarationKeys[index] = declarations[index].Key;
-                }
-
                 return new IntentRequirementManifest(
                     GraphLayoutIdentity.Create(
                         _source.GraphId,
                         _catalog.Fingerprint,
                         1UL,
-                        ids,
-                        declarationKeys),
-                    registrations,
-                    declarations);
+                        ids),
+                    registrations);
             }
 
             private GraphOperationProvisionManifest BuildOperationManifest()
@@ -1496,20 +1285,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     -1,
                     transitionIndex);
 
-            private GraphDiagnosticLocation EventAdapterDeclarationLocation(
-                int declarationIndex) =>
-                new GraphDiagnosticLocation(
-                    GraphElementKind.EventAdapterDeclaration,
-                    GraphField.EventAdapterDeclarations,
-                    CurrentGraphId,
-                    default,
-                    default,
-                    default,
-                    -1,
-                    -1,
-                    -1,
-                    declarationIndex);
-
             private static T[] Sorted<T>(HashSet<T> source)
             {
                 var values = new T[source.Count];
@@ -1636,7 +1411,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>从实际的图合同计算各输入、输出和数据帧的布局标识。</summary>
     internal static class GraphLayoutIdentity
     {
         public static FrameLayoutId Create<T>(
@@ -1670,50 +1444,12 @@ namespace CoCoFlow.Runtime.StateGraph
             return layoutId;
         }
 
-        public static FrameLayoutId Create<TPrimary, TSecondary>(
-            GraphId graphId,
-            ulong catalogFingerprint,
-            ulong domainTag,
-            TPrimary[] primaryIds,
-            TSecondary[] secondaryIds)
-            where TPrimary : struct
-            where TSecondary : struct
-        {
-            ulong high = GraphCatalogHash.OffsetBasis;
-            ulong low = GraphCatalogHash.OffsetBasis ^ 0x9E3779B97F4A7C15UL;
-            Add(ref high, ref low, graphId.High);
-            Add(ref high, ref low, graphId.Low);
-            Add(ref high, ref low, catalogFingerprint);
-            Add(ref high, ref low, domainTag);
-            AddValues(ref high, ref low, primaryIds);
-            AddValues(ref high, ref low, secondaryIds);
-            if (!FrameLayoutId.TryCreate(high, low, out FrameLayoutId layoutId))
-            {
-                throw new InvalidOperationException("Deterministic Graph layout identity was invalid.");
-            }
-
-            return layoutId;
-        }
-
-        private static void AddValues<T>(ref ulong high, ref ulong low, T[] values)
-            where T : struct
-        {
-            Add(ref high, ref low, (ulong)values.Length);
-            for (int index = 0; index < values.Length; index++)
-            {
-                string value = values[index].ToString();
-                Add(ref high, ref low, (ulong)value.Length);
-                for (int charIndex = 0; charIndex < value.Length; charIndex++)
-                {
-                    Add(ref high, ref low, value[charIndex]);
-                }
-            }
-        }
-
         private static void Add(ref ulong high, ref ulong low, ulong value)
         {
             GraphCatalogHash.Add(ref high, value);
             GraphCatalogHash.Add(ref low, value ^ 0xA0761D6478BD642FUL);
         }
     }
+
+    #endregion
 }

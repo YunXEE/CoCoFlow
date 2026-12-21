@@ -30,11 +30,10 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void NestedFingerprintTypeNamesKeepTheirPublishedModuleIdentities()
+        public void NestedFingerprintTypeNamesUseCurrentModuleIdentities()
         {
-            string name = GraphTypeIdentity.FullName(typeof(Dictionary<StateId, StateGraphAsset[]>));
-            Assert.That(name, Does.Contain("CoCoFlow.Runtime.Core.CoCoStateId, CoCoFlow.Runtime.Core.Contracts,"));
-            Assert.That(name, Does.Contain("CoCoFlow.Runtime.Core.CoCoStateGraphAsset[], CoCoFlow.Runtime.Core.StateGraphAuthoring,"));
+            var type = typeof(Dictionary<StateId, StateGraphAsset[]>);
+            Assert.AreEqual(type.FullName, GraphTypeIdentity.FullName(type));
             Assert.That(GraphTypeIdentity.FullName(typeof(TestStateAuthoringConfig)),
                 Is.EqualTo(typeof(TestStateAuthoringConfig).FullName));
             var projectType = typeof(ProjectTypes.StatelessMemory);
@@ -45,32 +44,31 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void FixedLegacyGraphRetainsContentFingerprint()
+        public void RemovingAnyStateRestoresContentFingerprint()
         {
             var asset = ScriptableObject.CreateInstance<StateGraphAsset>();
             try
             {
-                asset.EnsureAssetIdentity("fixed-legacy-fingerprint");
+                asset.EnsureAssetIdentity("fixed-fingerprint");
                 var serialized = new SerializedObject(asset);
                 serialized.FindProperty("graphId").FindPropertyRelative("high").ulongValue = 1UL;
                 serialized.FindProperty("graphId").FindPropertyRelative("low").ulongValue = 1UL;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
-                var layer = new StateGraphLayerRecord(new SerializedId128(2UL, 1UL), "Legacy");
+                var layer = new StateGraphLayerRecord(new SerializedId128(2UL, 1UL), "Base");
                 layer.InitialStateId = new SerializedId128(3UL, 10UL);
                 layer.States.Add(new StateGraphStateRecord(layer.InitialStateId, default, "Idle",
                     new SerializedId128(5UL, 1UL), new TestStateAuthoringConfig { Value = 10 }));
                 asset.Layers.Add(layer);
-                const ulong legacyFingerprint = 9279485480042731979UL;
-                Assert.AreEqual(legacyFingerprint, Snapshot(asset).ContentFingerprint);
+                ulong baseline = Snapshot(asset).ContentFingerprint;
                 catalog = StateGraphTestFactory.CreateCatalog(false, includeAnyState: true);
                 layer.AnyState = new StateGraphStateRecord(new SerializedId128(3UL, 40UL), default,
                     "Any", new SerializedId128(5UL, 2UL), new TestStateAuthoringConfig { Value = 4 });
                 ulong configuredFingerprint = Snapshot(asset).ContentFingerprint;
-                Assert.AreNotEqual(legacyFingerprint, configuredFingerprint);
+                Assert.AreNotEqual(baseline, configuredFingerprint);
                 ((TestStateAuthoringConfig)layer.AnyState.Config).Value = 5;
                 Assert.AreNotEqual(configuredFingerprint, Snapshot(asset).ContentFingerprint);
                 layer.AnyState = null;
-                Assert.AreEqual(legacyFingerprint, Snapshot(asset).ContentFingerprint);
+                Assert.AreEqual(baseline, Snapshot(asset).ContentFingerprint);
             }
             finally
             {

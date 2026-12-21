@@ -19,15 +19,15 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 
 | 玩法写法 | 框架处理 |
 | --- | --- |
+| 用 `IIntentContract` 声明输入接口，在 `partial` 来源组件中实现接口并写 `Sample()`。Logic 的 `[Intent]` 属性使用该接口。 | 生成快照，按 Host 列表从上到下逐字段取第一个非 null 值。 |
+| 接口直接继承 `IOperation<Continuous>` 或 `IOperation<Discrete>`。在 Logic 属性使用 `[Operation]`，在 `partial` 执行器实现同一接口。 | 生成属性、执行绑定及所需的状态槽。按层级和状态深度逐字段合并，每个执行器读取独立副本。 |
+| 执行器写 `Execute(float deltaTime)`，或声明嵌套 `struct State` 并写 `Execute(float deltaTime, ref State state)`。 | 有状态的执行器从上次提交读取结果。实现对应恢复接口、提供 `Restore(in State state)` 并在 Host 启用后，恢复时应用所选状态。 |
+| Logic 直接实现 `ICoCoEventListener<T>.OnEvent(in T value)`。普通脚本还需显式调用 `CoCoEventBus.Subscribe<T>` 和 `Unsubscribe<T>`。 | 普通订阅即时回调。Host 按序封存来件，活跃的监听状态在 Update 前逐条接收。 |
+| 用 `CoCoEventBus.Publish(value)` 发布。普通脚本用 `replyTo` 附上订阅地址，需要定向回复时将 `Sender` 中的地址传入 `to`。 | 普通脚本独立调用即时发布。Logic 和 Operator 的同步调用成功提交后按序发布，取消不发。Host 自动附上自己的地址。失效地址不转广播。 |
 | 在 Host 的 Intent Sources 配置 `IIntentFrameSource<T>.TrySample(in TickFrame, out T)`，State 用 `[Intent]` 声明同一 `T`。 | 标准目录从 State 声明发现载荷，Host 匹配源并注入冻结的 Intent。单来源从类型派生 ID。需要合并多来源的模块可用 `IntentRegistrationAttribute` 和 `HostIntentRegistration` 声明 reducer 与容量。 |
-| Operation 接口标记 `[Operation(Mode.Continuous)]` 或 `Discrete`。State 用 `[Operation]` 声明接口，通过普通属性写命令。Operator 用 `HostOperatorBuilder.Require<TOperation>()` 消费同一接口。 | Roslyn 生成属性 View，目录和 Host 从 Operator 上的 `[OperatorDefinition]` 取同一份声明。已发布模块可以传入已有 Operation ID 和版本，普通 Operation 从类型派生身份。 |
-| State 以 `context.Inbox.TryGetBatch<TEvent>`、`batch.TryRead` 读取当前回调的冻结批次。在 Host 边界内挂载实现 `IEventInboxAdapter<TEvent>.Accept(in payload)` 的组件可过滤收件。 | 标准 Host 建立类型化订阅和队列。定向包仅进目标 Host，离开回调后批次句柄失效。 |
-| State 调用 `context.Outbox.Publish(in payload)`。Operator 以 `Emit<TEvent>(id, domain, capacity)` 声明通道，再用 `EventOutbox.TryWrite` 写目标和载荷。 | Host 在事务接受后发布，事务取消时丢弃暂存。 |
 | Operator 以 `OwnOutcome<T>(block, slot, projection, restorePolicy, defaultValue, fingerprint)` 声明拥有的槽。 | 标准目录登记形状，Host 按同一声明绑定默认值与恢复策略，写入仍经过事务与所有权检查。使用 Operator 的恢复投影时，在 Host 的 Operator Recovery 中启用相应模式。 |
 
-在 State 类内直接读取 `TryGetBatch<TEvent>` 时，生成器会登记事件类型。独立 helper 或扩展方法读取时，在玩法程序集声明 `[assembly: StateInboxEvent(typeof(MyState), typeof(MyEvent))]`，或在 Host 边界内提供对应类型的 Inbox 适配器。
-
-玩家和相机均使用标准 Intent 匹配。`InputIntentContract` 保留 `ActiveMap`、`Changes`、`Current`、`Count`、`FenceGeneration`、`TryGet` 和两种 `TryFind`；`RawInputRecord` 保留 `InputTime` 与 `Sequence`。`Changes`、`Current` 允许托管 `ReadOnlyMemory<RawInputRecord>`，采样游标仍在 Tick 接受后提交。
+`InputIntentContract.ActiveMap` 与 `RawInputRecord.Action` 均为 `string`。`TryFind` 按 Ordinal 比较完整名称，依次在 `Changes` 和 `Current` 中取首条名称与阶段均匹配的记录。成功提交后只推进当前 Host 的采样游标。
 
 `HostProjectBindings.TryInstall` 可安装 `HostBindingProvider.Build(...)` 或 `BuildForAssemblyOf<T>()` 构建的标准目录。图编辑器及 Host 在包内编译资产并返回诊断。`Host.TryStart`、`TryStep(double, out CoCoDiagnostic)`、`TrySuspend`、`TryResume`、`TryStop`、`TryDispose`、Temporal/Persistence 入口和 `CurrentContext` 保持公开。Context 帧的引用寿命仍由 `Retain`、`Release` 配对管理。
 
@@ -36,11 +36,13 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 | 原路径 | 迁移 |
 | --- | --- |
 | `IHostBindingProvider`、Host Binding Builder 和独立 Registrar | 让标准 Host 和 Editor 从 State 与 Operator 声明组装。项目的 `RegisterCatalog`、`TryBindOperation` 和 `TryBindContextSlot` 接线可删。 |
-| `ICoCoEventToIntentAdapter<TEvent,TIntent>.TryProject` 与图资产中的专用声明 | 删除旧图声明和 Inspector 适配器引用。State 从 Inbox 逐条读取对应类型的事件。需要采样输入时用 Intent Source。 |
+| 图事件声明、过滤组件、Inbox 和 Outbox | 删除旧声明和过滤组件。State 实现 `ICoCoEventListener<T>` 收件，State 和 Operator 用 `CoCoEventBus.Publish` 发件。 |
 | `IntentFrameLayout.TryCreateRuntime`、帧采集和 `TryBindSource` | 提供 `IIntentFrameSource<T>`，在 State 的 Intent 属性中取得本步采样值。 |
 | Operation 帧的 `TryBegin`、`TryFinalize`、`Commit` 和 `Cancel` | State 在当前回调给 Operation 属性赋值。Operator 和 Context 生产方通过框架提供的视图读取该步输出。 |
 | `StateGraphInstance.TryCreate` 和 `TryStageStep` | Unity 使用 `Host.TryStep`。纯 C# 自驱动调用需迁移到 Unity Host 或独立维护调用方。 |
 | `GraphAssetCompiler(cache)`、`GetOrAdd`、`Clear` 和 `Shared` | 项目将资产交给 Host；Editor 和 Host 使用包内编译器及缓存。 |
+
+参照[调用样例](../../../Docs/StateGraphRuntime.md#standard-binding-startup)重编译作者程序集，在图和场景中核对类型、组件引用和先后顺序。配置和记忆中的可变数据按内容保存，场景对象留在执行器中。
 
 ## 验证入口
 
@@ -48,11 +50,11 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 
 玩法编译只增加 Camera 纯契约引用。组件签名和 XML 由 Unity 编译产物核对，场景绑定由 Camera 和 Host 联合测试覆盖。
 
-[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。`python3 .github/ci/check_stateflow_api.py` 由 `CI Static / gate` 执行并定位失效的调用。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为模式缺失、非法和属性传模式报告 COCOOP001。其 Unity 引用 shim 只用于编译检查。
+[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。`python3 .github/ci/check_stateflow_api.py` 由 `CI Static / gate` 执行并定位失效的调用。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为缺模式、继承其他操作接口、伪造标记和双模式报告 COCOOP001。旧模式特性由编译器按位置或参数拒绝。其 Unity 引用 shim 只用于编译检查。
 
 Unity 的 `DeclarativeGameplayPlayModeTests` 驱动标准 Host，其独立的玩法测试程序集位于 `Tests/StateGraph/Runtime/DeclarativeGameplay`。`StandardBindingPlayModeTests` 继续覆盖完整玩家路径和包内 Operator。完整 EditMode 与 PlayMode 由版本分支的 Unity CI 执行。
 
-Operation 视图的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/StateGraph/Contracts`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
+Operation 视图及组件绑定的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/StateGraph/Contracts`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
 
 ## Umbra 升级清单
 
@@ -60,10 +62,10 @@ Operation 视图的源码生成器位于 `Tools~/StateFlowGenerator`。修改后
 
 | 现有接线 | 宿主迁移与验证 |
 | --- | --- |
-| DamageRegistrar | 在 Damage Operator 的定义中声明 Operation、Outcome 与事件。验证命令写入、伤害结果及下一 Tick 读取。 |
+| DamageRegistrar | 让 Damage Operator 实现操作接口，按命中顺序发布事件。验证命令写入、伤害结果及下一 Tick 读取。 |
 | EnemyNavMeshRegistrar | 声明移动 Operation，保留导航 Operator 的 Host 引用，验证敌人实际移动。 |
 | HandGrip | 将旧 Builder 接线改为 HandGrip Operator 定义，核对抓取的 Operation 与结果槽。 |
-| CoCoTimeBindings | 列出同一 CoCoTimeWalkState 的所有旧 descriptor ID。逐个核对所属图和节点，将资产改为标准目录可解析的 ID，或在宿主保留可解析旧 ID 的迁移方案。编译、启动每张样例图，再验证每个节点的配置与行为。 |
+| CoCoTimeBindings | 列出同一 CoCoTimeWalkState 的所有旧 descriptor ID。逐个核对所属图和节点，将资产改为标准目录可解析的 ID。编译、启动每张样例图，再验证每个节点的配置与行为。 |
 
 Umbra 宿主任务负责项目升级、重新编译及场景实跑。版本 PR 负责 Windows Mono 与 IL2CPP Player。
 

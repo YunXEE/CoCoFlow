@@ -3,28 +3,77 @@ using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 
 // Host 组织来源与归并器。实例按时间步冻结贡献并在接受或取消候选时处理来源游标。
+// 游标来源已封存只读输入记录。其它来源的集合在采样与读取时分别复制。
 namespace CoCoFlow.Runtime.StateGraph
 {
-    /// <summary>对单一输入来源直接使用本次贡献值。</summary>
-    internal struct IntentPassThrough<T> : IIntentReducer<T>
+    #region Internal Logic
+
+    internal static class IntentSnapshot<T>
     {
-        public T Reduce(in T current, in T candidate) => candidate;
+        private static readonly bool IsDataValue = !typeof(T).IsInterface && CoCoDataValue.Supports(typeof(T));
+        private static readonly bool CopyValue = IsDataValue && StateFlowTypeRules.ContainsReferences<T>();
+
+        internal static bool Validate(out CoCoDiagnostic diagnostic)
+        {
+            Type type = typeof(T);
+            try
+            {
+                if (type.IsInterface && typeof(IIntentContract).IsAssignableFrom(type))
+                {
+                    foreach (var property in type.GetProperties())
+                        CoCoDataValue.For(property.PropertyType, type.Name + "." + property.Name);
+                }
+                else if (!IsDataValue)
+                {
+                    if (!type.IsValueType) CoCoDataValue.For(type);
+                    bool buffer = false;
+                    foreach (var field in type.GetFields(System.Reflection.BindingFlags.Instance |
+                                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                    {
+                        Type member = field.FieldType;
+                        if (field.IsInitOnly && member.IsGenericType &&
+                            member.GetGenericTypeDefinition() == typeof(ReadOnlyMemory<>))
+                        {
+                            buffer = true;
+                            member = member.GetGenericArguments()[0];
+                        }
+                        CoCoDataValue.For(member, type.Name + "." + field.Name);
+                    }
+                    if (!buffer) CoCoDataValue.For(type);
+                }
+                diagnostic = CoCoDiagnostic.None;
+                return true;
+            }
+            catch (ArgumentException error)
+            {
+                diagnostic = CoCoDiagnostic.Error(CoCoDiagnosticDomain.Intent,
+                    CoCoDiagnosticCode.InvalidIntentDescriptor, error.Message);
+                return false;
+            }
+        }
+
+        internal static T Capture(T value) => CopyValue ? CoCoDataValue.Copy(value) : value;
+        internal static T Read(T value) => typeof(T).IsInterface && value is IIntentSnapshot<T> data
+            ? data.Snapshot(default) : Capture(value);
     }
 
-    /// <summary>为单来源的输入通道创建直接传值的归并器。</summary>
+    internal struct IntentPassThrough<T> : IIntentReducer<T>
+    {
+        public T Reduce(in T current, in T candidate) =>
+            typeof(T).IsInterface && current is IIntentSnapshot<T> input ? input.Snapshot(candidate) : candidate;
+    }
+
     internal sealed class IntentPassThroughFactory<T> : IIntentReducerFactory<T, IntentPassThrough<T>>
     {
         public IntentPassThrough<T> Create(GraphInstanceId graphInstanceId) => default;
     }
 
-    /// <summary>让输入调度器在整步成功、取消或重置时同步来源游标。</summary>
     internal interface ICursorIntentSource<TIntent>
     {
         void AttachCursor(IntentSourceCursor cursor);
         bool TrySample(IntentSourceCursor cursor, out TIntent intent);
     }
 
-    /// <summary>保存一个输入来源读取到的位置，供候选接受或取消时处理。</summary>
     internal sealed class IntentSourceCursor
     {
         private readonly IntentFrameRuntime _runtime;
@@ -37,7 +86,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal ulong Prepared;
     }
 
-    /// <summary>把所需输入的类型和稳定标识关联起来，供 Host 查找来源。</summary>
     internal readonly struct IntentSourceRequirement<TIntent> :
         IEquatable<IntentSourceRequirement<TIntent>>
     {
@@ -93,7 +141,6 @@ namespace CoCoFlow.Runtime.StateGraph
             IntentSourceRequirement<TIntent> right) => !left.Equals(right);
     }
 
-    /// <summary>把类型化来源与采样游标绑定到运行时输入通道。</summary>
     internal sealed class IntentSourceBinding<TIntent>
     {
         private readonly IntentFrameRuntime _runtime;
@@ -173,7 +220,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>记录某一来源本步采样到的值及参与归并的顺序信息。</summary>
     internal readonly struct IntentContribution<TIntent>
     {
         public IntentContribution(
@@ -181,36 +227,25 @@ namespace CoCoFlow.Runtime.StateGraph
             int priority,
             int registrationOrder,
             int bindingToken,
-            GraphInstanceId sourceGraphInstanceId,
-            TimelineEpoch sourceTimelineEpoch,
-            EventSequence eventSequence,
             in TIntent value)
         {
             Handle = handle;
             Priority = priority;
             RegistrationOrder = registrationOrder;
             BindingToken = bindingToken;
-            SourceGraphInstanceId = sourceGraphInstanceId;
-            SourceTimelineEpoch = sourceTimelineEpoch;
-            EventSequence = eventSequence;
-            Value = value;
+            Value = IntentSnapshot<TIntent>.Capture(value);
         }
 
         public IntentHandle<TIntent> Handle { get; }
         public int Priority { get; }
         public int RegistrationOrder { get; }
         public int BindingToken { get; }
-        public GraphInstanceId SourceGraphInstanceId { get; }
-        public TimelineEpoch SourceTimelineEpoch { get; }
-        public EventSequence EventSequence { get; }
         public TIntent Value { get; }
         public bool IsValid => Handle.IsValid &&
                                RegistrationOrder >= 0 &&
-                               BindingToken > 0 &&
-                               SourceGraphInstanceId.IsValid;
+                               BindingToken > 0;
     }
 
-    /// <summary>提供一次实例步进已归并的类型化输入，供该步所有回调共享。</summary>
     internal sealed class IntentFrame : IIntentFrame
     {
         private readonly IntentFrameLayout _layout;
@@ -249,7 +284,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            value = slot.Value;
+            value = IntentSnapshot<TIntent>.Read(slot.Value);
             return true;
         }
 
@@ -270,7 +305,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     if (_slots[index] is IntentFrameSlot<TIntent> slot &&
                         slot.IsPresent)
                     {
-                        value = slot.Value;
+                        value = IntentSnapshot<TIntent>.Read(slot.Value);
                         return true;
                     }
                 }
@@ -310,7 +345,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>将输入标识映射到帧内的固定槽位并记录布局身份。</summary>
     internal sealed class IntentFrameLayout
     {
         private readonly IIntentDefinition[] _definitions;
@@ -539,15 +573,13 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>保存单实例的来源、归并器及候选输入帧，提交时确认采样游标。</summary>
-    internal sealed class IntentFrameRuntime : IDisposable, IInboxIntentOwner
+    internal sealed class IntentFrameRuntime : IDisposable
     {
         private readonly IntentFrameLayout _layout;
         private readonly IntentFrame _frame;
         private readonly IntentFrameArbiter _arbiter;
         private readonly object[] _bindingIdentities;
         private readonly int[] _reservedContributions;
-        private InstanceInbox _inbox;
         private int _bindingCount;
         private bool _bindingsFrozen;
         private bool _isDisposed;
@@ -576,8 +608,7 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsCollecting => _arbiter.IsCollecting;
         public bool IsDisposed => _isDisposed;
         public bool IsExecutingUserCallback => _isExecutingUserCallback;
-        internal bool IsReductionAbortRequested =>
-            _disposeRequested || (_inbox != null && _inbox.HasDeferredLifecycle(this));
+        internal bool IsReductionAbortRequested => _disposeRequested;
 
         internal bool TryBindSource<TIntent>(
             IntentSourceRequirement<TIntent> requirement,
@@ -585,7 +616,8 @@ namespace CoCoFlow.Runtime.StateGraph
             out IntentSourceBinding<TIntent> binding,
             out CoCoDiagnostic diagnostic)
         {
-            if (!TryReserveBinding(requirement.Handle, source, 1, out int registrationOrder, out int bindingToken,
+            if (!IntentSnapshot<TIntent>.Validate(out diagnostic) ||
+                !TryReserveBinding(requirement.Handle, source, 1, out int registrationOrder, out int bindingToken,
                     out diagnostic))
             {
                 binding = null;
@@ -674,7 +706,6 @@ namespace CoCoFlow.Runtime.StateGraph
             {
                 _isExecutingUserCallback = false;
                 CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
                 CompleteDeferredDispose();
                 throw;
             }
@@ -683,16 +714,8 @@ namespace CoCoFlow.Runtime.StateGraph
             if (_disposeRequested)
             {
                 CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
                 CompleteDeferredDispose();
                 return IntentSourceSampleResult.InvalidBinding;
-            }
-
-            if (HasDeferredInboxLifecycle())
-            {
-                CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
-                return IntentSourceSampleResult.ArbiterNotCollecting;
             }
 
             if (!_arbiter.IsGenerationCurrent(expectedGeneration))
@@ -728,7 +751,6 @@ namespace CoCoFlow.Runtime.StateGraph
             {
                 _isExecutingUserCallback = false;
                 CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
                 CompleteDeferredDispose();
                 throw;
             }
@@ -737,23 +759,11 @@ namespace CoCoFlow.Runtime.StateGraph
             if (_disposeRequested)
             {
                 CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
                 CompleteDeferredDispose();
                 diagnostic = CoCoDiagnostic.Error(
                     CoCoDiagnosticDomain.Lifecycle,
                     CoCoDiagnosticCode.InvalidLifecycleTransition,
                     "Intent runtime disposal requested during reducer execution.");
-                return false;
-            }
-
-            if (HasDeferredInboxLifecycle())
-            {
-                CancelCollectionCore();
-                CompleteDeferredInboxLifecycle();
-                diagnostic = CoCoDiagnostic.Error(
-                    CoCoDiagnosticDomain.Lifecycle,
-                    CoCoDiagnosticCode.InvalidLifecycleTransition,
-                    "Intent reduction was cancelled by an Inbox lifecycle transition.");
                 return false;
             }
 
@@ -797,31 +807,6 @@ namespace CoCoFlow.Runtime.StateGraph
             DisposeCore();
         }
 
-        public bool TryClaimInbox(InstanceInbox inbox)
-        {
-            if (_isDisposed || _isExecutingUserCallback || _arbiter.IsCollecting ||
-                inbox == null || inbox.Owner != GraphInstanceId)
-            {
-                return false;
-            }
-
-            if (_inbox == null)
-            {
-                _inbox = inbox;
-                return true;
-            }
-
-            return ReferenceEquals(_inbox, inbox);
-        }
-
-        public void ReleaseInbox(InstanceInbox inbox)
-        {
-            if (ReferenceEquals(_inbox, inbox))
-            {
-                _inbox = null;
-            }
-        }
-
         public bool TryResetForTimelineChange()
         {
             if (_isDisposed || _isExecutingUserCallback)
@@ -837,17 +822,6 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             _arbiter.CancelCollection();
             _frame.Invalidate();
-        }
-
-        private bool HasDeferredInboxLifecycle()
-        {
-            return _inbox != null && _inbox.HasDeferredLifecycle(this);
-        }
-
-        private void CompleteDeferredInboxLifecycle()
-        {
-            InstanceInbox inbox = _inbox;
-            inbox?.CompleteDeferredLifecycle(this);
         }
 
         private void CompleteDeferredDispose()
@@ -873,9 +847,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Array.Clear(_reservedContributions, 0, _reservedContributions.Length);
             _bindingCount = 0;
             _arbiter.ResetForDispose();
-            InstanceInbox inbox = _inbox;
-            _inbox = null;
-            inbox?.OnIntentRuntimeDisposed(this);
             _layout.ReleaseRuntime(GraphInstanceId, this);
         }
 
@@ -964,7 +935,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>按已登记的来源次序将贡献归并到本步的输入帧。</summary>
     internal sealed class IntentFrameArbiter
     {
         private readonly IntentFrameLayout _layout;
@@ -1079,36 +1049,11 @@ namespace CoCoFlow.Runtime.StateGraph
                 binding.Requirement.Priority,
                 binding.RegistrationOrder,
                 binding.BindingToken,
-                _graphInstanceId,
-                _header.Identity.TimelineEpoch,
-                EventSequence.Zero,
                 value);
             IntentContributionResult result = Contribute(binding.Requirement.Handle, contribution);
             return result == IntentContributionResult.Accepted
                 ? IntentSourceSampleResult.Contributed
                 : IntentSourceSampleResult.ContributionRejected;
-        }
-
-        public IntentContributionResult ContributeBatch<TIntent>(
-            IntentHandle<TIntent> handle,
-            IntentContribution<TIntent>[] contributions,
-            int count,
-            ulong expectedGeneration)
-        {
-            if (!IsGenerationCurrent(expectedGeneration))
-            {
-                return IntentContributionResult.ArbiterNotCollecting;
-            }
-
-            if (!_layout.Matches(handle) || contributions == null || count <= 0 || count > contributions.Length)
-            {
-                return IntentContributionResult.InvalidHandle;
-            }
-
-            var lane = _lanes[handle.DenseIndex] as IIntentArbitrationLane<TIntent>;
-            return lane == null
-                ? IntentContributionResult.InvalidHandle
-                : lane.AddBatch(contributions, count);
         }
 
         public bool TryFreeze(
@@ -1208,7 +1153,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>为运行时创建与输入声明匹配的存储槽及归并通道。</summary>
     internal interface IIntentDefinition
     {
         IntentDescriptor Descriptor { get; }
@@ -1216,7 +1160,6 @@ namespace CoCoFlow.Runtime.StateGraph
         IIntentArbitrationLane CreateArbitrationLane(GraphInstanceId graphInstanceId);
     }
 
-    /// <summary>保留输入值和归并器的泛型绑定，以便预先建立固定通道。</summary>
     internal sealed class IntentDefinition<TIntent, TReducer> : IIntentDefinition
         where TReducer : unmanaged, IIntentReducer<TIntent>
     {
@@ -1244,13 +1187,11 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>为帧内一个输入槽提供类型与清空操作。</summary>
     internal interface IIntentFrameSlot
     {
         void Clear();
     }
 
-    /// <summary>保存具体载荷类型的本步值及其是否存在。</summary>
     internal sealed class IntentFrameSlot<TIntent> : IIntentFrameSlot
     {
         public bool IsPresent { get; private set; }
@@ -1269,7 +1210,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>让输入帧协调器逐通道准备、接受或清理本步贡献。</summary>
     internal interface IIntentArbitrationLane
     {
         void Reset();
@@ -1279,14 +1219,11 @@ namespace CoCoFlow.Runtime.StateGraph
         void RollbackReductionCheckpoint();
     }
 
-    /// <summary>让输入帧协调器逐通道准备、接受或清理本步贡献。</summary>
     internal interface IIntentArbitrationLane<TIntent> : IIntentArbitrationLane
     {
         IntentContributionResult Add(in IntentContribution<TIntent> contribution);
-        IntentContributionResult AddBatch(IntentContribution<TIntent>[] contributions, int count);
     }
 
-    /// <summary>收集同类型来源的贡献并用已登记的归并器生成最终输入。</summary>
     internal sealed class IntentArbitrationLane<TIntent, TReducer> : IIntentArbitrationLane<TIntent>
         where TReducer : unmanaged, IIntentReducer<TIntent>
     {
@@ -1317,42 +1254,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             Insert(contribution);
-            return IntentContributionResult.Accepted;
-        }
-
-        public IntentContributionResult AddBatch(
-            IntentContribution<TIntent>[] contributions,
-            int count)
-        {
-            if (_count + count > _contributions.Length)
-            {
-                return IntentContributionResult.CapacityExceeded;
-            }
-
-            for (int index = 0; index < count; index++)
-            {
-                IntentContribution<TIntent> candidate = contributions[index];
-                if (!candidate.IsValid || ContainsDuplicate(candidate))
-                {
-                    return candidate.IsValid
-                        ? IntentContributionResult.DuplicateContribution
-                        : IntentContributionResult.InvalidHandle;
-                }
-
-                for (int earlierIndex = 0; earlierIndex < index; earlierIndex++)
-                {
-                    if (IsDuplicate(candidate, contributions[earlierIndex]))
-                    {
-                        return IntentContributionResult.DuplicateContribution;
-                    }
-                }
-            }
-
-            for (int index = 0; index < count; index++)
-            {
-                Insert(contributions[index]);
-            }
-
             return IntentContributionResult.Accepted;
         }
 
@@ -1415,7 +1316,7 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             for (int index = 0; index < _count; index++)
             {
-                if (IsDuplicate(contribution, _contributions[index]))
+                if (_contributions[index].BindingToken == contribution.BindingToken)
                 {
                     return true;
                 }
@@ -1437,16 +1338,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _count++;
         }
 
-        private static bool IsDuplicate(
-            in IntentContribution<TIntent> left,
-            in IntentContribution<TIntent> right)
-        {
-            return left.BindingToken == right.BindingToken &&
-                   left.SourceGraphInstanceId == right.SourceGraphInstanceId &&
-                   left.SourceTimelineEpoch == right.SourceTimelineEpoch &&
-                   left.EventSequence == right.EventSequence;
-        }
-
         private static bool ComesBefore(
             in IntentContribution<TIntent> left,
             in IntentContribution<TIntent> right)
@@ -1456,22 +1347,9 @@ namespace CoCoFlow.Runtime.StateGraph
                 return left.Priority > right.Priority;
             }
 
-            if (left.RegistrationOrder != right.RegistrationOrder)
-            {
-                return left.RegistrationOrder < right.RegistrationOrder;
-            }
-
-            if (left.SourceGraphInstanceId.Value != right.SourceGraphInstanceId.Value)
-            {
-                return left.SourceGraphInstanceId.Value < right.SourceGraphInstanceId.Value;
-            }
-
-            if (left.SourceTimelineEpoch.Value != right.SourceTimelineEpoch.Value)
-            {
-                return left.SourceTimelineEpoch.Value < right.SourceTimelineEpoch.Value;
-            }
-
-            return left.EventSequence.Value < right.EventSequence.Value;
+            return left.RegistrationOrder < right.RegistrationOrder;
         }
     }
+
+    #endregion
 }

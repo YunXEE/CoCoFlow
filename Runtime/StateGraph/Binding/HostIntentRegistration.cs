@@ -5,6 +5,7 @@ using UnityEngine;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>将一个 Intent 注册到图目录并为实例创建来源绑定。</summary>
     internal interface IStandardIntentRegistration
     {
@@ -23,6 +24,27 @@ namespace CoCoFlow.Runtime.StateGraph
             int hostSourceIndex, out CoCoDiagnostic diagnostic);
     }
 
+    /// <summary>为单来源 Intent 创建默认的透传归并注册。</summary>
+    internal static class StandardSingleIntent
+    {
+        private static readonly MethodInfo CreateRegistration = typeof(StandardSingleIntent)
+            .GetMethod(nameof(CreateTyped), BindingFlags.Static | BindingFlags.NonPublic);
+
+        internal static IStandardIntentRegistration For(Type payload) =>
+            (IStandardIntentRegistration)CreateRegistration.MakeGenericMethod(payload).Invoke(null, null);
+
+        private static IStandardIntentRegistration CreateTyped<T>()
+        {
+            IntentId.TryCreate(0x434F434F494E544EUL, HostBindingIds.Hash(typeof(T)), out var id);
+            bool contract = typeof(IIntentContract).IsAssignableFrom(typeof(T));
+            return new HostIntentRegistration<T, IntentPassThrough<T>, IntentPassThroughFactory<T>>(id,
+                contract ? int.MaxValue : 1, 1);
+        }
+
+    }
+    #endregion
+
+    #region Public API
     /// <summary>声明项目 Intent 的归并器、单步贡献容量和语义指纹。每个 Host 启动时创建独立归并器。</summary>
     /// <typeparam name="TIntent">参与归并的项目输入类型。</typeparam>
     /// <typeparam name="TReducer">接收同类输入贡献的归并器类型。</typeparam>
@@ -32,8 +54,6 @@ namespace CoCoFlow.Runtime.StateGraph
         where TReducer : unmanaged, IIntentReducer<TIntent>
         where TFactory : IIntentReducerFactory<TIntent, TReducer>, new()
     {
-        #region Public API
-
         /// <summary>归并器消费的载荷类型。</summary>
         public Type IntentType => typeof(TIntent);
 
@@ -51,10 +71,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _maxContributions = maxContributions;
             _fingerprint = semanticFingerprint;
         }
-
-        #endregion
-
-        #region Internal Logic
 
         private readonly int _maxContributions;
         private readonly ulong _fingerprint;
@@ -97,24 +113,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 return builder.TryBindIntentSource(hostSourceIndex, source, out diagnostic);
             }
         }
-
-        #endregion
     }
-
-    /// <summary>为单来源 Intent 创建默认的透传归并注册。</summary>
-    internal static class StandardSingleIntent
-    {
-        private static readonly MethodInfo CreateRegistration = typeof(StandardSingleIntent)
-            .GetMethod(nameof(CreateTyped), BindingFlags.Static | BindingFlags.NonPublic);
-
-        internal static IStandardIntentRegistration For(Type payload) =>
-            (IStandardIntentRegistration)CreateRegistration.MakeGenericMethod(payload).Invoke(null, null);
-
-        private static IStandardIntentRegistration CreateTyped<T>()
-        {
-            IntentId.TryCreate(0x434F434F494E544EUL, HostBindingIds.Hash(typeof(T)), out var id);
-            return new HostIntentRegistration<T, IntentPassThrough<T>, IntentPassThroughFactory<T>>(id, 1, 1);
-        }
-
-    }
+    #endregion
 }

@@ -3,6 +3,7 @@
     "rootNamespace": "CoCoFlow.Tests.StateGraph",
     "references": [
         "Unity.Cinemachine",
+        "Unity.Mathematics",
         "CoCoFlow.Runtime.Camera",
         "CoCoFlow.Runtime.Camera.Contracts",
         "CoCoFlow.Tests.GameplayBinding.Contracts",

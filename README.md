@@ -40,7 +40,7 @@ runtime ownership.
 
 - Each Layer can bind one optional `AnyStateLogic`. It updates after the
   ordinary active path and takes transition priority when its request is eligible.
-  It keeps the complete Config/Memory/Intent/Operation and mailbox surface,
+  It keeps the complete Config/Memory/Intent/Operation and event surface,
   including existing transaction and restore rules. Its Memory survives leaf
   changes; re-entering the current leaf resets that leaf's Activation, Memory and
   clock while preserving its ancestors and AnyState. Authors can request this
@@ -90,9 +90,9 @@ the older `Runtime/Core/*.cs` EventBus, Services, and Context facilities.
 ## Core flow
 
 ```text
-Host-local Intent sources       External struct events
+Ordered Intent sources          CoCoEventBus.Publish
           ↓                               ↓
-      IntentFrame                  Adapter → Inbox batch
+      IntentFrame                Sealed events → OnEvent
           └──────────────┬────────────────┘
                Layered StateGraph Step
                         ↓
@@ -102,7 +102,7 @@ Host-local Intent sources       External struct events
                         ↓
                     Atomic commit
                         ├─ committed ContextFrame
-                        ├─ Event Outbox + Trace
+                        ├─ Committed events + Trace
                         └─ Temporal / persistence projection
 ```
 
@@ -110,8 +110,10 @@ Each actor owns its runtime state. StateLogic reads immutable Tick input,
 updates activation Memory, writes declared Operations, and stages
 outgoing events. The Host validates bindings before
 start, stages one candidate tick, and either commits the full actor transaction
-or keeps the previous authority unchanged. Cross-object effects leave through
-the committed Event Outbox rather than direct state callbacks.
+or keeps the previous authority unchanged. `CoCoEventBus.Publish` delivers
+immediately in independent scripts and after commit in Logic and Operators.
+See [0.4.12 bindings](Docs/StateGraphRuntime.md#standard-binding-startup)
+and [directed replies](Docs/StateGraphRuntime.md#directed-replies).
 
 Temporal restore is same-session and exact-layout. Durable save data is a
 separate Persistence schema; the two are intentionally not the same wire

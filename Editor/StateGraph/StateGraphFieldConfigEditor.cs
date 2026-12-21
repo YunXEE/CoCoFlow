@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 using System.Linq;
 using CoCoFlow.Runtime.StateGraph;
 using UnityEditor;
@@ -111,11 +110,13 @@ namespace CoCoFlow.Editor.StateGraph
             internal float GetHeight(string path, Type type, object value)
             {
                 if (!StateFields.IsConfigType(type)) return Line * 2;
+                if (value == null) return Line;
+                type = Nullable.GetUnderlyingType(type) ?? type;
                 if (StateFields.ConfigElementType(type) != null)
-                    return value == null || !Expanded(path) ? Line :
+                    return !Expanded(path) ? Line :
                         Line + Gap + GetList(path, type, (IList)value).GetHeight();
                 if (!StateFields.IsConfigScalar(type))
-                    return !Expanded(path) ? Line : Line + type.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                    return !Expanded(path) ? Line : Line + StateFields.ConfigMembers(type)
                         .Sum(field => Gap + GetHeight(path + "." + field.Name, field.FieldType, field.GetValue(value)));
                 return _inputs.TryGetValue(path, out var input) && input.Error != null ? Line * 3 + Gap : Line;
             }
@@ -128,15 +129,25 @@ namespace CoCoFlow.Editor.StateGraph
                     return value;
                 }
                 var row = new Rect(position.x, position.y, position.width, Line);
-                if (StateFields.ConfigElementType(type) != null)
+                if (!type.IsValueType || Nullable.GetUnderlyingType(type) != null)
                 {
+                    type = Nullable.GetUnderlyingType(type) ?? type;
                     if (value == null)
                     {
-                        Rect button = EditorGUI.PrefixLabel(row, label);
-                        if (!GUI.Button(button, "Initialize", EditorStyles.miniButton)) return null;
+                        if (!GUI.Button(EditorGUI.PrefixLabel(row, label), "null · Initialize", EditorStyles.miniButton)) return null;
                         Changed = StructureChanged = true;
-                        return StateFields.CreateConfigCollection(type, 0);
+                        return type == typeof(string) ? string.Empty : StateFields.ConfigElementType(type) != null
+                            ? StateFields.CreateConfigCollection(type, 0) : Activator.CreateInstance(type);
                     }
+                    row.width -= 42;
+                    if (GUI.Button(new Rect(row.xMax + 2, row.y, 40, Line), "null", EditorStyles.miniButton))
+                    {
+                        Changed = StructureChanged = true;
+                        return null;
+                    }
+                }
+                if (StateFields.ConfigElementType(type) != null)
+                {
                     var items = (IList)value;
                     row.width -= 35;
                     _expanded[path] = EditorGUI.Foldout(row, Expanded(path), label, true);
@@ -151,7 +162,7 @@ namespace CoCoFlow.Editor.StateGraph
                     _expanded[path] = EditorGUI.Foldout(row, Expanded(path), label, true);
                     if (!Expanded(path)) return value;
                     float y = row.yMax + Gap;
-                    foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                    foreach (var field in StateFields.ConfigMembers(type))
                     {
                         string child = path + "." + field.Name;
                         object current = field.GetValue(value);
@@ -240,9 +251,9 @@ namespace CoCoFlow.Editor.StateGraph
             private static object InitializeNewElement(Type type, object value)
             {
                 if (type == typeof(string)) return value ?? string.Empty;
-                if (StateFields.IsConfigScalar(type)) return value;
+                if (value == null || StateFields.IsConfigScalar(type) || StateFields.ConfigElementType(type) != null) return value;
 
-                foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+                foreach (var field in StateFields.ConfigMembers(type))
                     field.SetValue(value, InitializeNewElement(field.FieldType, field.GetValue(value)));
                 return value;
             }

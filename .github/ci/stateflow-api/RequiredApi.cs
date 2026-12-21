@@ -10,7 +10,7 @@ using UnityEngine;
 // 此样例模拟引用 Unity 程序集的项目组件，编译 Host 生命周期、Operator 和事件接口的真实调用。
 namespace CoCoFlow.CI
 {
-    /// <summary>模拟场景组件向 Host 提供一份玩家输入快照。</summary>
+    #region Internal Logic
     internal sealed class ExternalInputSource : MonoBehaviour, IIntentFrameSource<InputIntentContract>
     {
         bool IIntentFrameSource<InputIntentContract>.TrySample(in TickFrame tick, out InputIntentContract intent)
@@ -20,7 +20,6 @@ namespace CoCoFlow.CI
         }
     }
 
-    /// <summary>模拟以托管字符串作为 Intent 载荷的自定义输入来源。</summary>
     internal sealed class ExternalManagedIntent : IIntentFrameSource<string>
     {
         bool IIntentFrameSource<string>.TrySample(in TickFrame tick, out string intent)
@@ -30,21 +29,47 @@ namespace CoCoFlow.CI
         }
     }
 
-    /// <summary>验证项目实现可用已声明的输入、结果槽和出件目标执行图的一步。</summary>
+    internal sealed partial class ExternalIntent : MonoBehaviour, IExternalIntent
+    {
+        private void Sample()
+        {
+            Hit = new ExternalHit { Skill = "青禾", Tags = new List<string> { "火", "", "火" } };
+            Targets = new[] { 7, 9 };
+        }
+    }
+
+    internal sealed partial class ExternalMover : MonoBehaviour, IExternalOperation,
+        IHostTemporalRestoreOperator, IHostPersistenceRestoreOperator
+    {
+        private struct State { public ExternalHit? LastHit; }
+
+        private void Execute(float deltaTime, ref State state)
+        {
+            state.LastHit = Hit;
+            if (Hit is ExternalHit hit) CoCoEventBus.Publish(hit);
+        }
+
+        private void Restore(in State state) => Hit = state.LastHit;
+    }
+
+    internal sealed partial class ExternalPreview : MonoBehaviour, IExternalOperation
+    {
+        private void Execute(float deltaTime) => _ = Targets;
+    }
+
     internal sealed class ExternalOperator : IOperator
     {
         [OperatorDefinition]
-        private static HostOperatorDefinition Define => Definition(default, default, default, default, default);
+        private static HostOperatorDefinition Define => Definition(default, default, default);
 
         OperatorDescriptor IOperator.Descriptor => Define.Descriptor;
 
         private static HostOperatorDefinition Definition(OperatorId id,
-            StateBlockId block, StateSlotId slot, EventTypeId type, EventDomainId domain)
+            StateBlockId block, StateSlotId slot)
         {
             var builder = new HostOperatorBuilder();
             OperationRequirement operation = builder.Require<IExternalOperation>();
             builder.OwnOutcome(block, slot, ContextProjection.Temporal, ContextRestorePolicy.Stored, 0, 1);
-            EventOutboxRequirement output = builder.Emit<int>(type, domain, 98);
             return builder.Freeze<ExternalOperator>(id);
         }
 
@@ -61,7 +86,6 @@ namespace CoCoFlow.CI
         }
     }
 
-    /// <summary>项目声明双来源整数输入，分别为每个 Host 创建归并器。</summary>
     internal sealed class ExternalTwoSources : HostIntentRegistration<int, ExternalReducer, ExternalReducerFactory>
     {
         public ExternalTwoSources() : base(CreateId(), 2, 902) { }
@@ -83,7 +107,6 @@ namespace CoCoFlow.CI
         public ExternalReducer Create(GraphInstanceId graphInstanceId) => default;
     }
 
-    /// <summary>项目可在不同恢复入口同步读取同一个类型化槽。</summary>
     internal sealed class ExternalRestore : MonoBehaviour, IHostRestoreBinding, IHostPersistenceRestoreOperator, IHostTemporalRestoreOperator
     {
         public OperatorDescriptor Descriptor { get; private set; }
@@ -105,10 +128,8 @@ namespace CoCoFlow.CI
         }
     }
 
-    /// <summary>从包外编译 Host、Provider、Operator 和项目挂载组件的实际调用。</summary>
     internal static class RequiredApi
     {
-        /// <summary>为编译样例保留手动 Host 步进的参数及返回合同。</summary>
         private delegate bool HostStep(double deltaTime, out CoCoDiagnostic diagnostic);
 
         internal static void HostLifecycle(StateGraphHost host)
@@ -155,15 +176,6 @@ namespace CoCoFlow.CI
             InboxEnqueueResult result = host.TryEnqueueLocal(in packet);
         }
 
-        internal static void WriteOperatorEvent(OperatorExecutionContext context,
-            EventTypeId type, EventDomainId domain, EventOutboxTarget target, int payload)
-        {
-            if (EventOutboxRequirement.TryCreate<int>(type, domain, 1, out var requirement, out _))
-            {
-                EventOutboxWriteResult written = context.EventOutbox.TryWrite(requirement, target, in payload);
-            }
-        }
-
         internal static void ReadIntent<TIntent>(IIntentFrame frame, IntentHandle<TIntent> handle)
         {
             bool present = frame.IsPresent(handle);
@@ -179,4 +191,5 @@ namespace CoCoFlow.CI
             bool installed = HostProjectBindings.TryInstall(standard, out _);
         }
     }
+    #endregion
 }

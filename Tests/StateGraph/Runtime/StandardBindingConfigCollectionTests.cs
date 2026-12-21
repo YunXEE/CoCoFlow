@@ -43,15 +43,41 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(literal, logic.Clip.Key);
             CollectionAssert.AreEqual(new[] { literal, "" }, logic.Names);
             CollectionAssert.AreEqual(new[] { "", literal }, logic.Aliases);
-            string[] existing = config.Values.ToArray();
-            Assert.Throws<ArgumentException>(() => config.Set(nameof(logic.ClipKey), null));
-            CollectionAssert.AreEqual(existing, config.Values);
+            config.Set(nameof(logic.ClipKey), null);
+            config.Set(nameof(logic.Names), null);
+            config.Set(nameof(logic.Aliases), new List<string>());
+            config.Apply(logic);
+            Assert.IsNull(logic.ClipKey);
+            Assert.IsNull(logic.Names);
+            Assert.IsEmpty(logic.Aliases);
 
             var defaults = new ConfigCollectionProbeLogic();
             new FieldConfig().Apply(defaults);
             Assert.AreEqual("Idle", defaults.ClipKey);
             CollectionAssert.AreEqual(new[] { "", "" }, StateFields.CreateConfigCollection(typeof(string[]), 2));
             CollectionAssert.AreEqual(new[] { "", "" }, StateFields.CreateConfigCollection(typeof(List<string>), 2));
+        }
+
+        [Test]
+        public void ConfigRestoresNullableStructAndNestedListsInAnyEntryOrder()
+        {
+            var clip = new ClipReference { Key = "青禾=出手", Tags = new List<string> { "火", "", null, "火" } };
+            var config = new FieldConfig();
+            config.Set("LastClip", clip);
+            config.Set("Clips", new List<ClipReference> { clip, new ClipReference { Scale = 0 } });
+            config.Values = config.Values.Reverse().ToArray();
+            var logic = new ConfigCollectionProbeLogic();
+            config.Apply(logic);
+            Assert.AreEqual(clip.Key, logic.LastClip.Value.Key);
+            Assert.IsNull(logic.LastClip.Value.Scale);
+            Assert.AreEqual(0, logic.Clips[1].Scale);
+            Assert.IsNull(logic.Clips[1].Tags);
+            logic.Clips[0].Tags.Clear();
+            CollectionAssert.AreEqual(clip.Tags, logic.LastClip.Value.Tags);
+            config.Set("LastClip", null);
+            config.Apply(logic);
+            Assert.IsNull(logic.LastClip);
+            CollectionAssert.AreEqual(clip.Tags, logic.Clips[0].Tags);
         }
 
         [TestCase(0)]
@@ -94,6 +120,8 @@ namespace CoCoFlow.Tests.StateGraph
             CollectionAssert.AreEqual(valid, config.Values);
         }
 
+        [TestCase("Speed.$null=1")]
+        [TestCase("ClipKey.$null=0")]
         [TestCase("Windows.$count=-1")]
         [TestCase("Windows.$count=invalid")]
         [TestCase("Windows[5].startSeconds=1")]
@@ -115,7 +143,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void LegacyLeavesDefaultsAndFrozenCollectionCopiesRemainCompatible()
+        public void UnwrittenFieldsKeepDefaultsAndFrozenCollectionsOwnTheirContents()
         {
             var config = new FieldConfig { Values = new[] { "Speed=2.5", "Window.startSeconds=0.25" } };
             var logic = new ConfigCollectionProbeLogic();

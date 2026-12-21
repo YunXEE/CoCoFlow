@@ -89,7 +89,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         public HostTestIntentReducer Create(GraphInstanceId graphInstanceId) => default;
     }
 
-    public interface IHostTestDiscreteSection : IOperation
+    public interface IHostTestDiscreteSection : IOperation<Discrete>
     {
         int Value { get; }
     }
@@ -135,7 +135,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         StateLogic,
         IStateEnter,
         IStateUpdate,
-        IStateExit
+        IStateExit, ICoCoEventListener<HostTestEvent>
     {
         private static readonly Dictionary<GraphInstanceId, int> EventByInstance =
             new Dictionary<GraphInstanceId, int>();
@@ -203,6 +203,14 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             EnterCount++;
         }
 
+        public void OnEvent(in HostTestEvent payload)
+        {
+            EventCount++;
+            LastEventValue = payload.Value;
+            if (_graphInstanceId.IsValid)
+                EventByInstance[_graphInstanceId] = payload.Value;
+        }
+
         public void Update(StateExecutionContext context)
         {
             UpdateCount++;
@@ -224,17 +232,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             {
                 MemoryByInstance[_graphInstanceId] = memory.Value;
             }
-            if (context.Inbox.TryGetBatch<HostTestEvent>(out var batch))
-            {
-                for (int index = 0; batch.TryRead(index, out HostTestEvent payload); index++)
-                {
-                    EventCount++;
-                    LastEventValue = payload.Value;
-                    if (_graphInstanceId.IsValid)
-                        EventByInstance[_graphInstanceId] = payload.Value;
-                }
-            }
-
             UpdateCallback?.Invoke();
         }
 

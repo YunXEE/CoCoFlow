@@ -5,6 +5,8 @@ using System;
 // 构造诊断只生成结果值。调用方需要记录日志时，由调用方决定何时输出。
 namespace CoCoFlow.Runtime.Core
 {
+    #region Public API
+
     /// <summary>诊断所属的领域。</summary>
     public enum CoCoDiagnosticDomain
     {
@@ -85,7 +87,6 @@ namespace CoCoFlow.Runtime.Core
         NonLeafTransitionEndpoint = 50,
         DuplicateTransitionPriority = 51,
         MissingActionProgressProvider = 52,
-        ActivePathOperationOverlap = 53,
         InvalidOperatorDescriptor = 54,
         MissingOperatorBinding = 55,
         OutcomeOwnershipConflict = 56,
@@ -171,8 +172,6 @@ namespace CoCoFlow.Runtime.Core
     /// <summary>记录操作的诊断结果，构造时不会写日志。</summary>
     public readonly struct CoCoDiagnostic : IEquatable<CoCoDiagnostic>
     {
-        #region Public API
-
         public static CoCoDiagnostic None => default;
 
         public CoCoDiagnosticDomain Domain { get; }

@@ -6,12 +6,11 @@ using CoCoFlow.Runtime.Core;
 // Host 驱动每个实例的回调、选边与候选记忆，并在 Operator 和 Context 都准备好后决定提交。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>标记实例步进失败的阶段与诊断，供 Host 决定是否继续。</summary>
     public readonly struct RuntimeFault : IEquatable<RuntimeFault>
     {
-
-        #region Public API
-
         /// <summary>与本次操作关联的诊断。</summary>
         public CoCoDiagnostic Diagnostic { get; }
         /// <summary>已锁存运行时故障时为真。</summary>
@@ -37,16 +36,10 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <param name="right">右侧比较值。</param>
         public static bool operator !=(RuntimeFault left, RuntimeFault right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal RuntimeFault(CoCoDiagnostic diagnostic)
         {
             Diagnostic = diagnostic;
         }
-
-        #endregion
     }
 
     /// <summary>以从根到当前叶的顺序公开本层活动节点。</summary>
@@ -61,8 +54,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int Count => _runtime.GetCommittedPathCount(_layerIndex);
         /// <summary>当前活动路径的叶节点。</summary>
         public StateId ActiveLeaf => _runtime.GetCommittedLeafId(_layerIndex);
-
-        #region Public API
 
         /// <summary>读取当前提交路径上给定深度的状态。</summary>
         /// <param name="index">从根向叶计算的零基深度。</param>
@@ -88,8 +79,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public StateId Current => _path[_index];
             object IEnumerator.Current => Current;
 
-            #region Public API
-
             /// <summary>前进到下一个活动节点，还有可读节点时返回 true。</summary>
             /// <returns>成功移动到另一个活动节点时为真。</returns>
             public bool MoveNext() => ++_index < _path.Count;
@@ -100,22 +89,12 @@ namespace CoCoFlow.Runtime.StateGraph
             {
             }
 
-            #endregion
-
-            #region Internal Logic
-
             internal Enumerator(ActivePath path)
             {
                 _path = path;
                 _index = -1;
             }
-
-            #endregion
         }
-
-        #endregion
-
-        #region Internal Logic
 
         internal ActivePath(StateGraphInstance runtime, int layerIndex, LayerId layerId)
         {
@@ -123,11 +102,12 @@ namespace CoCoFlow.Runtime.StateGraph
             _layerIndex = layerIndex;
             LayerId = layerId;
         }
-
-        #endregion
     }
 
-    /// <summary>标识一次尚待 Host 决定的图步进及其候选输出。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal readonly struct StagedGraphStep : IEquatable<StagedGraphStep>
     {
         private readonly StateGraphInstance _runtime;
@@ -167,7 +147,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(StagedGraphStep left, StagedGraphStep right) => !left.Equals(right);
     }
 
-    /// <summary>保存已校验待提交的图候选，保持其与具体实例和代次的关联。</summary>
     internal readonly struct PreparedGraphCommit
     {
         private readonly StateGraphInstance _runtime;
@@ -195,7 +174,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>保存重建活动路径、记忆和时钟所需的图恢复状态。</summary>
     internal readonly struct StateGraphRestoreState
     {
         internal StateGraphRestoreState(
@@ -231,7 +209,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool IsValid { get; }
     }
 
-    /// <summary>让实例事务在同一屏障准备、提交或取消 Context。</summary>
     internal interface IStateGraphContextRuntime
     {
         bool TryBeginGraphCapture(
@@ -280,7 +257,6 @@ namespace CoCoFlow.Runtime.StateGraph
             out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>绑定已准备的图恢复候选，供 Host 确认或撤销。</summary>
     internal readonly struct PreparedGraphRestore
     {
         private readonly StateGraphInstance _runtime;
@@ -309,13 +285,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _runtime != null && _runtime.CancelPreparedRestore(_token);
     }
 
-    /// <summary>允许整步持有者在发布候选前确认其仍可提交。</summary>
     internal interface IStateGraphCommitGuard
     {
         bool IsCommitCancellationRequested { get; }
     }
 
-    /// <summary>关联一次时间恢复所需要的图和 Context 候选。</summary>
     internal readonly struct PreparedTemporalRecovery
     {
         private readonly StateGraphInstance _runtime;
@@ -343,7 +317,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _runtime.CancelTemporalRecovery(_token);
     }
 
-    /// <summary>为一个实例维护图层、激活记忆和候选步进，并在整步决定后发布结果。</summary>
     internal sealed class StateGraphInstance : IDisposable, IStateTransitionRequests
     {
         bool IStateTransitionRequests.TryGetStateLogicType(
@@ -375,8 +348,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly InstanceClock _clock;
         private readonly object _transitionHandleOwner;
         private readonly LayerRuntime[] _layers;
-        private StateEventInbox _eventInbox;
-        private IStateEventOutbox _eventOutbox;
+        private StateEvents _events;
 
         private readonly ActivePath[] _activePaths;
         private readonly StateCallbackOperationLease _stateCallbackOperationLease;
@@ -403,11 +375,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private bool _disposeRequested;
         private bool _isDisposed;
 
-        internal void AttachEvents(StateEventInbox inbox, IStateEventOutbox outbox)
-        {
-            _eventInbox = inbox;
-            _eventOutbox = outbox;
-        }
+        internal void AttachEvents(StateEvents events) => _events = events;
 
         private StateGraphInstance(
             CompiledStateGraph graph,
@@ -1333,7 +1301,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal void CommitPreparedStepNoFail()
         {
-
             _finalizedOperationFrame.CommitPreparedNoFail();
 
             for (int layerIndex = 0; layerIndex < _layers.Length; layerIndex++)
@@ -1829,7 +1796,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 if (layer.Compiled.HasAnyState)
                 {
-
                     StateRuntime anyState = layer.States[layer.Compiled.AnyStateIndex];
                     anyState.CandidateLocalSeconds += tickFrame.DeltaTime;
                     if (!InvokeState(
@@ -1958,7 +1924,6 @@ namespace CoCoFlow.Runtime.StateGraph
             bool contextHasError;
             try
             {
-                stateContext.AttachEvents(_eventInbox, _eventOutbox);
                 stateContext.Prepare(
                     this,
                     state.CandidateMemory,
@@ -1980,6 +1945,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     state.CandidateActionProgress,
                     canRequestTransition,
                     state.Compiled.Descriptor.ProvidesActionProgress);
+                using var scope = new CoCoEventBus.Scope(_events);
                 state.PropertyBindings.Refresh(intents);
                 (state.CandidateMemory as IFieldMemory)?.Load(state.Logic);
                 _executingLayerIndex = layerIndex;
@@ -1991,6 +1957,7 @@ namespace CoCoFlow.Runtime.StateGraph
                         ((IStateEnter)state.Logic).OnEnter(stateContext);
                         break;
                     case StateCallbackPhase.Update:
+                        _events?.Deliver(state.Logic);
                         ((IStateUpdate)state.Logic).Update(stateContext);
                         break;
                     case StateCallbackPhase.Exit:
@@ -2545,7 +2512,6 @@ namespace CoCoFlow.Runtime.StateGraph
                         return false;
                     }
                 }
-
             }
 
             diagnostic = CoCoDiagnostic.None;
@@ -2826,7 +2792,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoDiagnosticCode code,
             string message) => CoCoDiagnostic.Error(domain, code, message);
 
-        /// <summary>保存单个运行层的活动路径和转换请求，供该层步进与仲裁使用。</summary>
         private sealed class LayerRuntime
         {
             public LayerRuntime(
@@ -2853,7 +2818,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public TransitionId CandidateWinnerTransitionId { get; set; }
         }
 
-        /// <summary>保存节点的 Logic、激活记忆与本次回调所需的运行数据。</summary>
         private sealed class StateRuntime
         {
             private bool _committedUsesMemory1;
@@ -2976,7 +2940,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        /// <summary>区分实例正在调用的进入、更新或退出阶段。</summary>
         private enum StateCallbackPhase
         {
             Enter = 1,
@@ -2984,4 +2947,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Exit = 3
         }
     }
+
+    #endregion
 }

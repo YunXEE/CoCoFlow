@@ -68,29 +68,6 @@ namespace CoCoFlow.Tests.StateGraph
             TemporalHostMemoryStateBinding.Reset();
         }
 
-#if UNITY_EDITOR
-        [Test]
-        public void CurrentGraphRestoresTickTwoFromThePreviouslyCapturedSlot()
-        {
-            const string slot = "Packages/com.yunxee.cocoflow/Tests/StateGraph/Runtime/Legacy/LegacySave.json";
-            var save = UnityEditor.AssetDatabase.LoadAssetAtPath<TextAsset>(slot);
-            var scenario = Track(TemporalHostTestHarness.Create(historyCapacity: 3, withDurableProjection: true));
-            SetField(scenario.Asset, "graphId", new SerializedId128(3916367682240073490UL, 10913725610826399969UL));
-            AttachPersistence(scenario, StableEntityId);
-            Require(scenario.Host.TryStart(out var start), start);
-            StepWithActorValue(scenario, 99);
-            File.WriteAllBytes(PersistenceFileStore.GetSaveFilePath(0), save.bytes);
-            Assert.That(PersistenceSaveLoadSystem.LoadGame(0), Is.True);
-            Assert.That(scenario.Binding.Value, Is.EqualTo(20));
-            Assert.That(scenario.Host.CurrentContext.Header.TickFrame.Tick.Value, Is.EqualTo(2));
-            Assert.That(scenario.Host.ActivePaths[0].ActiveLeaf, Is.EqualTo(scenario.Ids.StateId));
-            Require(scenario.Host.TryStep(0.1d, out var step), step);
-            Assert.That(scenario.Host.CurrentContext.Header.TickFrame.Tick.Value, Is.EqualTo(3));
-            Assert.That(TemporalHostTestHarness.ReadActorValue(scenario.Host.CurrentContext,
-                scenario.Ids.ActorStateSlotId), Is.EqualTo(20));
-        }
-#endif
-
         [Test]
         public void SaveGameLoadsDurableContextIntoSiblingAndReseedsHistory()
         {

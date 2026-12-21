@@ -661,8 +661,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion,
                 fingerprint,
                 ids.Graph,
-                layers,
-                Array.Empty<EventToIntentDeclarationSource>());
+                layers);
 
         private static StateSource State(
             StateId stateId,

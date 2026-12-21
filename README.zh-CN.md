@@ -37,7 +37,7 @@ StateGraph、事务式 Context 提交、Temporal 恢复和显式 Runtime ownersh
 ## 0.4.6 功能概览
 
 - 每个 Layer 可绑定一个 `AnyStateLogic`，在普通活跃枝之后执行，
-  请求的转移满足条件时优先。保留完整 Config/Memory/Intent/Operation 和邮箱
+  请求的转移满足条件时优先。保留完整 Config/Memory/Intent/Operation 和事件
   能力，沿用事务与恢复规则。AnyState Memory 跨换叶保留；重入当前叶只重置
   该叶的 Activation、Memory 和时钟，祖先与 AnyState 保持，作者可每 Tick 请求。
   见 [Runtime 契约](Docs/StateGraphRuntime.md#anystate-one-persistent-logic-per-layer)
@@ -79,9 +79,9 @@ Core Engine 的成熟声明不包含 StateGraph Editor，也不包含
 ## Core Flow
 
 ```text
-Host-local Intent sources       External struct events
+Ordered Intent sources          CoCoEventBus.Publish
           ↓                               ↓
-      IntentFrame                  Adapter → Inbox batch
+      IntentFrame                Sealed events → OnEvent
           └──────────────┬────────────────┘
                Layered StateGraph Step
                         ↓
@@ -91,14 +91,16 @@ Host-local Intent sources       External struct events
                         ↓
                     原子提交
                         ├─ committed ContextFrame
-                        ├─ Event Outbox + Trace
+                        ├─ Committed events + Trace
                         └─ Temporal / persistence projection
 ```
 
 每个 Actor 独占自己的 Runtime 状态。StateLogic 读取不可变的 Tick 输入，更新激活
-Memory，写入已声明的 Operation，并暂存待发送事件。Host 在启动前校验 binding，每次只暂存一个候选 Tick；整个
-Actor 事务要么一起提交，要么继续保留上一份权威状态。跨对象副作用只从已提交的 Event
-Outbox 离开，不通过直接 State callback 传播。
+Memory，写入已声明的 Operation，并暂存待发送事件。Host 在启动前校验绑定。
+普通脚本独立调用 `CoCoEventBus.Publish` 时即时发布。Logic 和执行器调用时，
+Host 在整个 Actor 事务提交后按序发布，取消时保留上次提交的状态。
+参见 [0.4.12 绑定方式](Docs/StateGraphRuntime.md#standard-binding-startup)
+和[定向回信](Docs/StateGraphRuntime.md#directed-replies)。
 
 Temporal Restore 是同会话、精确 Layout 的恢复。持久化存档使用独立的 Persistence
 Schema；两者不是同一种 Wire Format。

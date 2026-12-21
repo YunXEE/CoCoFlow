@@ -1,11 +1,10 @@
 using System;
 using UnityEngine;
-using UnityEngine.Scripting.APIUpdating;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
     /// <summary>实体在 Host 中的生命周期阶段。</summary>
-    [MovedFrom(true, sourceNamespace: "CoCoFlow.Runtime.Core", sourceAssembly: "CoCoFlow.Runtime.Core", sourceClassName: "CoCoLifecycleState")]
     public enum EntityLifecycleState
     {
         /// <summary>尚未建立实体生命周期。</summary>
@@ -25,12 +24,9 @@ namespace CoCoFlow.Runtime.StateGraph
     }
 
     /// <summary>保存并校验实体的生命周期迁移。</summary>
-    [MovedFrom(true, sourceNamespace: "CoCoFlow.Runtime.Core", sourceAssembly: "CoCoFlow.Runtime.Core", sourceClassName: "CoCoLifecycleContext")]
     [Serializable]
     public class LifecycleContext
     {
-        #region Public API
-
         /// <summary>当前生命周期阶段。</summary>
         public EntityLifecycleState State => state;
 
@@ -90,12 +86,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
 
-        #endregion
-
-        #region Internal Logic
-
         [SerializeField] private EntityLifecycleState state = EntityLifecycleState.Uninitialized;
-
-        #endregion
     }
+    #endregion
 }

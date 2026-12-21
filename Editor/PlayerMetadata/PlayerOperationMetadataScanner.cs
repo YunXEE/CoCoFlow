@@ -8,6 +8,7 @@ using CoCoFlow.Runtime.StateGraph;
 // Player 构建前扫描玩法类型和已生成的 Operation 视图，提供链接器所需的保留条目。
 namespace CoCoFlow.Editor.PlayerMetadata
 {
+    #region Public API
     /// <summary>将反射取得的类型名转换成 Player 链接器可识别的拼写。</summary>
     public static class PlayerOperationMetadataNaming
     {
@@ -56,9 +57,6 @@ namespace CoCoFlow.Editor.PlayerMetadata
     /// <summary>从指定的项目程序集和操作声明收集 Player 构建所需的元数据。</summary>
     public sealed class PlayerOperationMetadataScanner : MarshalByRefObject
     {
-
-        #region Public API
-
         /// <summary>扫描提供的程序集并按程序集和类型名输出已去重的保留项，同时返回加载或声明错误。</summary>
         public PlayerOperationMetadataResult Scan(
             string assemblyDirectory,
@@ -168,7 +166,7 @@ namespace CoCoFlow.Editor.PlayerMetadata
                 CollectStandardBindingMetadata(type, entries);
                 if (type == null ||
                     !type.IsInterface ||
-                    type == typeof(IOperation) ||
+                    type == typeof(IOperation) || type == typeof(IOperation<>) ||
                     !typeof(IOperation).IsAssignableFrom(type))
                 {
                     continue;
@@ -208,9 +206,25 @@ namespace CoCoFlow.Editor.PlayerMetadata
             Type type,
             IDictionary<string, PlayerOperationMetadataEntry> entries)
         {
-            if (type == null || !type.IsClass) return;
+            if (type == null || type.ContainsGenericParameters) return;
+            if (type.IsInterface && type != typeof(IIntentContract) && typeof(IIntentContract).IsAssignableFrom(type))
+            {
+                AddEntry(type, "all", entries);
+                var inputs = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var property in type.GetProperties())
+                    CollectValueTypes(property.PropertyType, entries, inputs);
+                return;
+            }
+            if (!type.IsClass) return;
+            HashSet<string> visited = null;
+            foreach (var contract in type.GetInterfaces())
+                if (contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(ICoCoEventListener<>))
+                    CollectValueTypes(contract.GetGenericArguments()[0], entries,
+                        visited ??= new HashSet<string>(StringComparer.Ordinal));
             if (typeof(IOperator).IsAssignableFrom(type))
             {
+                CollectValueTypes(type.GetNestedType("State", BindingFlags.Public | BindingFlags.NonPublic),
+                    entries, visited ??= new HashSet<string>(StringComparer.Ordinal));
                 foreach (var property in type.GetProperties(BindingFlags.Static | BindingFlags.Public |
                              BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                     if (property.IsDefined(typeof(OperatorDefinitionAttribute), false)) AddEntry(type, "all", entries);
@@ -221,7 +235,7 @@ namespace CoCoFlow.Editor.PlayerMetadata
             }
 
             AddEntry(type, "all", entries);
-            var visited = new HashSet<string>(StringComparer.Ordinal);
+            visited ??= new HashSet<string>(StringComparer.Ordinal);
             foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
                 if (field.IsDefined(typeof(StateConfigAttribute), false) ||
@@ -241,6 +255,8 @@ namespace CoCoFlow.Editor.PlayerMetadata
             {
                 return;
             }
+
+            while (type.IsArray) type = type.GetElementType();
 
             if (type.IsGenericType)
             {

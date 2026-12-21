@@ -314,7 +314,7 @@ namespace CoCoFlow.Tests.StateGraph
             AssertInvalidSection<IEventSection>();
             AssertInvalidSection<IIndexerSection>();
             AssertInvalidSection<IReferenceSection>();
-            AssertInvalidSection<IStringSection>();
+            Assert.IsTrue(OperationShape.TryCreate(typeof(IStringSection), out _, out _));
             AssertInvalidSection<IRefReturnSection>();
         }
 
@@ -381,6 +381,7 @@ namespace CoCoFlow.Tests.StateGraph
                 _writer.Write(field, value);
             public void Write(OperationDescriptor operation, int index, ReadOnlySpan<byte> bytes) =>
                 Assert.IsTrue(_writer.WriteField(OperationWriteRank.Base, operation, index, bytes));
+            public void WriteData(OperationDescriptor operation, int index, object value) => Assert.Fail();
             public void Enable<T>() where T : class, IOperation
             {
                 _registry.TryResolveTypedHandle(out OperationHandle<T> handle);
@@ -538,6 +539,51 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(1UL, attack.Header.OperationSequence.Value);
             Assert.IsTrue(finalized.Commit());
             Assert.IsFalse(frame.TryBegin(CreateTickFrame(5UL, 1UL, 6UL), out _));
+        }
+
+        public interface IListCommand : IOperation<Discrete>
+        {
+            List<string> Labels { get; set; }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void NullYieldsToTheLeafButEmptyListWinsAndLastNullDisablesDiscrete(bool empty)
+        {
+            var builder = new OperationRegistryBuilder();
+            Assert.IsTrue(builder.TryRegister(CreateSectionId(91, 1), Mode.Discrete,
+                new GeneratedOperationViewFactory<IListCommand>(), out var requirement, out _));
+            Assert.IsTrue(builder.TryFreeze(CreateLayoutId(91, 2), out var registry, out _));
+            Assert.IsTrue(OperationFrame.TryCreate(registry, CreateGraphInstanceId(91),
+                new[] { requirement }, out var frame, out _));
+            Assert.IsTrue(registry.TryResolve(requirement, out OperationHandle<IListCommand> handle));
+            Assert.IsTrue(frame.TryBegin(CreateTickFrame(1, 1, 1), out var writer));
+            Set(0, new List<string> { "A" });
+            var labels = new List<string> { "B", "C" };
+            Set(1, labels);
+            labels.Clear();
+            Set(2, new List<string> { "D" });
+            Set(2, empty ? labels : null);
+            Assert.IsTrue(writer.TryFinalize(out var output));
+            Assert.IsTrue(output.TryGet(handle, out var entry));
+            Assert.IsTrue(entry.Header.Enabled);
+            CollectionAssert.AreEqual(empty ? Array.Empty<string>() : new[] { "B", "C" }, entry.View.Labels);
+            Assert.IsTrue(output.Commit());
+            Assert.IsTrue(frame.TryBegin(CreateTickFrame(2, 1, 2), out writer));
+            Set(1, new List<string> { "A" });
+            Set(1, null);
+            Assert.IsTrue(writer.TryFinalize(out output));
+            Assert.IsTrue(output.TryGet(handle, out entry));
+            Assert.IsFalse(entry.Header.Enabled);
+            Assert.IsNull(entry.View.Labels);
+            Assert.IsTrue(output.Commit());
+
+            void Set(int depth, List<string> value)
+            {
+                Assert.IsTrue(OperationWriteRank.TryCreate(0, depth, out var rank));
+                Assert.IsTrue(ActivationId.TryCreate((ulong)depth + 1, out var activation));
+                Assert.IsTrue(writer.WriteData(rank, activation, registry.Operations[0], 0, value));
+            }
         }
 
         [Test]
@@ -3031,18 +3077,18 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual(byteSize, field.ByteSize);
         }
 
-        private interface IMovementSection : IOperation
+        private interface IMovementSection : IOperation<Continuous>
         {
             int Distance { get; }
         }
 
-        private interface IContinuousPairSection : IOperation
+        private interface IContinuousPairSection : IOperation<Continuous>
         {
             int Horizontal { get; }
             int Vertical { get; }
         }
 
-        private interface IManifestOnlySection : IOperation
+        private interface IManifestOnlySection : IOperation<Continuous>
         {
         }
 
@@ -3050,38 +3096,38 @@ namespace CoCoFlow.Tests.StateGraph
         {
         }
 
-        private interface IAlternateMovementSection : IOperation
+        private interface IAlternateMovementSection : IOperation<Continuous>
         {
             int Distance { get; }
         }
 
-        private interface ICompositeShapeSection : IOperation
+        private interface ICompositeShapeSection : IOperation<Continuous>
         {
             short Zulu { get; }
             long Middle { get; }
             int Alpha { get; }
         }
 
-        private interface ICompositeShapeTwinSection : IOperation
+        private interface ICompositeShapeTwinSection : IOperation<Continuous>
         {
             int Alpha { get; }
             short Zulu { get; }
             long Middle { get; }
         }
 
-        private interface IDifferentCompositeShapeSection : IOperation
+        private interface IDifferentCompositeShapeSection : IOperation<Continuous>
         {
             int Alpha { get; }
             int Middle { get; }
             short Zulu { get; }
         }
 
-        private interface IAttackSection : IOperation
+        private interface IAttackSection : IOperation<Discrete>
         {
             int Damage { get; }
         }
 
-        private interface INestedValueSection : IOperation
+        private interface INestedValueSection : IOperation<Continuous>
         {
             NestedValue Value { get; }
         }
@@ -3091,39 +3137,39 @@ namespace CoCoFlow.Tests.StateGraph
             int VerticalDistance { get; }
         }
 
-        private interface IWritableSection : IOperation
+        private interface IWritableSection : IOperation<Continuous>
         {
             int Value { get; set; }
         }
 
-        private interface IMethodSection : IOperation
+        private interface IMethodSection : IOperation<Continuous>
         {
             int Value { get; }
             void Apply();
         }
 
-        private interface IEventSection : IOperation
+        private interface IEventSection : IOperation<Continuous>
         {
             int Value { get; }
             event Action Changed;
         }
 
-        private interface IIndexerSection : IOperation
+        private interface IIndexerSection : IOperation<Continuous>
         {
             int this[int index] { get; }
         }
 
-        private interface IReferenceSection : IOperation
+        private interface IReferenceSection : IOperation<Continuous>
         {
             object Value { get; }
         }
 
-        private interface IStringSection : IOperation
+        private interface IStringSection : IOperation<Continuous>
         {
             string Value { get; }
         }
 
-        private interface IRefReturnSection : IOperation
+        private interface IRefReturnSection : IOperation<Continuous>
         {
             ref int Value { get; }
         }

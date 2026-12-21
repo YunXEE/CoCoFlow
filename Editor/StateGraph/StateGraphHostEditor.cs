@@ -180,13 +180,12 @@ namespace CoCoFlow.Editor.StateGraph
                 BuildBindingList(
                     _bindingsContent,
                     "intentSources",
-                    CoCoEditorLocalization.Text("Intent Sources", "Intent 来源"),
+                    CoCoEditorLocalization.Text("Intent Sources (highest priority first)", "Intent 来源（首行优先）"),
                     BindingListKind.IntentSources);
-                BuildEventAdaptersSection();
                 BuildBindingList(
                     _bindingsContent,
                     "operators",
-                    CoCoEditorLocalization.Text("Operators", "Operator"),
+                    CoCoEditorLocalization.Text("Operators (execution order)", "Operator（按顺序执行）"),
                     BindingListKind.Operators);
                 BuildActorContextSection();
                 _bindingsContent.Bind(serializedObject);
@@ -274,6 +273,17 @@ namespace CoCoFlow.Editor.StateGraph
             field.AddToClassList("ccflow-host-binding-row__field");
             field.BindProperty(array.GetArrayElementAtIndex(index));
             head.Add(field);
+            AddMoveButton(-1, "↑", CoCoEditorLocalization.Text("Move up", "上移"));
+            AddMoveButton(1, "↓", CoCoEditorLocalization.Text("Move down", "下移"));
+
+            void AddMoveButton(int offset, string label, string hint)
+            {
+                int destination = index + offset;
+                var move = new Button(() => MoveBinding(array, index, destination))
+                    { text = label, tooltip = hint };
+                move.SetEnabled(destination >= 0 && destination < array.arraySize);
+                head.Add(move);
+            }
 
             var remove = new Button(() => RemoveArrayElement(array, index))
             {
@@ -388,6 +398,14 @@ namespace CoCoFlow.Editor.StateGraph
             serializedObject.ApplyModifiedProperties();
         }
 
+        internal void MoveBinding(SerializedProperty array, int index, int destination)
+        {
+            array.serializedObject.Update();
+            array.MoveArrayElement(index, destination);
+            array.serializedObject.ApplyModifiedProperties();
+            RebuildDynamicSections();
+        }
+
         private void RemoveArrayElement(SerializedProperty array, int index)
         {
             _rebuilding = true;
@@ -490,22 +508,6 @@ namespace CoCoFlow.Editor.StateGraph
             }
 
             menu.ShowAsContext();
-        }
-
-        private void BuildEventAdaptersSection()
-        {
-            _bindingsContent.Add(CreateSubsectionTitle(
-                CoCoEditorLocalization.Text("Event Inbox", "事件收件箱")));
-            var note = new Label(CoCoEditorLocalization.Text(
-                "The Host discovers receivers on its object and children. Implement IEventInboxAdapter for payload filters.",
-                "Host 自动发现自身及子物体上的收件组件。通过 IEventInboxAdapter 设置载荷过滤条件。"))
-            {
-                name = "ccflow-adapters-note"
-            };
-            note.AddToClassList("ccflow-muted");
-            note.style.whiteSpace = WhiteSpace.Normal;
-            note.style.marginBottom = 6f;
-            _bindingsContent.Add(note);
         }
 
         // ----- Actor Context：单引用 + 候选 + 浅验证（B3/D3） -----
@@ -874,7 +876,7 @@ namespace CoCoFlow.Editor.StateGraph
             CoCoEditorLocalization.Text("Context Frames", "上下文帧容量")));
         card.Add(new PropertyField(
             serializedObject.FindProperty("eventOutboxCapacity"),
-            CoCoEditorLocalization.Text("Event Outbox", "事件发件容量")));
+            CoCoEditorLocalization.Text("Events per step", "每步发件容量")));
         card.Add(new PropertyField(
             serializedObject.FindProperty("traceCapacity"),
             CoCoEditorLocalization.Text("Trace", "Trace 容量")));

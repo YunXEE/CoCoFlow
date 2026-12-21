@@ -5,12 +5,11 @@ using CoCoFlow.Runtime.Core;
 // 编译器从各层状态汇总输入、输出和 Context 的要求，Host 依据这些清单匹配来源与执行者。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>描述运行一张图需要的输入类型及注册信息。</summary>
     public sealed class IntentRequirement
     {
-
-        #region Public API
-
         public IntentId IntentId { get; }
         public Type ValueType { get; }
         public Type ReducerType { get; }
@@ -18,10 +17,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public ulong ReducerFactorySemanticFingerprint { get; }
         public int MaxContributions { get; }
         public int DenseIndex { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal IntentRequirement(IGraphIntentRegistration registration, int denseIndex)
         {
@@ -33,29 +28,20 @@ namespace CoCoFlow.Runtime.StateGraph
             MaxContributions = registration.MaxContributions;
             DenseIndex = denseIndex;
         }
-
-        #endregion
     }
 
     /// <summary>汇总图所需输入并记录对应的帧布局标识。</summary>
     public sealed class IntentRequirementManifest
     {
         private readonly IReadOnlyList<IntentRequirement> _requirements;
-        private readonly IReadOnlyList<CompiledEventToIntentDeclaration> _eventAdapterDeclarations;
 
         public FrameLayoutId LayoutId { get; }
         public int Count => _requirements.Count;
         public IReadOnlyList<IntentRequirement> Requirements => _requirements;
-        public int AdapterCount => _eventAdapterDeclarations.Count;
-        public IReadOnlyList<CompiledEventToIntentDeclaration> EventAdapterDeclarations =>
-            _eventAdapterDeclarations;
-
-        #region Internal Logic
 
         internal IntentRequirementManifest(
             FrameLayoutId layoutId,
-            IGraphIntentRegistration[] registrations,
-            IGraphEventToIntentDeclarationRegistration[] eventAdapterDeclarations)
+            IGraphIntentRegistration[] registrations)
         {
             LayoutId = layoutId;
             var requirements = new IntentRequirement[registrations.Length];
@@ -65,35 +51,18 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             _requirements = Array.AsReadOnly(requirements);
-            var declarations = new CompiledEventToIntentDeclaration[eventAdapterDeclarations.Length];
-            for (int index = 0; index < eventAdapterDeclarations.Length; index++)
-            {
-                declarations[index] =
-                    new CompiledEventToIntentDeclaration(eventAdapterDeclarations[index]);
-            }
-
-            _eventAdapterDeclarations = Array.AsReadOnly(declarations);
         }
-
-        #endregion
     }
 
     /// <summary>描述图能够为执行者提供的命令接口和固定布局。</summary>
     public sealed class GraphOperationProvision
     {
-
-        #region Public API
-
         public OperationId OperationId { get; }
         public Mode Mode { get; }
         public Type OperationType { get; }
         public OperationShape Shape { get; }
         public Type ViewFactoryType { get; }
         public ulong ViewFactorySemanticFingerprint { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal GraphOperationProvision(IGraphOperationRegistration registration)
         {
@@ -104,8 +73,6 @@ namespace CoCoFlow.Runtime.StateGraph
             ViewFactoryType = registration.FactoryType;
             ViewFactorySemanticFingerprint = registration.FactorySemanticFingerprint;
         }
-
-        #endregion
     }
 
     /// <summary>汇总图能产生的 Operation，供 Host 匹配实际执行者。</summary>
@@ -116,8 +83,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public FrameLayoutId LayoutId { get; }
         public int Count => _provides.Count;
         public IReadOnlyList<GraphOperationProvision> Provides => _provides;
-
-        #region Internal Logic
 
         internal GraphOperationProvisionManifest(
             FrameLayoutId layoutId,
@@ -132,8 +97,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             _provides = Array.AsReadOnly(provides);
         }
-
-        #endregion
     }
 
     /// <summary>保存图声明的槽类型、投影和恢复要求。</summary>
@@ -152,8 +115,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public ulong RebuilderSemanticFingerprint { get; }
         public IReadOnlyList<StateSlotId> DerivedDependencies => _derivedDependencies;
 
-        #region Internal Logic
-
         internal ContextStateSlotRequirement(IGraphStateSlotRegistration registration)
         {
             SlotId = registration.SlotId;
@@ -168,8 +129,6 @@ namespace CoCoFlow.Runtime.StateGraph
             var dependencies = (StateSlotId[])registration.DerivedDependencies.Clone();
             _derivedDependencies = Array.AsReadOnly(dependencies);
         }
-
-        #endregion
     }
 
     /// <summary>汇总图需要的一个 Context 数据块及其中的槽。</summary>
@@ -180,8 +139,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public StateBlockId BlockId { get; }
         public StateBlockOwner Owner { get; }
         public IReadOnlyList<ContextStateSlotRequirement> Slots => _slots;
-
-        #region Internal Logic
 
         internal ContextStateBlockRequirement(
             GraphStateBlockRegistration block,
@@ -197,8 +154,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             _slots = Array.AsReadOnly(requirements);
         }
-
-        #endregion
     }
 
     /// <summary>给 Host 提供整张图的 Context 布局要求和稳定身份。</summary>
@@ -211,8 +166,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int BlockCount => _blocks.Count;
         public int SlotCount { get; }
         public IReadOnlyList<ContextStateBlockRequirement> Blocks => _blocks;
-
-        #region Internal Logic
 
         internal ContextFrameStateRequirementManifest(
             FrameLayoutId layoutId,
@@ -327,7 +280,7 @@ namespace CoCoFlow.Runtime.StateGraph
             return slot.SlotId.IsValid &&
                    slot.WriterBlockId.IsValid &&
                    slot.ValueType != null &&
-                   StateFlowTypeRules.IsReferenceFreeValueType(slot.ValueType) &&
+                   CoCoDataValue.Supports(slot.ValueType) &&
                    (slot.Projection & ~knownProjection) == 0 &&
                    slot.RestorePolicy != ContextRestorePolicy.None &&
                    Enum.IsDefined(typeof(ContextRestorePolicy), slot.RestorePolicy) &&
@@ -384,7 +337,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Frame, code, message);
-
-        #endregion
     }
+
+    #endregion
 }

@@ -127,6 +127,22 @@ class CameraGuardTests(unittest.TestCase):
             if expected_error:
                 self.assertIn(expected_error, output.getvalue())
 
+    def test_operation_migration_requires_both_digests_route_and_complete_set(self):
+        original = b"target"
+        prior = hashlib.sha256(original).hexdigest()
+        pairs = {name: (prior, hashlib.sha256((self.lists / (name + ".jsonl")).read_bytes()).hexdigest())
+                 for name in api.MODULES}
+        with patch.object(api, "BASELINES", self.lists), patch.object(api, "P003_LISTS", pairs):
+            for route in (api.P003_ROUTE, api.RELEASE_ROUTE):
+                self.args.head_branch, self.args.base_branch = route
+                self.assertTrue(api.is_operation_migration(self.args, "Core", original))
+                self.assertFalse(api.is_operation_migration(self.args, "Core", b"unrelated change"))
+            self.args.head_branch = "dev/0.4.13"
+            self.assertFalse(api.is_operation_migration(self.args, "Core", original))
+            self.args.head_branch, self.args.base_branch = api.P003_ROUTE
+            (self.lists / "StateGraph.jsonl").write_bytes(b"unreviewed")
+            self.assertFalse(api.is_operation_migration(self.args, "Core", original))
+
     def test_exclusive_and_shared_owners(self):
         records, docs, _, _ = self.collect()
         self.assertEqual({self.contract, self.component}, {name for name, _ in records["Camera"]})
