@@ -4,6 +4,11 @@ using UnityEngine;
 
 namespace CoCoFlow.Tests.GameplayBinding
 {
+    public sealed partial class DamageObserver : MonoBehaviour, IDamageWindowSection, DamageSections.IDamagePulseSection
+    {
+        private void Execute(float deltaTime) { }
+    }
+
     public sealed class DamageOperator : MonoBehaviour, IHostTemporalRestoreOperator
     {
         private static readonly OperationRequirement Damage;
@@ -31,7 +36,7 @@ namespace CoCoFlow.Tests.GameplayBinding
 
             PreviousLedger = context.PreviousContext.Read(ledger);
             LastWindow = damage.View.Window;
-            LastPulse = pulse.Header.Enabled ? pulse.View.Pulse : 0;
+            LastPulse = pulse.Header.Enabled ? pulse.View.Window : 0;
             if (LastWindow == 0) return true;
 
             if (!context.TryWriteOutcome(Ledger, LastWindow)) return false;

@@ -9,6 +9,7 @@ namespace CoCoFlow.Tests.GameplayBinding
         private void Sample()
         {
             Target = "Sentinel-42";
+            Snapshot = Axis?.ToString();
             if (Axis.HasValue) value = Axis;
         }
     }

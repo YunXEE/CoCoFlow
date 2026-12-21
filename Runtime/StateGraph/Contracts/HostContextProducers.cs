@@ -259,7 +259,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     memoryFingerprint,
                     state,
                     out GraphStateRecord<TState> captured) ||
-                defaults.Read(_slot) != captured)
+                !MatchesInitialDefault(defaults, captured))
             {
                 diagnostic = Error(
                     CoCoDiagnosticCode.InvalidContextProducer,
@@ -269,6 +269,17 @@ namespace CoCoFlow.Runtime.StateGraph
 
             diagnostic = CoCoDiagnostic.None;
             return true;
+        }
+
+        private bool MatchesInitialDefault(ContextFrameReadView defaults, in GraphStateRecord<TState> captured)
+        {
+            if (!StateFlowTypeRules.ContainsReferences<TState>())
+                return defaults.Read(_slot) == captured;
+
+            // 解码会为集合创建副本。直接比较冻结的整条记录，保留头部、指纹和记忆值校验。
+            if (defaults.HasCommittedFrame || !_slot.IsFor(defaults.Layout)) return false;
+            byte[] expected = defaults.Layout.Slots[_slot.DenseIndex].DefaultBytes.Payload(0);
+            return CoCoDataValue.For(ValueType).Encode(captured).AsSpan().SequenceEqual(expected);
         }
 
         public bool TryGetCaptured<TRequested>(

@@ -12,6 +12,7 @@ namespace CoCoFlow.Tests.GameplayBinding
     public interface EnemyIntentData : IIntentContract
     {
         string Target { get; }
+        string Snapshot { get; }
         int? value { get; }
     }
 
@@ -29,7 +30,7 @@ namespace CoCoFlow.Tests.GameplayBinding
     {
         public interface IDamagePulseSection : IOperation<Discrete>
         {
-            int Pulse { get; set; }
+            int Window { get; set; }
         }
     }
 
@@ -87,7 +88,7 @@ namespace CoCoFlow.Tests.GameplayBinding
         {
             if (interaction.PlayerId != 7) return;
             Damage.Window = interaction.Window;
-            Pulse.Pulse = interaction.Window + 1;
+            Pulse.Window = interaction.Window + 1;
             CoCoEventBus.Publish(new AttackStarted { Window = interaction.Window });
         }
 
@@ -142,6 +143,21 @@ namespace CoCoFlow.Tests.GameplayBinding
         string Message { get; set; }
         float? TargetY { get; set; }
         int? Speed { get; set; }
+    }
+
+    [State("P003.ListMemory")]
+    public sealed class ListMemoryLogic : StateLogic, IStateUpdate
+    {
+        [Memory] public List<int> Ids = new List<int> { 7 };
+        [Memory] public List<int> Empty = new List<int>();
+        public static List<int> InitialIds { get; private set; }
+        public static List<int> InitialEmpty { get; private set; }
+
+        public void Update(StateExecutionContext context)
+        {
+            InitialIds = Ids;
+            InitialEmpty = Empty;
+        }
     }
 
     [State("P003.Sample")]

@@ -48,9 +48,10 @@ namespace CoCoFlow.Tests.StateGraph
             var host = CreateHost<EnemyLogic>("P001.Enemy");
             var enemy = host.gameObject.AddComponent<EnemyIntent>();
             var damage = host.gameObject.AddComponent<DamageOperator>();
+            var observer = host.gameObject.AddComponent<DamageObserver>();
             EnemyLogic.Ledger = DamageOperator.Ledger;
             Set(host, "intentSources", new MonoBehaviour[] { enemy });
-            Set(host, "operators", new MonoBehaviour[] { damage });
+            Set(host, "operators", new MonoBehaviour[] { damage, observer });
             Set(host, "eventOutboxCapacity", 98);
             Set(host, "temporalHistoryCapacity", 4);
             Set(host, "operatorRecovery", new[] { new HostOperatorRecovery { component = damage, temporal = true } });
@@ -76,6 +77,8 @@ namespace CoCoFlow.Tests.StateGraph
                 Assert.AreEqual("Sentinel-42", EnemyLogic.Target);
                 Assert.AreEqual(23, damage.LastWindow);
                 Assert.AreEqual(24, damage.LastPulse);
+                Assert.AreEqual(23, ((IDamageWindowSection)observer).Window);
+                Assert.AreEqual(24, ((DamageSections.IDamagePulseSection)observer).Window);
                 Assert.AreEqual(0, damage.PreviousLedger);
                 Assert.AreEqual(0, EnemyLogic.PreviousLedger);
                 CollectionAssert.AreEqual(new[] { 23 }, started);
@@ -159,6 +162,33 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(host.TryStep(.05, out diagnostic), diagnostic.Message);
             Assert.AreEqual(37, rig.Priority);
             Assert.That(host.transform.position.z, Is.EqualTo(z).Within(0.001f));
+        }
+
+        [Test]
+        public void InitializedListMemorySurvivesStartup()
+        {
+            Install();
+            var host = CreateHost<ListMemoryLogic>("P003.ListMemory");
+            Assert.IsTrue(host.TryStart(out var d), $"{d.Code} {d.Message}");
+            Assert.IsTrue(host.TryStep(.1, out d), d.Message);
+            CollectionAssert.AreEqual(new[] { 7 }, ListMemoryLogic.InitialIds);
+            Assert.IsEmpty(ListMemoryLogic.InitialEmpty);
+        }
+
+        [Test]
+        public void GeneratedInputPreservesSnapshotProperty()
+        {
+            var root = new GameObject(nameof(EnemyIntent));
+            _objects.Add(root);
+            var enemy = root.AddComponent<EnemyIntent>();
+            IIntentFrameSource<EnemyIntentData> source = enemy;
+            enemy.Axis = 7;
+            Assert.IsTrue(source.TrySample(default, out var first));
+            enemy.Axis = null;
+            Assert.IsTrue(source.TrySample(default, out var second));
+            Assert.AreEqual("7", first.Snapshot);
+            Assert.IsNull(second.Snapshot);
+            Assert.AreEqual("7", ((IIntentSnapshot<EnemyIntentData>)second).Snapshot(first).Snapshot);
         }
 
         [Test]

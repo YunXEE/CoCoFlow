@@ -76,7 +76,7 @@ namespace CoCoFlow.Generators
                 string fallback = optional ? $" ?? next?.@{p.Name}" : "";
                 code.AppendLine($"this.@{p.Name} = IntentValue.Copy(source.@{p.Name}{fallback});");
             }
-            code.AppendLine($"}} public {name} Snapshot({name} next) => new Sampled(this, next); }}");
+            code.AppendLine($"}} {name} IIntentSnapshot<{name}>.Snapshot({name} next) => new Sampled(this, next); }}");
         }
 
         private static string RequireArguments(INamedTypeSymbol operation)
@@ -93,8 +93,19 @@ namespace CoCoFlow.Generators
         private static void EmitOperator(StringBuilder code, INamedTypeSymbol type, INamedTypeSymbol[] operations)
         {
             bool state = type.GetTypeMembers("State").Length != 0;
-            foreach (var p in operations.SelectMany(o => o.GetMembers()).OfType<IPropertySymbol>())
-                if (type.GetMembers(p.Name).Length == 0) code.AppendLine($"public {Name(p.Type)} @{p.Name} {{ get; set; }}");
+            var properties = operations.SelectMany(o => o.GetMembers()).OfType<IPropertySymbol>().ToArray();
+            var sharedNames = new HashSet<string>(properties.GroupBy(p => p.Name)
+                .Where(group => group.Count() > 1).Select(group => group.Key));
+            foreach (var p in properties)
+            {
+                if (sharedNames.Contains(p.Name))
+                {
+                    if (type.FindImplementationForInterfaceMember(p) == null)
+                        code.AppendLine($"{Name(p.Type)} {Name(p.ContainingType)}.@{p.Name} {{ get; set; }}");
+                }
+                else if (type.GetMembers(p.Name).Length == 0)
+                    code.AppendLine($"public {Name(p.Type)} @{p.Name} {{ get; set; }}");
+            }
             code.AppendLine("[OperatorDefinition] private static HostOperatorDefinition GeneratedBinding { get; }");
             code.AppendLine("OperatorDescriptor IOperator.Descriptor => GeneratedBinding.Descriptor;");
             if (state) code.AppendLine("private static readonly StateSlotId GeneratedSlot;");
@@ -107,7 +118,10 @@ namespace CoCoFlow.Generators
             {
                 code.AppendLine($"if (!ctx.TryGet(GeneratedBinding.Descriptor.Requires[{i}], out OperationEntry<{Name(operations[i])}> e{i})) return false;");
                 foreach (var p in operations[i].GetMembers().OfType<IPropertySymbol>())
-                    code.AppendLine($"this.@{p.Name} = e{i}.Header.Enabled ? e{i}.View.@{p.Name} : default;");
+                {
+                    string receiver = sharedNames.Contains(p.Name) ? $"(({Name(operations[i])})this)" : "this";
+                    code.AppendLine($"{receiver}.@{p.Name} = e{i}.Header.Enabled ? e{i}.View.@{p.Name} : default;");
+                }
             }
             code.AppendLine("if (!(" + string.Join(" || ", operations.Select((o, i) => $"e{i}.Header.Enabled")) + ")) return true;");
             if (state)
