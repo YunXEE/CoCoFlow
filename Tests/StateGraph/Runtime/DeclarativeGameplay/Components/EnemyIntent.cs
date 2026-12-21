@@ -5,6 +5,11 @@ namespace CoCoFlow.Tests.GameplayBinding
 {
     public sealed partial class EnemyIntent : MonoBehaviour, EnemyIntentData
     {
-        private void Sample() => Target = "Sentinel-42";
+        public int? Axis;
+        private void Sample()
+        {
+            Target = "Sentinel-42";
+            if (Axis.HasValue) value = Axis;
+        }
     }
 }

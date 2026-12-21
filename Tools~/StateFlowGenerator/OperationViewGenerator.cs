@@ -91,7 +91,10 @@ namespace CoCoFlow.Generators
                 code.AppendLine($"public {value} @{property.Name} {{");
                 if (!property.Type.IsUnmanagedType || property.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
                 {
-                    code.AppendLine($"get => ({value})_get({index});");
+                    if (property.Type.IsValueType && property.Type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T)
+                        code.AppendLine($"get {{ var data = _get({index}); return data == null ? default : ({value})data; }}");
+                    else
+                        code.AppendLine($"get => ({value})_get({index});");
                     if (property.SetMethod != null) code.AppendLine($"set => _set({index}, value);");
                     code.AppendLine("}");
                     continue;

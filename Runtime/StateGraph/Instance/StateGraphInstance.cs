@@ -1945,12 +1945,12 @@ namespace CoCoFlow.Runtime.StateGraph
                     state.CandidateActionProgress,
                     canRequestTransition,
                     state.Compiled.Descriptor.ProvidesActionProgress);
+                using var scope = new CoCoEventBus.Scope(_events);
                 state.PropertyBindings.Refresh(intents);
                 (state.CandidateMemory as IFieldMemory)?.Load(state.Logic);
                 _executingLayerIndex = layerIndex;
                 _executingStateIndex = stateIndex;
                 _acceptsTransitionRequests = canRequestTransition;
-                using var scope = new CoCoEventBus.Scope(_events);
                 switch (phase)
                 {
                     case StateCallbackPhase.Enter:

@@ -12,6 +12,12 @@ namespace CoCoFlow.Tests.GameplayBinding
     public interface EnemyIntentData : IIntentContract
     {
         string Target { get; }
+        int? value { get; }
+    }
+
+    public struct EnemyInjected
+    {
+        public string Target;
     }
 
     public interface IDamageWindowSection : IOperation<Continuous>
@@ -48,7 +54,17 @@ namespace CoCoFlow.Tests.GameplayBinding
     [State("P001.Enemy")]
     public sealed class EnemyLogic : StateLogic, IStateUpdate, ICoCoEventListener<Interaction>, ICoCoEventListener<CombatContactEvent>
     {
-        [Intent] public EnemyIntentData Enemy { get; private set; }
+        private EnemyIntentData _enemy;
+        [Intent]
+        public EnemyIntentData Enemy
+        {
+            get => _enemy;
+            private set
+            {
+                _enemy = value;
+                CoCoEventBus.Publish(new EnemyInjected { Target = value.Target });
+            }
+        }
         [Operation] public IDamageWindowSection Damage { get; private set; }
         [Operation] public DamageSections.IDamagePulseSection Pulse { get; private set; }
         public static GameplayCoreService DirectService { get; private set; }
@@ -121,6 +137,7 @@ namespace CoCoFlow.Tests.GameplayBinding
 
     public interface SampleOperation : IOperation<Continuous>
     {
+        SampleEvent Latest { get; set; }
         List<SampleEvent> Events { get; set; }
         string Message { get; set; }
         float? TargetY { get; set; }
@@ -154,6 +171,7 @@ namespace CoCoFlow.Tests.GameplayBinding
                     events.Add(hit);
                     LastHit = hit;
                 }
+                if (events.Count > 0) Output.Latest = events[events.Count - 1];
                 Output.Events = events;
             }
 

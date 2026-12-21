@@ -62,7 +62,7 @@ namespace CoCoFlow.Generators
                 if (type.GetMembers(p.Name).Length == 0) code.AppendLine($"public {Name(p.Type)} @{p.Name} {{ get; private set; }}");
             code.AppendLine($"bool IIntentFrameSource<{name}>.TrySample(in TickFrame tick, out {name} value) {{");
             foreach (var p in properties)
-                if (type.GetMembers(p.Name).Length == 0) code.AppendLine($"@{p.Name} = default;");
+                if (type.GetMembers(p.Name).Length == 0) code.AppendLine($"this.@{p.Name} = default;");
             bool maySkip = type.GetMembers("Sample").OfType<IMethodSymbol>().Any(m =>
                 m.Parameters.Length == 0 && m.ReturnType.SpecialType == SpecialType.System_Boolean);
             code.AppendLine(maySkip ? "if (!Sample()) { value = null; return false; }" : "Sample();");
@@ -74,9 +74,20 @@ namespace CoCoFlow.Generators
             {
                 bool optional = p.Type.IsReferenceType || p.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
                 string fallback = optional ? $" ?? next?.@{p.Name}" : "";
-                code.AppendLine($"@{p.Name} = IntentValue.Copy(source.@{p.Name}{fallback});");
+                code.AppendLine($"this.@{p.Name} = IntentValue.Copy(source.@{p.Name}{fallback});");
             }
             code.AppendLine($"}} public {name} Snapshot({name} next) => new Sampled(this, next); }}");
+        }
+
+        private static string RequireArguments(INamedTypeSymbol operation)
+        {
+            const string camera = "CoCoFlow.Runtime.Camera.Contracts";
+            const string locomotion = "CoCoFlow.Runtime.Locomotion.Contracts";
+            if (operation.ContainingAssembly.Name == camera && Name(operation) == "global::" + camera + ".CameraOperation")
+                return $"global::{camera}.CamContractIds.OperationId, global::{camera}.CamContractIds.Fingerprint";
+            if (operation.ContainingAssembly.Name == locomotion && Name(operation) == "global::" + locomotion + ".ILocomotionOperation")
+                return $"global::{locomotion}.LocoContractIds.OperationId, global::{locomotion}.LocoContractIds.OperationSemanticFingerprint";
+            return "";
         }
 
         private static void EmitOperator(StringBuilder code, INamedTypeSymbol type, INamedTypeSymbol[] operations)
@@ -88,7 +99,7 @@ namespace CoCoFlow.Generators
             code.AppendLine("OperatorDescriptor IOperator.Descriptor => GeneratedBinding.Descriptor;");
             if (state) code.AppendLine("private static readonly StateSlotId GeneratedSlot;");
             code.AppendLine($"static @{type.Name}() {{ var builder = new HostOperatorBuilder();");
-            foreach (var op in operations) code.AppendLine($"builder.Require<{Name(op)}>();");
+            foreach (var op in operations) code.AppendLine($"builder.Require<{Name(op)}>({RequireArguments(op)});");
             if (state) code.AppendLine($"GeneratedSlot = builder.OwnState<{Name(type)}, State>();");
             code.AppendLine($"GeneratedBinding = builder.Freeze<{Name(type)}>(); }}");
             code.AppendLine("bool IOperator.TryExecute(in OperatorExecutionContext ctx, out OperatorOutcome result) { result = OperatorOutcome.NoOp;");
@@ -96,7 +107,7 @@ namespace CoCoFlow.Generators
             {
                 code.AppendLine($"if (!ctx.TryGet(GeneratedBinding.Descriptor.Requires[{i}], out OperationEntry<{Name(operations[i])}> e{i})) return false;");
                 foreach (var p in operations[i].GetMembers().OfType<IPropertySymbol>())
-                    code.AppendLine($"@{p.Name} = e{i}.Header.Enabled ? e{i}.View.@{p.Name} : default;");
+                    code.AppendLine($"this.@{p.Name} = e{i}.Header.Enabled ? e{i}.View.@{p.Name} : default;");
             }
             code.AppendLine("if (!(" + string.Join(" || ", operations.Select((o, i) => $"e{i}.Header.Enabled")) + ")) return true;");
             if (state)

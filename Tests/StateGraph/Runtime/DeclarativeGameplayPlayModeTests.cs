@@ -1,10 +1,13 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Runtime.Camera;
+using CoCoFlow.Runtime.Camera.Contracts;
+using CoCoFlow.Runtime.Locomotion.Contracts;
 using CoCoFlow.Runtime.Modules.Locomotion;
 using CoCoFlow.Tests.GameplayBinding;
 using NUnit.Framework;
@@ -16,6 +19,11 @@ using Object = UnityEngine.Object;
 // 在场景中验证 Host 如何绑定玩法声明、采样输入并执行请求，覆盖战斗以及相机与移动共用一步的情形。
 namespace CoCoFlow.Tests.StateGraph
 {
+    internal sealed partial class BuiltInObserver : CameraOperation, ILocomotionOperation
+    {
+        private void Execute(float deltaTime) { }
+    }
+
     public sealed class DeclarativeGameplayPlayModeTests
     {
 
@@ -53,7 +61,9 @@ namespace CoCoFlow.Tests.StateGraph
             CoCoServices.Register(service);
             var started = new List<int>();
             var directed = new List<CombatContactEvent>();
+            var injected = new List<string>();
             var events = new CoCoEventAgent();
+            events.Subscribe((in EnemyInjected input) => injected.Add(input.Target));
             events.Subscribe((in AttackStarted value) => started.Add(value.Window));
             events.Subscribe((in CombatContactEvent packet) => directed.Add(packet));
             try
@@ -92,6 +102,7 @@ namespace CoCoFlow.Tests.StateGraph
                 Assert.AreEqual(23, host.CurrentContext.Read(ledger));
                 CollectionAssert.AreEqual(new[] { 23, 51 }, started);
                 Assert.AreEqual(2, directed.Count);
+                CollectionAssert.AreEqual(new[] { "Sentinel-42", "Sentinel-42" }, injected);
             }
             finally {
                 CoCoServices.Unregister(service); events.UnsubscribeAll(); }
@@ -148,6 +159,44 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(host.TryStep(.05, out diagnostic), diagnostic.Message);
             Assert.AreEqual(37, rig.Priority);
             Assert.That(host.transform.position.z, Is.EqualTo(z).Within(0.001f));
+        }
+
+        [Test]
+        public void GeneratedInputResetsValueBeforeEverySample()
+        {
+            var root = new GameObject(nameof(EnemyIntent));
+            _objects.Add(root);
+            var enemy = root.AddComponent<EnemyIntent>();
+            IIntentFrameSource<EnemyIntentData> source = enemy;
+            enemy.Axis = 5;
+            Assert.IsTrue(source.TrySample(default, out var first));
+            enemy.Axis = null;
+            Assert.IsTrue(source.TrySample(default, out var second));
+            Assert.AreEqual(5, first.value);
+            Assert.IsNull(second.value);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void GeneratedConsumerUsesBuiltInOperationIdentity(bool camera)
+        {
+            IOperator observer = new BuiltInObserver();
+            var requirements = observer.Descriptor.Requires;
+            var type = camera ? typeof(CameraOperation) : typeof(ILocomotionOperation);
+            var expected = camera ? CamContractIds.OperationId : LocoContractIds.OperationId;
+            Assert.AreEqual(expected, requirements.Single(r => r.OperationType == type).OperationId);
+        }
+
+        [Test]
+        public void GeneratedAndBuiltInConsumersShareOneCatalogEntry()
+        {
+            var assemblies = new[] { typeof(EnemyLogic).Assembly, typeof(DamageOperator).Assembly,
+                typeof(LocomotionOperator).Assembly, typeof(CameraOperator).Assembly };
+            var expected = HostBindingProvider.Build(assemblies).Catalog.Fingerprint;
+            var withObserver = new List<Assembly>(assemblies) { typeof(BuiltInObserver).Assembly };
+            Assert.AreEqual(expected, HostBindingProvider.Build(withObserver).Catalog.Fingerprint);
+            withObserver.Reverse();
+            Assert.AreEqual(expected, HostBindingProvider.Build(withObserver).Catalog.Fingerprint);
         }
 
         [Test]
@@ -333,6 +382,7 @@ namespace CoCoFlow.Tests.StateGraph
                 input.Height = 8;
                 input.Amount = 1;
                 Step(.3f, 8);
+                Check(move.Latest);
                 Check(SampleLogic.PriorDelivery.Value);
                 Check(SampleLogic.PriorHit.Value);
                 Check(move.Events[1]);
@@ -342,6 +392,7 @@ namespace CoCoFlow.Tests.StateGraph
                 input.Height = 2;
                 input.Amount = 0;
                 Step(.8f, 2);
+                Assert.AreEqual(default(SampleEvent), move.Latest);
                 Assert.IsNull(move.Events);
                 Check(SampleLogic.PriorHit.Value);
                 Assert.IsTrue(host.TryBeginTemporalPreview(out d), d.Message);

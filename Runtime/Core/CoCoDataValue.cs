@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 [assembly: InternalsVisibleTo("CoCoFlow.Runtime.StateGraph.Contracts")]
 
@@ -21,6 +22,8 @@ namespace CoCoFlow.Runtime.Core
         private readonly (FieldInfo Field, CoCoDataValue Member)[] _members;
         private readonly CoCoDataValue _element;
         private readonly bool _optional;
+        private readonly int _fixedBytes;
+        private readonly int _elementBytes;
         internal readonly bool Variable;
         internal readonly string Schema;
 
@@ -38,7 +41,7 @@ namespace CoCoFlow.Runtime.Core
             catch (ArgumentException) { return false; }
         }
 
-        private CoCoDataValue(Type type, string path, HashSet<Type> stack)
+        private CoCoDataValue(Type type, string path, HashSet<Type> stack, FixedBufferAttribute buffer = null)
         {
             _type = Nullable.GetUnderlyingType(type) ?? type;
             _optional = _type != type || !type.IsValueType;
@@ -46,7 +49,19 @@ namespace CoCoFlow.Runtime.Core
             if (!stack.Add(type) || type.IsPointer || type.IsByRef || type.IsByRefLike ||
                 type.ContainsGenericParameters || _type == typeof(IntPtr) || _type == typeof(UIntPtr) || type == typeof(void))
                 throw Invalid();
-            if (Element(type) is Type element)
+            if (buffer != null)
+            {
+                // fixed 的生成类型只公开第一个元素。按声明长度核对布局后复制整个缓冲区。
+                var fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (!type.IsValueType || !type.IsDefined(typeof(UnsafeValueTypeAttribute), false) ||
+                    fields.Length != 1 || fields[0].FieldType != buffer.ElementType ||
+                    !buffer.ElementType.IsPrimitive || buffer.Length <= 0) throw Invalid();
+                _elementBytes = Buffer.ByteLength(Array.CreateInstance(buffer.ElementType, 1));
+                _fixedBytes = type.StructLayoutAttribute.Size;
+                if (_fixedBytes != (long)buffer.Length * _elementBytes) throw Invalid();
+                Schema += "|" + buffer.ElementType.FullName + "[" + buffer.Length + "]";
+            }
+            else if (Element(type) is Type element)
             {
                 if (Element(element) != null) throw Invalid();
                 _element = new CoCoDataValue(element, path + "[]", stack);
@@ -59,7 +74,8 @@ namespace CoCoFlow.Runtime.Core
             {
                 _members = _type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                     .OrderBy(f => f.Name, StringComparer.Ordinal)
-                    .Select(f => (f, new CoCoDataValue(f.FieldType, path + "." + f.Name, stack))).ToArray();
+                    .Select(f => (f, new CoCoDataValue(f.FieldType, path + "." + f.Name, stack,
+                        f.GetCustomAttribute<FixedBufferAttribute>()))).ToArray();
                 foreach (var (field, member) in _members)
                 {
                     Variable |= member.Variable;
@@ -94,6 +110,21 @@ namespace CoCoFlow.Runtime.Core
             return value;
         }
 
+        private void CopyFixedBuffer(object value, byte[] bytes, bool decode)
+        {
+            if (bytes.Length != _fixedBytes) throw new InvalidDataException(Schema);
+            var pin = GCHandle.Alloc(value, GCHandleType.Pinned);
+            try
+            {
+                if (!decode) Marshal.Copy(pin.AddrOfPinnedObject(), bytes, 0, _fixedBytes);
+                if (!BitConverter.IsLittleEndian && _elementBytes > 1)
+                    for (int offset = 0; offset < _fixedBytes; offset += _elementBytes)
+                        Array.Reverse(bytes, offset, _elementBytes);
+                if (decode) Marshal.Copy(bytes, 0, pin.AddrOfPinnedObject(), _fixedBytes);
+            }
+            finally { pin.Free(); }
+        }
+
         private void Write(BinaryWriter w, object value)
         {
             if (_optional)
@@ -101,7 +132,13 @@ namespace CoCoFlow.Runtime.Core
                 w.Write(value != null);
                 if (value == null) return;
             }
-            if (_element != null)
+            if (_fixedBytes != 0)
+            {
+                var bytes = new byte[_fixedBytes];
+                CopyFixedBuffer(value, bytes, false);
+                w.Write(bytes);
+            }
+            else if (_element != null)
             {
                 var list = (IList)value;
                 w.Write(list.Count);
@@ -144,6 +181,12 @@ namespace CoCoFlow.Runtime.Core
         {
             bool Flag() => r.ReadByte() switch { 0 => false, 1 => true, _ => throw new InvalidDataException() };
             if (_optional && !Flag()) return null;
+            if (_fixedBytes != 0)
+            {
+                object buffer = Activator.CreateInstance(_type);
+                CopyFixedBuffer(buffer, r.ReadBytes(_fixedBytes), true);
+                return buffer;
+            }
             if (_element != null || _type == typeof(string))
             {
                 int count = r.ReadInt32();
