@@ -6,6 +6,32 @@ The earlier release-candidate and pre-release lines are preserved in the history
 below. The 0.4 line targets new projects and does not include an automatic
 migration runtime for 0.3.9 projects.
 
+## [0.4.12] - 2026-12-21
+
+### Changed
+
+- Add opt-in experimental parallel evaluation across StateGraph Hosts.
+  Serial evaluation remains the default.
+- Reuse the StateGraph Editor grid while panning and zooming.
+- Generate Intent and Operation bindings from interfaces. Each field takes
+  the first non-null value in priority order. A list replaces the whole field,
+  even when empty. Input action and map names now use `string`.
+
+### Compatibility
+
+- Update [Host bindings](Docs/StateGraphRuntime.md#standard-binding-startup)
+  and replace graph event declarations and batch reads with
+  [`ICoCoEventListener<T>`](Docs/StateGraphRuntime.md#publication-and-delivery).
+- Move Camera assembly references and imports to `CoCoFlow.Runtime.Camera`
+  and replace `CameraIntentData` with `CameraIntentContract`. Recompile and
+  [check scene and prefab bindings](Docs/Module-Camera.md#migrating-to-0412).
+  A changed Context layout can cause older saves to fail with `InvalidFrameLayout`.
+
+### Fixed
+
+- Allow the version Tag job to run after a successful master push gate
+  when PR-only jobs are skipped.
+
 ## [0.4.11] - 2026-11-28
 
 ### Changed
