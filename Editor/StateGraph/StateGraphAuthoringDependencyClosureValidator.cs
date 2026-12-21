@@ -15,6 +15,7 @@ namespace CoCoFlow.Editor.StateGraph
         private static readonly string[] AllowedFrameworkAssemblies =
         {
             "CoCoFlow.Runtime.Core",
+            "Unity.Mathematics",
             "CoCoFlow.Runtime.StateGraph.Contracts"
         };
 
@@ -123,15 +124,15 @@ namespace CoCoFlow.Editor.StateGraph
             ISet<string> messages)
         {
             path.Add(assemblyName);
-            if (IsForbidden(assemblyName))
+            if (IsAllowedFrameworkBoundary(assemblyName))
             {
-                messages.Add(FormatPath(path, "references a forbidden framework boundary"));
                 path.RemoveAt(path.Count - 1);
                 return;
             }
 
-            if (IsAllowedFrameworkBoundary(assemblyName))
+            if (IsForbidden(assemblyName))
             {
+                messages.Add(FormatPath(path, "references a forbidden framework boundary"));
                 path.RemoveAt(path.Count - 1);
                 return;
             }

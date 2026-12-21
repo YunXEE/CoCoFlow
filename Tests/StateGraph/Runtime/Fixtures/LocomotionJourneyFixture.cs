@@ -93,7 +93,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             for (int index = 0; index < intent.Count; index++)
             {
                 if (intent.TryGet(index, out RawInputRecord record) &&
-                    record.Action == FixedString64.FromString(JourneyContract.Move))
+                    record.Action == JourneyContract.Move)
                 {
                     moveX = record.ValueX;
                     moveZ = record.ValueY;
@@ -108,7 +108,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             InputIntentContract intent,
             string action)
         {
-            var name = FixedString64.FromString(action);
+            var name = action;
             for (int index = 0; index < intent.Count; index++)
             {
                 if (intent.TryGet(index, out RawInputRecord record) &&

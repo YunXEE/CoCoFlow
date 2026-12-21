@@ -26,7 +26,7 @@ positive-delta Tick
   -> encode Temporal projection into staging
   -> composite no-fail authority commit
   -> publish prepared Ring entry
-  -> publish committed EventOutbox
+  -> publish committed events
 ```
 
 The complete committed `ContextFrame` remains the Actor's logical authority.
@@ -34,7 +34,7 @@ Graph Path/Memory, InstanceClock, and Claim state are mirrors exchanged with it 
 the same authority barrier.
 
 The Temporal Ring is not another authority and does not retain a ContextFrame.
-It contains fixed-capacity, preallocated projection payloads and immutable source
+It stores a fixed number of entries with variable-size payloads and immutable source
 metadata. Normal generation-scoped `ContextFrame.Retain()` and `Release()` remain
 valid public contracts; Temporal history simply does not use them.
 
@@ -54,7 +54,9 @@ transitive Stored/Derived dependencies are in the projection. Reset-to-default
 dependencies do not need payload bytes. Missing dependencies, incompatible
 Layout identity, or incompatible Codec configuration reject capture/restore.
 
-IntentFrame, Inbox, sealed batches, Outbox, Trace payloads, Unity objects, and
+Each snapshot preserves text, array and list order, duplicates, and the
+difference between null and empty values. Later edits leave history intact.
+IntentFrame, queued events, reply addresses, Trace payloads, Unity objects, and
 cross-Actor consequences never enter the Ring.
 
 Each entry also records value-only source metadata:
@@ -86,7 +88,7 @@ produce no entry.
 
 Capture reads the finalized candidate before authority changes. Encoding uses a
 separate staging payload so capture failure leaves both the current authority
-and Ring unchanged. It also publishes no Outbox and consumes no final sequence.
+and Ring unchanged. Failure publishes no event and consumes no final sequence.
 If an Operator already touched Unity, the Host follows the world-correction rule
 below. After the composite authority barrier succeeds, publishing or overwriting
 the prepared Ring entry is no-fail.
@@ -115,7 +117,7 @@ bool TryCorrectWorld(out CoCoDiagnostic diagnostic)
 ```
 
 `HostHistoryState` exposes Mode, Capacity, Count, PreviewDepth, immutable
-current/preview metadata, rewind/restore dropped-input count, and whether the
+current/preview metadata, `RewindRestoreDropped` (currently zero), and whether the
 selection can Confirm. It does not expose mutable Frames, payload buffers,
 prepared candidates, arena handles, or long-lived history tokens.
 
@@ -134,7 +136,7 @@ The Editor-only debug seam accepts one explicit finite positive delta from a
 healthy Suspended Host under Update, FixedUpdate, or Manual driving. It does not
 change the configured Driver. Internally it advances exactly one complete normal
 Tick through Intent collection, StateGraph, Operators, Context commit, Temporal
-capture, Trace, and EventOutbox publication, then returns a healthy result to
+capture, Trace, and event publication, then returns a healthy result to
 Suspended.
 
 Unlike Preview, this operation is authoritative and may create a new committed
@@ -180,18 +182,17 @@ returns; storing it does not retain a Frame or candidate.
 Begin requires a healthy Running Host, Temporal Mode `Ready`, no active Tick or
 binding callback, and at least one older entry. It immediately:
 
-1. clears queued Inbox lanes, any sealed batch, and deduplication state;
+1. clears queued and sealed events and invalidates the Host reply address;
 2. switches the Host to `Previewing` at depth zero;
 3. blocks automatic and Manual Tick advancement;
-4. keeps ingress registered only so new gameplay messages can be rejected and
-   counted.
+4. drops new gameplay events during preview.
 
 Moving the cursor decodes the selected payload over Layout defaults, rebuilds
 Derived values, and invokes the binding with `Preview`. The logical Context,
-Graph, Clock, Claims, Revision, Epoch, Sequence, Trace, and Outbox remain
+Graph, Clock, Claims, Revision, Epoch, Sequence and Trace remain
 unchanged. The cursor advances only after the binding succeeds.
 
-A missing or moved binding detected before Begin changes Inbox state rejects the
+If a configured binding is missing or has moved, Begin rejects the
 request without faulting the Host. The same preflight failure before the first
 Preview callback leaves the session clean and can still be cancelled without the
 binding. If an earlier Preview projection succeeded, losing the binding requires
@@ -206,12 +207,11 @@ Delta into StateGraph.
 If at least one Preview projection succeeded, Cancel invokes the same binding
 with `Cancel` and the complete current logical authority. A session cancelled
 directly after Begin, before any Preview projection, skips the binding. Both paths
-clear the preview cursor and return Temporal Mode to `Ready` only after the Inbox
-can leave rewind mode.
+clear the preview cursor, return Temporal Mode to `Ready` and reopen event ingress.
 
 Cancel performs no formal Restore, creates no Revision, and keeps the existing
-TimelineEpoch. The Inbox backlog cleared by Begin remains cleared; Cancel never
-revives old queue, batch, packet, or dedup state.
+TimelineEpoch. The backlog cleared by Begin stays cleared. Cancel does not restore
+previous reply addresses.
 
 ## Confirm and branch creation
 
@@ -222,7 +222,7 @@ validate source and selection generation
   -> validate Graph/Layout/Timeline/Clock metadata
   -> materialize Stored + Default + Derived Context candidate
   -> prepare Graph Path/Memory + Clock + Claim
-  -> prepare new-Epoch history branch head and mailbox switch
+  -> prepare new-Epoch history branch head
   -> IHostRestoreBinding.TryApply(Confirm)
   -> no-fail authority exchange
 ```
@@ -238,26 +238,14 @@ The target:
 
 After the binding succeeds, one no-fail barrier swaps Context, Graph, Clock, and
 Claim authority, discards history after the selected point, publishes the new
-Epoch restore commit as the branch head, clears old mailbox state, and returns
+Epoch restore commit as the branch head, clears old event queues, and returns
 Temporal Mode to `Ready`. The next accepted positive-delta Tick resumes normal
 forward StateGraph execution.
 
 Restore itself consumes no OperationSequence or EventSequence and publishes no
-EventOutbox or Trace entry. It does not call State, Condition, Transition,
-Operator, Actor capture, or Event code.
-
-## Mailbox and Epoch rules
-
-Rewind ingress differs deliberately from ordinary Suspend:
-
-- Begin immediately clears queue, sealed batch, and dedup state;
-- gameplay messages arriving while Previewing are dropped and counted;
-- Cancel keeps the original Epoch but does not restore old backlog;
-- Confirm invalidates all old-Epoch batch, packet, and dedup state;
-- after Confirm, only messages created for the new Epoch are accepted;
-- Suspend/Resume keeps the original Epoch and preserves legal bounded backlog.
-
-The framework does not secretly defer rewind-time input until after Restore.
+event or Trace entry. Operator recovery applies saved state without executing
+new commands. Rejected Temporal calls preserve pending events. Suspend clears
+them and invalidates the Host address, just as Begin does.
 
 ## Failure and world Correction
 
@@ -271,7 +259,7 @@ re-entry, or possible partial Unity mutation is treated more conservatively:
 
 - the preview cursor does not advance;
 - the old Context/Graph/Clock/Claim authority remains current;
-- no branch head, Epoch, Revision, Trace, Outbox, or final sequence is committed;
+- no branch head, Epoch, Revision, Trace, event, or final sequence is committed;
 - the Host latches Fault and sets `RequiresWorldCorrection`.
 
 CoCoFlow does not fabricate a Unity-world rollback. `TryCorrectWorld` invokes the
@@ -396,7 +384,7 @@ cross-Actor consequences.
   execution.
 
 See [State Flow / Event Boundary](ContextNetworkBoundary.md) for the complete
-Context and mailbox authority model, and
+Context and event delivery rules, and
 [StateGraph Runtime and Host](StateGraphRuntime.md) for normal Tick, lifecycle,
 Operator, and event-publication semantics.
 See [Object Pooling and Instance Ownership](ObjectPooling.md) for pooled

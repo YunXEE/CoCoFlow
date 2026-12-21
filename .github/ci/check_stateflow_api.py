@@ -26,7 +26,11 @@ DENIED = (
     ("_ = default(StateExecutionContext).Operations", "CS1061", "Operations"),
     ("_ = new StateExecutionContext()", "CS1729", "StateExecutionContext"),
     ("_ = new TransitionHandle(new object(), 0, 0, default, default, default, 0)", "CS1729", "TransitionHandle"),
-    ("default(StateEventOutboxWriter).Publish<string>(string.Empty)", "CS8377", "string"),
+    ("_ = typeof(StateEventOutboxWriter)", "CS0246", "StateEventOutboxWriter"),
+    ("_ = typeof(IEventInboxAdapter<>)", "CS0246", "IEventInboxAdapter"),
+    ("_ = default(StateExecutionContext).Inbox", "CS1061", "Inbox"),
+    ("_ = default(StateExecutionContext).Outbox", "CS1061", "Outbox"),
+    ("_ = default(OperatorExecutionContext).EventOutbox", "CS1061", "EventOutbox"),
     ("_ = new StateGraphSource(0, 0, default, null, null)", "CS1729", "StateGraphSource"),
     ("_ = typeof(OperationReader)", "CS0122", "OperationReader"),
     ("_ = typeof(OperationViewContext<>)", "CS0122", "OperationViewContext"),
@@ -44,12 +48,17 @@ DENIED = (
     ("default(FinalizedContextCommit).CommitNoFailUnchecked()", "CS1061", "CommitNoFailUnchecked"),
 )
 ENGINE = "UnityEngine.CoreModule"
-RUNTIME = (
+HOST_REFERENCES = (
     "CoCoFlow.Runtime.Core",
     "CoCoFlow.Runtime.StateGraph.Contracts",
     "CoCoFlow.Runtime.Input.Contracts",
     "CoCoFlow.Runtime.StateGraph",
 )
+GAME_REFERENCES = (
+    "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.StateGraph.Contracts",
+    "CoCoFlow.Runtime.Input.Contracts", "CoCoFlow.Runtime.Camera.Contracts",
+)
+RUNTIME = tuple(dict.fromkeys(HOST_REFERENCES + GAME_REFERENCES))
 
 
 def runtime_sources(root=ROOT):
@@ -88,7 +97,7 @@ def runtime_sources(root=ROOT):
                 if any(namespace != "CoCoFlow.Runtime.StateGraph" for namespace in namespaces):
                     raise ValueError(f"{path.relative_to(root)}: expected the shared StateGraph namespace")
             expected = pure if module == "StateGraph" and relative.parts[0] in pure_dirs else unity
-            if path.name in ("StateConfig.cs", "FieldConfig.cs", "IEventInboxAdapter.cs"):
+            if path.name in ("StateConfig.cs", "FieldConfig.cs"):
                 expected = pure
             if owners.get(path) != expected:
                 raise ValueError(f"{path.relative_to(root)}: expected {expected}, compiled in {owners.get(path)}")
@@ -128,7 +137,8 @@ def require_denied(command, env, directory, probe, imports, expression, code, sy
     build = subprocess.run([*command, "--no-restore"], cwd=directory, env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     errors = {line.strip() for line in build.stdout.splitlines() if ": error " in line}
-    expected = re.compile(r"Denied\.cs\(\d+,\d+\): error " + code + r": .*'" + symbol + r"(?:<[^']*>)?'")
+    expected = re.compile(r"(?:^|[/\\])" + re.escape(probe.name) + r"\(\d+,\d+\): error " +
+                          code + r": .*'" + re.escape(symbol) + r"(?:<[^']*>)?'")
     if not build.returncode or not errors or any(not expected.search(line) for line in errors):
         print(f"Expected only {code} for {symbol}.\n{build.stdout}")
         return False
@@ -171,13 +181,14 @@ def main():
         core_probe.write_text("", encoding="utf-8")
         declaration = directory / "Declaration.cs"
         declaration.write_text("", encoding="utf-8")
-        write_project(directory, GAME_CONSUMER, args.framework, [CHECK / "GameplayApi.cs", declaration],
-                      [*RUNTIME[:3], CORE_CONSUMER], analyzer=True)
+        gameplay = write_project(directory, GAME_CONSUMER, args.framework,
+                                 [CHECK / "GameplayApi.cs", CHECK / "CameraApi.cs", declaration],
+                                 [*GAME_REFERENCES, CORE_CONSUMER], analyzer=True)
         probe = directory / "Denied.cs"
         probe.write_text("", encoding="utf-8")
         consumer = write_project(
             directory, CONSUMER, args.framework, [CHECK / "RequiredApi.cs", probe],
-            [*RUNTIME, GAME_CONSUMER] + ([] if engine else [ENGINE]), engine,
+            [*HOST_REFERENCES, GAME_CONSUMER] + ([] if engine else [ENGINE]), engine, analyzer=True,
         )
         # Isolate CLI first-run files from the user's .dotnet directory.
         env = dict(os.environ, DOTNET_CLI_HOME=temporary, DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1")
@@ -197,32 +208,41 @@ def main():
         if build.returncode:
             return build.returncode
         print("StateGraph: external gameplay and Host consumers compile", flush=True)
+        for symbol in ("CameraIntentData", "CameraOperationSection"):
+            expression = f"_ = typeof(CoCoFlow.Runtime.Camera.Contracts.{symbol})"
+            if not require_denied(["dotnet", "build", str(gameplay), *flags], env, directory,
+                                  declaration, "", expression, "CS0234", symbol):
+                return 1
+        declaration.write_text("", encoding="utf-8")
         imports = "using CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Runtime.Input.Contracts;"
         for expression, code, symbol in DENIED:
             if not require_denied(command, env, directory, probe, imports, expression, code, symbol):
                 return 1
         probe.write_text("", encoding="utf-8")
+        direct = "must directly inherit IOperation<Continuous> or IOperation<Discrete>"
         invalid = (
-            ("[Operation] interface IBad : IOperation { int Value {get; set;} }", "declare Continuous or Discrete mode"),
-            ("[Operation(Mode.None)] interface IBad : IOperation { int Value {get; set;} }", "declare Continuous or Discrete mode"),
-            ("[Operation(Mode.Continuous)] interface IChild : IExternalOperation { }", "directly inherit IOperation"),
-            ("[Operation((Mode)99)] interface IBad : IOperation { int Value {get; set;} }", "declare Continuous or Discrete mode"),
+            ("interface IBad : IOperation { }", "COCOOP001", direct),
+            ("interface IChild : IExternalOperation { }", "COCOOP001", direct),
+            ("struct Continuous { } interface IBad : IOperation<Continuous> { }", "COCOOP001", direct),
+            ("interface IBad : IOperation<Continuous>, IOperation<Discrete> { }", "COCOOP001", direct),
+            ("[Operation] interface IBad : IOperation<Continuous> { }", "CS0592", "Operation"),
+            ("[Operation(Mode.Continuous)] interface IBad : IOperation<Continuous> { }", "CS1729", "Operation"),
             ("class Bad { [Operation(Mode.Discrete)] public IExternalOperation Output {get; set;} }",
-             "must use [Operation] without a mode"),
+             "CS1729", "Operation"),
         )
-        for source, reason in invalid:
-            declaration.write_text("using CoCoFlow.Runtime.StateGraph;\nnamespace CoCoFlow.CI { " + source + " }",
+        for source, code, reason in invalid:
+            declaration.write_text("using CoCoFlow.Runtime.StateGraph;\nnamespace CoCoFlow.CI.Probes { " + source + " }",
                                    encoding="utf-8")
             build = subprocess.run([*command, "--no-restore"], cwd=directory, env=env,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             errors = {line for line in build.stdout.splitlines() if ": error " in line}
             if not build.returncode or not errors or any(
-                not re.search(r"Declaration\.cs\(\d+,\d+\): error COCOOP001:", line) or reason not in line
+                not re.search(r"Declaration\.cs\(\d+,\d+\): error " + code + ":", line) or reason not in line
                 for line in errors
             ):
-                print(f"Expected COCOOP001 with {reason}.\n{build.stdout}")
+                print(f"Expected {code} with {reason}.\n{build.stdout}")
                 return 1
-            print(f"Denied {source}: COCOOP001", flush=True)
+            print(f"Denied {source}: {code}", flush=True)
         return 0
 
 

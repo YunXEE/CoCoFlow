@@ -445,8 +445,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);
@@ -498,8 +497,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);
@@ -564,8 +562,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);
@@ -669,8 +666,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);
@@ -710,8 +706,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);
@@ -756,8 +751,7 @@ namespace CoCoFlow.Tests.StateGraph
         {
             TemporalHostTestScenario scenario = Track(
                 TemporalHostTestHarness.Create(
-                    historyCapacity: 4,
-                    withEvent: true));
+                    historyCapacity: 4));
             Require(scenario.Host.TryStart(out CoCoDiagnostic start), start);
             StepWithActorValue(scenario, 10);
             StepWithActorValue(scenario, 20);

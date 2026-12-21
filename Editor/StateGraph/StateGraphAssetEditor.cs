@@ -3,7 +3,6 @@ using CoCoFlow.Editor.Core;
 using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
 using UnityEditor;
-using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -45,7 +44,7 @@ namespace CoCoFlow.Editor.StateGraph
 
     /// <summary>
     /// StateGraphAsset 的 Inspector（P03：IMGUI→UITK 迁移，方案 D5）。
-    /// 真实可达面等价：摘要统计 / Event Adapter Declarations（唯一编辑面）/
+    /// 真实可达面等价：摘要统计 /
     /// Open Editor / Add Layer / Analyze+Locate / Play Mode 只读；
     /// 新增：三 manifest 需求摘要卡。不提供第二裸拓扑编辑面；
     /// 不可达的层/状态操作死代码随迁移退出（审计 B1 处置）。
@@ -105,7 +104,6 @@ namespace CoCoFlow.Editor.StateGraph
             bool authoringReadOnly = EditorApplication.isPlayingOrWillChangePlaymode;
 
             DrawSummaryCard(asset);
-            DrawEventAdapterCard(authoringReadOnly);
             DrawManifestCard(asset);
             DrawEntryCard(asset, authoringReadOnly);
 
@@ -121,8 +119,8 @@ namespace CoCoFlow.Editor.StateGraph
             DrawAnalysisCard(asset);
             root.Add(new Label(
                 L(
-                    "Topology is edited through the State Graph Editor so stable IDs, EditorLayout, and Undo remain atomic. Event Adapter declarations remain non-topology authoring data in this Inspector.",
-                    "拓扑通过 State Graph 编辑器编辑，以保证稳定 ID、EditorLayout 与 Undo 的原子性。Event Adapter 声明仍为本 Inspector 内的非拓扑授权数据。"))
+                    "Topology is edited through the State Graph Editor so stable IDs, EditorLayout, and Undo remain atomic.",
+                    "拓扑通过 State Graph 编辑器编辑，以保证稳定 ID、EditorLayout 与 Undo 的原子性。"))
             {
                 name = "state-graph-inspector-boundary-note"
             });
@@ -163,32 +161,6 @@ namespace CoCoFlow.Editor.StateGraph
                 L($"{transitionCount} Transition(s)", $"{transitionCount} 个 Transition"),
                 CoCoEditorBadgeKind.Neutral));
             card.Add(badges);
-            root.Add(card);
-        }
-
-        /// <summary>Event Adapter Declarations：全产品唯一编辑面（等价迁移）。</summary>
-        private void DrawEventAdapterCard(bool authoringReadOnly)
-        {
-            var card = CoCoEditorElements.CreateCard(L("Event Adapter Declarations", "Event Adapter 声明"));
-            SerializedProperty eventAdapterDeclarations =
-                serializedObject.FindProperty("eventAdapterDeclarations");
-            var field = new PropertyField(
-                eventAdapterDeclarations,
-                L("Event Adapter Declarations", "Event Adapter 声明"));
-            field.name = "state-graph-event-adapters";
-            field.Bind(serializedObject);
-            field.RegisterCallback<SerializedPropertyChangeEvent>(_ =>
-            {
-                // 等价旧链：绑定编辑 → Apply → 分析结果失效。
-                serializedObject.ApplyModifiedProperties();
-                analysisResult = null;
-            });
-            if (authoringReadOnly)
-            {
-                field.SetEnabled(false);
-            }
-
-            card.Add(field);
             root.Add(card);
         }
 

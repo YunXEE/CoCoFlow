@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using CoCoFlow.Runtime.Input.Contracts;
 using System.Collections;
 using System.Collections.Generic;
@@ -248,6 +249,77 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That((float)type.GetField("Distance").GetValue(seen[0]), Is.EqualTo(0.6f).Within(0.0001f));
         }
 
+        [Test]
+        public void StandardMemoryFingerprintMatchesWidenedBytesAndOriginalFieldOrder()
+        {
+            var first = new FieldMemory<ConfigMemoryProbeLogic, (float, (bool, byte))>();
+            var second = new FieldMemory<ConfigMemoryProbeLogic, (float, (bool, byte))>();
+            var single = new FieldMemory<MemoryOnlyProbe, (bool, byte)>();
+            for (int n = 0; n < 256; n++)
+            {
+                ulong expected = FrozenConfigHash.OffsetBasis + (ulong)n;
+                ulong actual = expected;
+                FrozenConfigHash.Add(ref expected, (ulong)n);
+                FrozenConfigHash.AddWidenedByte(ref actual, (byte)n);
+                Assert.AreEqual(expected, actual);
+                first.Value = (n + 0.25f, (n % 2 == 0, (byte)n));
+                single.Value = (n % 2 != 0, (byte)n);
+                Check(first);
+                Check(single);
+                Check(second);
+            }
+
+            static void Check<TLogic, TState>(FieldMemory<TLogic, TState> memory)
+                where TLogic : StateLogic, new() where TState : unmanaged
+            {
+                ulong hash = FrozenConfigHash.OffsetBasis;
+                foreach (var field in FieldMemory<TLogic, TState>.Fields)
+                    FrozenConfigHash.AddScalar(ref hash, typeof(string), field.Name);
+                foreach (byte value in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref memory.Value, 1)))
+                    FrozenConfigHash.Add(ref hash, value);
+                Assert.AreEqual(FrozenConfigHash.Complete(hash), FieldMemory<TLogic, TState>.Fingerprint(memory));
+            }
+        }
+
+        [Test]
+        public void RestoreStandardMemory()
+        {
+            var type = typeof(ConfigMemoryProbeLogic);
+            var provider = HostBindingProvider.Build(new[] { type.Assembly });
+            Assert.IsTrue(HostProjectBindings.TryInstall(provider, out _));
+            Assert.IsTrue(StandardDescriptors.TryCreate(type, type.Name, out var id));
+            var asset = ScriptableObject.CreateInstance<StateGraphAsset>();
+            _objects.Add(asset);
+            SetField(asset, "graphId", new SerializedId128(0xd8762fb278d242ecUL, 0x8436f0e02ff31aebUL));
+            asset.EnsureAssetIdentity("123456789abcdef0123456789abcdef0");
+            var layer = new StateGraphLayerRecord(new SerializedId128(21, 22), "Base");
+            layer.InitialStateId = new SerializedId128(11, 12);
+            layer.States.Add(new StateGraphStateRecord(layer.InitialStateId, default, "Move",
+                new SerializedId128(id.High, id.Low), new FieldConfig()));
+            asset.Layers.Add(layer);
+            var go = new GameObject("Standard memory");
+            _objects.Add(go);
+            var host = go.AddComponent<StateGraphHost>();
+            SetField(host, "stateGraphAsset", asset);
+            SetField(host, "autoStart", false);
+            SetField(host, "driver", StateGraphDriver.Manual);
+            Assert.IsTrue(host.TryStart(out var d), d.Message);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
+            Assert.IsTrue(host.TryCapturePersistencePayload(out byte[] bytes, out d), d.Message);
+            Assert.IsTrue(host.TryStep(.25, out d), d.Message);
+            Assert.IsTrue(host.TryApplyPersistencePayload(bytes, out d), d.Message);
+            Assert.AreEqual(2UL, host.CurrentContext.Header.TickFrame.Tick.Value);
+            Assert.IsTrue(host.TryStep(0.25, out d), d.Message);
+            StandardDescriptors.TryCreate(type, $"State:{11UL:x16}{12UL:x16}", out var slotId);
+            Assert.IsTrue(host.CurrentContext.Layout.TryResolveSlot(StandardGraphState.SlotFor(slotId),
+                out StateSlot<GraphStateRecord<(float, (bool, byte))>> slot));
+            var record = host.CurrentContext.Read(slot);
+            Assert.AreEqual(4.5f, record.State.Item1);
+            Assert.IsTrue(record.State.Item2.Item1);
+            Assert.AreEqual(3UL, host.CurrentContext.Header.TickFrame.Tick.Value);
+        }
+
         [TestCase(typeof(ConfigMemoryProbeLogic))]
         [TestCase(typeof(ConfigOnlyProbe))]
         [TestCase(typeof(MemoryOnlyProbe))]
@@ -296,7 +368,7 @@ namespace CoCoFlow.Tests.StateGraph
 
         private static void SetField(object target, string field, object value)
         {
-            typeof(StateGraphHost).GetField(
+            target.GetType().GetField(
                     field,
                     System.Reflection.BindingFlags.Instance |
                     System.Reflection.BindingFlags.NonPublic)

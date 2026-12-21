@@ -1,9 +1,11 @@
 import json
+import re
 import shutil
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import Mock, call, patch
 
 import cocoflow_ci as ci
 import prepare_unity_host as host
@@ -85,6 +87,82 @@ class ScopeAndReleaseTests(unittest.TestCase):
     def test_changed_download_is_rejected_before_extraction(self):
         with self.assertRaises(ValueError):
             host.checked_bytes(b"unexpected archive", "0" * 64, "DOTween")
+
+
+class ReleaseTagTests(unittest.TestCase):
+    repo = "owner/package"
+    sha = "a" * 40
+    version = json.loads((ROOT / "package.json").read_text())["version"]
+    ref = "refs/tags/v" + version
+    show = call.git("show", "b" * 40 + ":package.json")
+    lookup = call.git("ls-remote", "origin", ref, ref + "^{}")
+    gate = {"app": {"id": 15368}, "status": "completed", "conclusion": "success",
+            "details_url": f"https://github.com/{repo}/actions/runs/123/job/456"}
+
+    def test_tag_requires_uncancelled_master_push_and_successful_gate(self):
+        workflow = (ROOT / ".github/workflows/ci-static.yml").read_text()
+        jobs = workflow.split("\njobs:\n", 1)[1]
+        tag, = re.findall(r"^  tag: *\n((?:    .*\n|\n)+)", jobs, re.M)
+
+        def field(name):
+            value, = re.findall(rf"^    {name}: *(.*(?:\n      .*)*)", tag, re.M)
+            return re.sub(r"^>-? *\n", "", value).strip()
+
+        self.assertEqual(field("needs"), "gate")
+        condition = re.sub(r"\s*(==|&&)\s*", r" \1 ", field("if"))
+        self.assertEqual(condition, "github.event_name == 'push' && github.ref == 'refs/heads/master' && "
+                                    "!cancelled() && needs.gate.result == 'success'")
+
+    def publish(self, *targets, previous="0.0.0", checks=None):
+        env = {"GITHUB_RUN_ID": "123", "GITHUB_EVENT_PATH": "push.json"}
+        read = Path.read_text
+
+        def read_event(path, *args, **kwargs):
+            if path == Path(env["GITHUB_EVENT_PATH"]):
+                return json.dumps({"before": "b" * 40})
+            return read(path, *args, **kwargs)
+
+        self.commands = Mock()
+        with patch.dict("os.environ", env), patch.object(Path, "read_text", read_event), \
+                patch.object(receipts, "api") as self.api, patch.object(receipts, "git", self.commands.git), \
+                patch.object(receipts.subprocess, "run", self.commands.run), patch("builtins.print"):
+            self.api.return_value = {"check_runs": [self.gate] if checks is None else checks}
+            remote = [f"{target}\t{self.ref}" if target else "" for target in targets]
+            self.commands.git.side_effect = [json.dumps({"version": previous}), *remote]
+            receipts.tag(self.repo, {"sha": self.sha})
+
+    def test_requires_successful_gate_for_merged_sha_and_current_run(self):
+        other = self.gate["details_url"].replace("/123/", "/1234/")
+        endpoint = f"repos/{self.repo}/commits/{self.sha}/check-runs?check_name=gate"
+        for checks in ([], [dict(self.gate, conclusion="failure")], [dict(self.gate, details_url=other)]):
+            with self.subTest(checks=checks):
+                with self.assertRaisesRegex(ValueError, "No successful gate"):
+                    self.publish(checks=checks)
+                self.api.assert_called_once_with(endpoint)
+                self.assertEqual(self.commands.mock_calls, [])
+
+    def test_requires_version_increase(self):
+        with self.assertRaisesRegex(ValueError, "Package version must increase"):
+            self.publish(previous=self.version)
+        self.assertEqual(self.commands.mock_calls, [self.show])
+
+    def test_missing_tag_pushes_merge_once_and_verifies_remote(self):
+        push = call.run(["git", "push", "origin", f"{self.sha}:{self.ref}"], check=False)
+        for target in (self.sha, None, "c" * 40):
+            with self.subTest(target=target):
+                if target == self.sha:
+                    self.publish(None, target)
+                else:
+                    with self.assertRaisesRegex(ValueError, "must target"):
+                        self.publish(None, target)
+                self.assertEqual(self.commands.mock_calls, [self.show, self.lookup, push, self.lookup])
+
+    def test_existing_tag_is_never_moved(self):
+        self.publish(self.sha)
+        self.assertEqual(self.commands.mock_calls, [self.show, self.lookup])
+        with self.assertRaisesRegex(ValueError, "must target"):
+            self.publish("c" * 40)
+        self.assertEqual(self.commands.mock_calls, [self.show, self.lookup])
 
 
 class FullSuiteTests(unittest.TestCase):

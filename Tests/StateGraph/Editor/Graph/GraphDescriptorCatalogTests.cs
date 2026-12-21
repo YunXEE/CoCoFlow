@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -191,23 +192,17 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void OrdinaryStateSlotRejectsUnityValueTypes()
+        public void ContextSlotsAcceptPositionSnapshotsAndRejectLiveReferences()
         {
             var builder = new GraphDescriptorCatalogBuilder();
-
-            Assert.IsFalse(builder.TryRegisterStateSlot(
-                StateGraphTestFactory.StateBlockId,
-                StateGraphTestFactory.StateSlotId,
-                ContextProjection.Temporal,
-                ContextRestorePolicy.Stored,
-                UnityEngine.Vector3.zero,
-                1UL,
-                default,
-                null,
-                out CoCoDiagnostic diagnostic));
-
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidAuthoringDependency, diagnostic.Code);
-            Assert.IsTrue(diagnostic.IsError);
+            Assert.IsTrue(builder.TryRegisterStateSlot(StateGraphTestFactory.StateBlockId,
+                StateGraphTestFactory.StateSlotId, ContextProjection.Temporal, ContextRestorePolicy.Stored,
+                UnityEngine.Vector3.zero, 1UL, default, null, out var valid), valid.Message);
+            Assert.IsFalse(builder.TryRegisterStateSlot(StateGraphTestFactory.StateBlockId,
+                StateGraphTestFactory.StateSlotId, ContextProjection.Temporal, ContextRestorePolicy.Stored,
+                new LiveValue { Target = null }, 1UL, default, null, out var invalid));
+            Assert.AreEqual(CoCoDiagnosticCode.InvalidStateSlot, invalid.Code);
+            StringAssert.Contains(".Target", invalid.Message);
         }
 
         [Test]
@@ -569,34 +564,41 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void SchemaRejectsMutableOrNestedValueShapes()
+        public void SchemaRejectsNestedCollectionsAndLiveReferencesAtTheField()
         {
             var builder = new FrozenConfigSchemaBuilder<LocalConfigSchema>();
+            Assert.IsFalse(builder.TryAddArrayField<int[]>(FieldId(50UL), out _, out var nested));
+            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, nested.Code);
+            Assert.IsFalse(builder.TryAddField<List<LiveValue>>(FieldId(51UL), out _, out var live));
+            StringAssert.Contains(FieldId(51UL) + "[].Target", live.Message);
+            Assert.IsFalse(builder.TryAddField<EditorAssemblyAuthoringConfig>(FieldId(52UL), out _, out var dataClass));
+            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, dataClass.Code);
+        }
 
-            Assert.IsFalse(builder.TryAddField(
-                FieldId(50UL),
-                out FrozenConfigField<LocalConfigSchema, int[]> array,
-                out CoCoDiagnostic arrayDiagnostic));
-            Assert.IsFalse(array.IsValid);
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, arrayDiagnostic.Code);
-            Assert.IsFalse(builder.TryAddField(
-                FieldId(51UL),
-                out FrozenConfigField<LocalConfigSchema, System.Collections.Generic.List<int>> list,
-                out CoCoDiagnostic listDiagnostic));
-            Assert.IsFalse(list.IsValid);
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, listDiagnostic.Code);
-            Assert.IsFalse(builder.TryAddArrayField(
-                FieldId(52UL),
-                out FrozenConfigArrayField<LocalConfigSchema, int[]> nestedArray,
-                out CoCoDiagnostic nestedDiagnostic));
-            Assert.IsFalse(nestedArray.IsValid);
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, nestedDiagnostic.Code);
-            Assert.IsFalse(builder.TryAddField(
-                FieldId(53UL),
-                out FrozenConfigField<LocalConfigSchema, int?> nullable,
-                out CoCoDiagnostic nullableDiagnostic));
-            Assert.IsFalse(nullable.IsValid);
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, nullableDiagnostic.Code);
+        [Test]
+        public void ConfigReadersGetIndependentCollectionsIncludingStructMembers()
+        {
+            var builder = new FrozenConfigSchemaBuilder<LocalConfigSchema>();
+            Assert.IsTrue(builder.TryAddField<List<Hit>>(FieldId(53UL), out var hits, out _));
+            Assert.IsTrue(builder.TryAddArrayField<Hit>(FieldId(54UL), out var array, out _));
+            Assert.IsTrue(builder.TryFreeze(out var schema, out _));
+            var writer = schema.CreateWriter();
+            var tags = new List<string> { "火", "", null, "火" };
+            var input = new List<Hit> { new Hit { Tags = tags, Scale = null } };
+            Assert.IsTrue(writer.TryWrite(hits, input, out _));
+            Assert.IsTrue(writer.TryWriteArray(array, input, out _));
+            tags.Clear();
+            input.Clear();
+            Assert.IsTrue(writer.TrySeal(out var snapshot, out _));
+            Assert.IsTrue(snapshot.TryRead(hits, out var first));
+            Assert.IsTrue(snapshot.TryReadArray(array, out var frozen));
+            first[0].Tags.Clear();
+            frozen[0].Tags.Clear();
+            foreach (Hit item in frozen) item.Tags.Clear();
+            Assert.IsTrue(snapshot.TryRead(hits, out var second));
+            Assert.IsNull(second[0].Scale);
+            CollectionAssert.AreEqual(new[] { "火", "", null, "火" }, second[0].Tags);
+            CollectionAssert.AreEqual(second[0].Tags, frozen[0].Tags);
         }
 
         [Test]
@@ -687,7 +689,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void UnknownAndNullWritesPermanentlyFailTheirWriter()
+        public void UnknownFieldsPermanentlyFailTheirWriter()
         {
             FrozenConfigWriter<TestStateConfigSchema> unknownWriter =
                 TestFrozenConfigSchemas.StateSchema.CreateWriter();
@@ -701,21 +703,31 @@ namespace CoCoFlow.Tests.StateGraph
                 2,
                 out CoCoDiagnostic afterFailureDiagnostic));
             Assert.AreEqual(unknownDiagnostic.Message, afterFailureDiagnostic.Message);
+        }
 
+        [Test]
+        public void ExplicitNullIsDistinctFromAnEmptyStringOrArray()
+        {
             var builder = new FrozenConfigSchemaBuilder<LocalConfigSchema>();
-            Assert.IsTrue(builder.TryAddField(
-                FieldId(58UL),
-                out FrozenConfigField<LocalConfigSchema, string> textField,
-                out CoCoDiagnostic fieldDiagnostic), fieldDiagnostic.Message);
-            Assert.IsTrue(builder.TryFreeze(
-                out FrozenConfigSchema<LocalConfigSchema> schema,
-                out CoCoDiagnostic schemaDiagnostic), schemaDiagnostic.Message);
-            FrozenConfigWriter<LocalConfigSchema> nullWriter = schema.CreateWriter();
-            Assert.IsFalse(nullWriter.TryWrite(
-                textField,
-                null,
-                out CoCoDiagnostic nullDiagnostic));
-            Assert.AreEqual(CoCoDiagnosticCode.InvalidFrozenConfig, nullDiagnostic.Code);
+            Assert.IsTrue(builder.TryAddField<string>(FieldId(58UL), out var text, out _));
+            Assert.IsTrue(builder.TryAddArrayField<string>(FieldId(59UL), out var array, out _));
+            Assert.IsTrue(builder.TryFreeze(out var schema, out _));
+            var empty = Freeze(null, null);
+            Assert.AreNotEqual(empty.Fingerprint, Freeze("", null).Fingerprint);
+            Assert.AreNotEqual(empty.Fingerprint, Freeze(null, Array.Empty<string>()).Fingerprint);
+
+            FrozenConfigSnapshot Freeze(string name, string[] values)
+            {
+                var writer = schema.CreateWriter();
+                Assert.IsTrue(writer.TryWrite(text, name, out _));
+                Assert.IsTrue(writer.TryWriteArray(array, values, out _));
+                Assert.IsTrue(writer.TrySeal(out var snapshot, out _));
+                Assert.IsTrue(snapshot.TryRead(text, out var result));
+                Assert.IsTrue(snapshot.TryReadArray(array, out var items));
+                Assert.AreEqual(name, result);
+                Assert.AreEqual(values, items);
+                return snapshot;
+            }
         }
 
         [Test]
@@ -984,6 +996,9 @@ namespace CoCoFlow.Tests.StateGraph
                 out CoCoDiagnostic diagnostic), diagnostic.Message);
             return schema;
         }
+
+        private struct LiveValue { public UnityEngine.Transform Target; }
+        private struct Hit { public List<string> Tags; public float? Scale; }
 
         private readonly struct LocalConfigSchema : IFrozenConfigSchema
         {

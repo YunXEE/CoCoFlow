@@ -184,7 +184,6 @@ namespace CoCoFlow.Tests.StateGraph
         public void CallbacksUseScopedReadersAndTransitionRequests()
         {
             CheckFields(typeof(StateExecutionContext), typeof(IStateTransitionRequests), typeof(StateGraphInstance));
-            CheckFields(typeof(StateEventBatch<int>), typeof(IStateEventBatchReader<int>), typeof(StateEventLane<int>));
             CheckFields(typeof(ContextFrameReadView), typeof(ICommittedContextReadSource), typeof(ContextFrame));
             CheckFields(typeof(StagedOperationFrame), typeof(IStagedOperationReader), typeof(FinalizedOperationFrame));
             CheckFields(typeof(OperatorExecutionContext), typeof(StagedOperationFrame), typeof(FinalizedOperationFrame));
@@ -417,7 +416,6 @@ namespace CoCoFlow.Tests.StateGraph
         {
             foreach (Type surfaceType in GetPublicSurfaceTypes(type).Append(type))
             {
-                if (surfaceType == typeof(StateEventOutboxWriter)) continue;
                 string name = surfaceType.FullName ?? surfaceType.Name;
                 foreach (string token in ForbiddenStateSurfaceTokens)
                 {

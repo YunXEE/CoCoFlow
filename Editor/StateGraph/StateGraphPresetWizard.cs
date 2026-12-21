@@ -5,12 +5,10 @@ using CoCoFlow.Runtime.Core;
 using CoCoFlow.Runtime.StateGraph;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Scripting.APIUpdating;
 using UnityEngine.UIElements;
 
 namespace CoCoFlow.Editor.StateGraph
 {
-    [MovedFrom(true, sourceClassName: "CoCoStateGraphPresetWizard")]
     internal sealed class StateGraphPresetWizard : EditorWindow
     {
         private enum PresetKind

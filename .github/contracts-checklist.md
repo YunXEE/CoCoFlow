@@ -6,6 +6,27 @@ Z/Y 发布分级与新 CI 启用条件见 [CI 文档](ci/README.md) 和项目 AG
 任务只核对实际触及的契约；Windows Editor 编译/EditMode/PlayMode 结果不扩展为
 Player、IL2CPP、裁剪或其他平台通过。以下冻结契约保留原始含义和历史验收状态。
 
+## 0.4.12 P003 · Operation 与数据契约
+
+以下条目替代历史章节中的图事件声明、适配器、批次读取、旧模式特性及非托管字段限制。
+参见[编译用例](ci/stateflow-api/boundaries.md)和[数据流与事件时机](../Docs/ContextNetworkBoundary.md)。
+
+- [ ] D0412-003-06 · Logic 用 `[Intent]`、`[Operation]` 声明接口，`partial` 场景组件实现接口，图不引用具体组件。
+- [ ] D0412-003-07 · Host 显式保存顺序，来源首行优先，执行器按行执行。
+- [ ] D0412-003-08 · 删除旧图别名、旧收发 API 和兼容样例，同步 API 清单，重编译并复核场景引用。
+- [ ] D0412-003-09 · 同一契约可绑定多个来源或执行器，每个读者持有独立的集合副本。
+- [ ] D0412-003-10 · 输入和输出各逐字段合并一次，首个非 null 值胜出，零、false、空串、空列表有效，列表整体替换。
+      输出按图层从后到前、同层按 AnyState、叶到根排序，同一状态取末次赋值。
+- [ ] D0412-003-11 · 采样时复制位置坐标，场景对象留在组件内。
+- [ ] D0412-003-12 · 普通脚本即时发布，Logic、执行器及同步调用在提交后按序发布，取消不发。
+      Host 在普通回调前记录顺序。活跃状态在 Enter 及注入后、Update 前收件，暂停、预览、停止时关闭收件。
+- [ ] D0412-003-13 · 订阅返回地址，Host 自动附址。`Sender` 在嵌套或异常后恢复，过期地址不投递、不转广播。
+- [ ] D0412-003-14 · 接口直接继承 `IOperation<Continuous>` 或 `IOperation<Discrete>`。连续每拍可读，离散全空时无命令。
+      旧特性、缺模式、伪造标记和双模式均应编译失败。
+- [ ] D0412-003-15 · 各环节遵循[统一字段规则](../Docs/StateGraphCompiler.md#standard-config-collections)，快照按内容隔离，回溯与读档不重放事件。
+- [ ] D0412-003-16 · [动作和映射名](../Docs/Module-Input.md#inputintentcontract-broadcast)用 `string`，保留原文、重复记录、时间及游标。
+      沿用 Host 串行和并行调度，分别测量纯数值与集合路径，暂缓 Burst。
+
 ## 0.4.6 AnyState 增量
 
 - [ ] One optional `AnyStateLogic` per Layer; Update only, outside ordinary

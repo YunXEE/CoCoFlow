@@ -166,8 +166,7 @@ namespace CoCoFlow.Tests.StateGraph
                 schemaVersion,
                 contentFingerprint,
                 graphId.IsValid ? graphId : GraphId,
-                new[] { layer },
-                Array.Empty<EventToIntentDeclarationSource>());
+                new[] { layer });
         }
 
         internal static StateSource State(

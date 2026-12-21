@@ -81,8 +81,31 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(host.CurrentContext.Read(slot), Is.EqualTo(6));
         }
 
-        [Test]
-        public void OperatorFailureAfterWorldMutationKeepsOldAuthorityAndMarksCorrection()
+        private sealed class CaptureProbe : IActivationMemoryStateBinding<HostTestMemory, int>
+        {
+            private readonly OperatorCommitHostMemoryBinding _binding = new OperatorCommitHostMemoryBinding();
+            internal static int ThreadId;
+            public ulong SemanticFingerprint => _binding.SemanticFingerprint;
+            public bool TryCapture(HostTestMemory memory, out int state, out CoCoDiagnostic d)
+            {
+                ThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                return _binding.TryCapture(memory, out state, out d);
+            }
+            public bool TryPrepareRestore(in int state, HostTestMemory memory, out CoCoDiagnostic d) =>
+                _binding.TryPrepareRestore(state, memory, out d);
+        }
+
+        private static bool Advance(StateGraphHost host, bool batch, out CoCoDiagnostic diagnostic)
+        {
+            if (!batch) return host.TryStep(0.02d, out diagnostic);
+            host.TryAutomaticStep(0.02d, 1);
+            diagnostic = host.LastDiagnostic;
+            return diagnostic.IsNone;
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OperatorFailureAfterWorldMutationKeepsOldAuthorityAndMarksCorrection(bool batch)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallProvider(ids);
@@ -95,11 +118,14 @@ namespace CoCoFlow.Tests.StateGraph
             runtimeOperator.FailAfterWorldMutation = true;
             SetOperators(host, runtimeOperator);
 
+            if (batch) SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
             Require(host.TryStart(out CoCoDiagnostic start), start);
-            Assert.That(host.TryStep(0.02d, out CoCoDiagnostic failure), Is.False);
+            Assert.That(Advance(host, batch, out CoCoDiagnostic failure), Is.False);
 
             Assert.That(failure.IsError, Is.True);
             Assert.That(runtimeOperator.ExecuteCount, Is.EqualTo(1));
+            Assert.AreEqual(!batch, CaptureProbe.ThreadId == System.Threading.Thread.CurrentThread.ManagedThreadId);
+            Assert.AreEqual(System.Threading.Thread.CurrentThread.ManagedThreadId, runtimeOperator.ThreadId);
             Assert.That(gameObject.transform.localPosition.x, Is.EqualTo(17f));
             Assert.That(host.CurrentContext.IsAlive, Is.False);
             Assert.That(GetRuntime(host).Clock.Tick.Value, Is.Zero);
@@ -134,17 +160,17 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void PublishSeesCompleteAuthorityAndDefersStopDisposeUntilAllPacketsFinish()
+        public void PublishSeesCompleteAuthorityAndDefersStopDisposeUntilAllEventsFinish()
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallProvider(ids);
             StateGraphHost host = CreateHost(ids, out GameObject gameObject, eventOutboxCapacity: 4);
-            var runtimeOperator = gameObject.AddComponent<OutboxOperator>();
-            runtimeOperator.Configure(host, ids);
+            var runtimeOperator = gameObject.AddComponent<PublishingOperator>();
+            runtimeOperator.Configure(ids);
             SetOperators(host, runtimeOperator);
             var listener = new PublishLifecycleListener(host);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventA>>(listener);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventB>>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventA>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventB>(listener);
             try
             {
                 Require(host.TryStart(out CoCoDiagnostic start), start);
@@ -157,12 +183,12 @@ namespace CoCoFlow.Tests.StateGraph
             }
             finally
             {
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventA>>(listener);
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventB>>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventA>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventB>(listener);
             }
 
             CollectionAssert.AreEqual(new[] { "A", "B" }, listener.Order);
-            CollectionAssert.AreEqual(new[] { 1UL, 2UL }, listener.Sequences);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, listener.Values);
             Assert.That(listener.ObservedRevision, Is.EqualTo(2UL));
             Assert.That(listener.ObservedTick, Is.EqualTo(2UL));
             Assert.That(listener.ReentrantStepAccepted, Is.False);
@@ -173,50 +199,88 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void IgnoredInvalidOutboxWriteFaultsAndPublishesNothing()
+        public void PublishFailurePreservesTheCommittedTickAndSequences()
+        {
+            var ids = OperatorCommitTestIds.Create();
+            InstallProvider(ids);
+            var host = CreateHost(ids, out var go, eventOutboxCapacity: 4);
+            SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
+            SetField(host, "temporalHistoryCapacity", 4);
+            var op = go.AddComponent<PublishingOperator>();
+            op.Configure(ids);
+            SetOperators(host, op);
+            Require(host.TryStart(out var start), start);
+            var listener = new PublishLifecycleListener(host);
+            var check = typeof(CoCoEventBus).GetProperty("IsDestroyedListener", BindingFlags.Static | BindingFlags.NonPublic);
+            var previous = (Predicate<object>)check.GetValue(null);
+            CoCoEventBus.Subscribe<OperatorCommitEventA>(listener);
+            try
+            {
+                check.SetValue(null, new Predicate<object>(target => ReferenceEquals(target, listener)
+                    ? throw new InvalidOperationException("Publication failed") : previous?.Invoke(target) == true));
+                host.TryAutomaticStep(0.02, 1);
+            }
+            finally
+            {
+                check.SetValue(null, previous);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventA>(listener);
+            }
+            Assert.AreEqual(CoCoDiagnosticCode.EventPublishFailed, host.Fault.Diagnostic.Code);
+            Assert.AreEqual(1UL, GetRuntime(host).Clock.Tick.Value);
+            Assert.AreEqual(1UL, host.CurrentContext.Revision.Value);
+            Assert.AreEqual(1, host.TemporalState.Count);
+            Assert.AreEqual(2UL, ReadLastEventSequence(GetTransaction(host)));
+            Assert.Zero(GetTransaction(host).Events.Count);
+        }
+
+        [Test]
+        public void EventOverflowFaultsAndDiscardsBothOutcomesAndPublications()
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallProvider(ids);
-            StateGraphHost host = CreateHost(ids, out GameObject gameObject, eventOutboxCapacity: 4);
-            var runtimeOperator = gameObject.AddComponent<OutboxOperator>();
-            runtimeOperator.Configure(host, ids);
-            runtimeOperator.AttemptInvalidTarget = true;
+            StateGraphHost host = CreateHost(ids, out GameObject gameObject, eventOutboxCapacity: 1);
+            var runtimeOperator = gameObject.AddComponent<PublishingOperator>();
+            runtimeOperator.Configure(ids);
             SetOperators(host, runtimeOperator);
             var listener = new PublishLifecycleListener(host, requestLifecycle: false);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventA>>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventA>(listener);
             try
             {
                 Require(host.TryStart(out CoCoDiagnostic start), start);
                 Assert.That(host.TryStep(0.02d, out CoCoDiagnostic failure), Is.False);
-                Assert.That(failure.Code, Is.EqualTo(CoCoDiagnosticCode.OperatorExecutionFailed));
+                Assert.That(failure.Code, Is.EqualTo(CoCoDiagnosticCode.EventOutboxOverflow));
             }
             finally
             {
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventA>>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventA>(listener);
             }
 
             Assert.That(listener.Order, Is.Empty);
+            Assert.Zero(ReadLastEventSequence(GetTransaction(host)));
             Assert.That(host.CurrentContext.IsAlive, Is.False);
             Assert.That(GetRuntime(host).Clock.Tick.Value, Is.Zero);
             Assert.That(host.Fault.IsFaulted, Is.True);
         }
 
         [Test]
-        public void StartupRejectsGlobalOutboxCapacityBelowUniqueLaneReservation()
+        public void ExactEventCapacityCommitsBothTypesWithContiguousSequences()
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallProvider(ids);
-            StateGraphHost host = CreateHost(ids, out GameObject gameObject, eventOutboxCapacity: 3);
-            var runtimeOperator = gameObject.AddComponent<OutboxOperator>();
-            runtimeOperator.Configure(host, ids);
+            StateGraphHost host = CreateHost(ids, out GameObject gameObject, eventOutboxCapacity: 2, traceCapacity: 32);
+            var runtimeOperator = gameObject.AddComponent<PublishingOperator>();
+            runtimeOperator.Configure(ids);
             SetOperators(host, runtimeOperator);
-
-            Assert.That(host.TryStart(out CoCoDiagnostic failure), Is.False);
-            Assert.That(failure.Domain, Is.EqualTo(CoCoDiagnosticDomain.EventOutbox));
-            Assert.That(failure.Code, Is.EqualTo(CoCoDiagnosticCode.EventOutboxOverflow));
-            Assert.That(runtimeOperator.ExecuteCount, Is.Zero);
-            Assert.That(host.Lifecycle, Is.EqualTo(RuntimeLifecycleState.Created));
-            AssertNoProjectFactoryCallbacks();
+            Require(host.TryStart(out var start), start);
+            Require(host.TryStep(0.02d, out var step), step);
+            Assert.AreEqual(1, runtimeOperator.ExecuteCount);
+            var entries = new StateFlowTraceEntry[32];
+            int count = host.Trace.CopyLatestTo(entries);
+            var sequences = new List<ulong>();
+            for (int i = 0; i < count; ++i)
+                if (entries[i].Kind == StateFlowTraceKind.EventPublished)
+                    sequences.Add(entries[i].FirstEventSequence.Value);
+            CollectionAssert.AreEqual(new[] { 1UL, 2UL }, sequences);
         }
 
         [Test]
@@ -235,23 +299,23 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void TransactionPreflightRejectsOutboxCapacityBeforeProjectFactoryCallbacks()
+        public void TransactionPreflightRejectsNegativeEventCapacityBeforeProjectFactoryCallbacks()
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             var provider = new OperatorCommitBindingProvider(ids);
             StateGraphHost host = CreateHost(
                 ids,
                 out GameObject gameObject,
-                eventOutboxCapacity: 3);
-            var runtimeOperator = gameObject.AddComponent<OutboxOperator>();
-            runtimeOperator.Configure(host, ids);
+                eventOutboxCapacity: -1);
+            var runtimeOperator = gameObject.AddComponent<PublishingOperator>();
+            runtimeOperator.Configure(ids);
             SetOperators(host, runtimeOperator);
 
             AssertTransactionPreflightFailure(
                 host,
                 provider,
-                CoCoDiagnosticDomain.EventOutbox,
-                CoCoDiagnosticCode.EventOutboxOverflow);
+                CoCoDiagnosticDomain.Operator,
+                CoCoDiagnosticCode.InvalidOperatorDescriptor);
         }
 
         [Test]
@@ -303,7 +367,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void DestroyDuringTemporalCodecCaptureCancelsAuthorityOutboxSequenceAndHistory()
+        public void DestroyDuringTemporalCodecCaptureCancelsAuthorityEventSequenceAndHistory()
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             var provider = new CodecBindingProvider(ids, CodecBindingMode.ExactCustom);
@@ -318,8 +382,8 @@ namespace CoCoFlow.Tests.StateGraph
             var restoreBinding = gameObject.AddComponent<TemporalCodecRestoreBinding>();
             SetField(host, "temporalHistoryCapacity", 3);
             SetField(host, "contextRestoreBinding", restoreBinding);
-            var runtimeOperator = gameObject.AddComponent<OutboxOperator>();
-            runtimeOperator.Configure(host, ids);
+            var runtimeOperator = gameObject.AddComponent<PublishingOperator>();
+            runtimeOperator.Configure(ids);
             SetOperators(host, runtimeOperator);
             Require(host.TryStart(out CoCoDiagnostic start), start);
 
@@ -336,8 +400,8 @@ namespace CoCoFlow.Tests.StateGraph
                 historyCountDuringDestroy = (temporal.History?.Count ?? 0);
             };
             var listener = new PublishLifecycleListener(host, requestLifecycle: false);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventA>>(listener);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventB>>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventA>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventB>(listener);
 
             bool stepped = true;
             CoCoDiagnostic failure = default;
@@ -347,8 +411,8 @@ namespace CoCoFlow.Tests.StateGraph
             }
             finally
             {
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventA>>(listener);
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventB>>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventA>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventB>(listener);
                 provider.BoundCodec.EncodeCallback = null;
             }
 
@@ -361,9 +425,9 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(provider.BoundCodec.EncodeCount, Is.EqualTo(1));
             Assert.That(runtimeOperator.ExecuteCount, Is.EqualTo(1));
             Assert.That(listener.Order, Is.Empty);
-            Assert.That(listener.Sequences, Is.Empty);
+            Assert.That(listener.Values, Is.Empty);
             Assert.That(ReadLastEventSequence(transaction), Is.Zero);
-            Assert.That(transaction.Outbox.Count, Is.Zero);
+            Assert.That(transaction.Events.Count, Is.Zero);
             Assert.That(transaction.CurrentContext.IsAlive, Is.False);
             Assert.That(runtime.Clock.Tick.Value, Is.Zero);
             Assert.That(runtime.Lifecycle, Is.EqualTo(RuntimeLifecycleState.Disposed));
@@ -612,8 +676,9 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(high.ExecuteCount, Is.Zero);
         }
 
-        [Test]
-        public void GraphCaptureIntegrityFailureKeepsStagedOperationTraceBeforeCancellation()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GraphCaptureIntegrityFailureKeepsStagedOperationTraceBeforeCancellation(bool batch)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             InstallClaimProvider(ids);
@@ -624,10 +689,11 @@ namespace CoCoFlow.Tests.StateGraph
             high.Configure(ids);
             SetOperators(host, low, high);
 
+            if (batch) SetField(host, "driver", StateGraphDriver.ExperimentalParallelUpdate);
             Require(host.TryStart(out CoCoDiagnostic start), start);
             OperatorCommitClaimMemoryBinding.MutateMemoryOnCapture = true;
 
-            Assert.That(host.TryStep(0.02d, out CoCoDiagnostic failure), Is.False);
+            Assert.That(Advance(host, batch, out CoCoDiagnostic failure), Is.False);
             Assert.That(failure.IsError, Is.True);
             Assert.That(low.ExecuteCount, Is.Zero);
             Assert.That(high.ExecuteCount, Is.Zero);
@@ -713,7 +779,7 @@ namespace CoCoFlow.Tests.StateGraph
             high.Configure(ids);
             SetOperators(host, low, high);
             var listener = new PublishLifecycleListener(host, requestLifecycle: false);
-            CoCoEventBus.Subscribe<EventPacket<OperatorCommitEventA>>(listener);
+            CoCoEventBus.Subscribe<OperatorCommitEventA>(listener);
             ContextFrame source = default;
             bool retained = false;
             try
@@ -843,7 +909,7 @@ namespace CoCoFlow.Tests.StateGraph
                     Assert.That(source.Release(), Is.True);
                 }
 
-                CoCoEventBus.Unsubscribe<EventPacket<OperatorCommitEventA>>(listener);
+                CoCoEventBus.Unsubscribe<OperatorCommitEventA>(listener);
             }
         }
 
@@ -1672,8 +1738,9 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(secondarySections, Is.EqualTo(4));
         }
 
-        [Test]
-        public void AnyClaimSurvivesLeafChangeAndRestoresWithOwnActivation()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnyClaimSurvivesLeafChangeAndRestoresWithOwnActivation(bool requestBoth)
         {
             OperatorCommitTestIds ids = OperatorCommitTestIds.Create();
             Require(HostProjectBindings.TryInstall(
@@ -1682,7 +1749,10 @@ namespace CoCoFlow.Tests.StateGraph
             asset.Layers[0].AnyState = new StateGraphStateRecord(
                 Serialize(AnyClaimDefault(ids).StateId), default, "Any Claim",
                 Serialize(AnyClaimDescriptor), new HostTestStateConfig());
-            StateGraphHost host = CreateClaimHost(asset, out GameObject gameObject, 0);
+            if (requestBoth)
+                asset.Layers[0].Transitions.Add(new StateGraphTransitionRecord(new SerializedId128(37, 91),
+                    asset.Layers[0].AnyState.StateId, Serialize(ids.SecondStateId), -1));
+            StateGraphHost host = CreateClaimHost(asset, out GameObject gameObject, 32);
             var low = gameObject.AddComponent<LowClaimOperator>();
             low.Configure(ids, OperatorClaimSuspendPolicy.Retain);
             var high = gameObject.AddComponent<HighClaimOperator>();
@@ -1706,6 +1776,13 @@ namespace CoCoFlow.Tests.StateGraph
                 OperatorCommitClaimLogic.EnableSecondary = true;
                 OperatorCommitClaimLogic.RequestTransition = true;
                 Require(host.TryStep(0.02d, out CoCoDiagnostic transition), transition);
+                if (requestBoth)
+                {
+                    var trace = new StateFlowTraceEntry[32];
+                    host.Trace.CopyLatestTo(trace);
+                    Assert.IsTrue(System.Array.Exists(trace, e =>
+                        e.TransitionRole == StateFlowTransitionRole.Winner && e.TransitionId.Low == 91));
+                }
                 OperatorCommitClaimLogic.RequestTransition = false;
                 Require(host.TryStep(0.02d, out CoCoDiagnostic changed), changed);
                 Assert.That(host.ActivePaths[0].ActiveLeaf, Is.EqualTo(ids.SecondStateId));
@@ -2213,14 +2290,14 @@ namespace CoCoFlow.Tests.StateGraph
                 return builder.TryBindGraphStateSlot<
                     HostTestMemory,
                     int,
-                    OperatorCommitHostMemoryBinding>(
+                    CaptureProbe>(
                     ids.LayerId,
                     ids.StateId,
                     ids.GraphStateBlockId,
                     ids.FirstGraphStateSlotId,
                     first,
                     OperatorCommitGraphContextFixture.FirstStateDefaultFingerprint,
-                    new OperatorCommitHostMemoryBinding(),
+                    new CaptureProbe(),
                     out diagnostic);
             }
 
@@ -3223,6 +3300,7 @@ namespace CoCoFlow.Tests.StateGraph
             public int ExecuteCount { get; private set; }
             public int PreviousValue { get; private set; }
             public bool PreviousHadCommittedFrame { get; private set; }
+            internal int ThreadId;
             public bool FailAfterWorldMutation { get; set; }
             public bool AttemptUnauthorizedOutcome { get; set; }
 
@@ -3277,6 +3355,7 @@ namespace CoCoFlow.Tests.StateGraph
                 out OperatorOutcome outcome)
             {
                 ExecuteCount++;
+                ThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
                 PreviousHadCommittedFrame = context.PreviousContext.HasCommittedFrame;
                 if (!context.PreviousContext.Layout.TryResolveSlot(
                         _slotId,
@@ -3312,17 +3391,13 @@ namespace CoCoFlow.Tests.StateGraph
             }
         }
 
-        private sealed class OutboxOperator : MonoBehaviour, IOperator
+        private sealed class PublishingOperator : MonoBehaviour, IOperator
         {
-            private StateGraphHost _host;
             private OperatorCommitTestIds _ids;
             private OperatorDescriptor _descriptor;
-            private EventOutboxRequirement _eventA;
-            private EventOutboxRequirement _eventB;
 
             public int ExecuteCount { get; private set; }
             public bool PublishEvents { get; set; } = true;
-            public bool AttemptInvalidTarget { get; set; }
 
             public OperatorDescriptor Descriptor
             {
@@ -3336,8 +3411,6 @@ namespace CoCoFlow.Tests.StateGraph
                     var builder = new OperatorDescriptorBuilder();
                     CoCoDiagnostic requirement = default;
                     CoCoDiagnostic outcome = default;
-                    CoCoDiagnostic eventA = default;
-                    CoCoDiagnostic eventB = default;
                     CoCoDiagnostic freeze = default;
                     if (!builder.TryRequire<IHostTestDiscreteSection>(
                             _ids.PrimarySectionId,
@@ -3345,19 +3418,7 @@ namespace CoCoFlow.Tests.StateGraph
                             out OperationRequirement ignored,
                             out requirement) ||
                         !builder.TryOwnOutcome<int>(_ids.StateSlotId, out outcome) ||
-                        !builder.TryEmit<OperatorCommitEventA>(
-                            _ids.EventTypeA,
-                            _ids.EventDomainId,
-                            2,
-                            out _eventA,
-                            out eventA) ||
-                        !builder.TryEmit<OperatorCommitEventB>(
-                            _ids.EventTypeB,
-                            _ids.EventDomainId,
-                            2,
-                            out _eventB,
-                            out eventB) ||
-                        !builder.TryFreeze<OutboxOperator>(
+                        !builder.TryFreeze<PublishingOperator>(
                             _ids.FirstOperatorId,
                             out _descriptor,
                             out freeze))
@@ -3365,17 +3426,15 @@ namespace CoCoFlow.Tests.StateGraph
                         throw new InvalidOperationException(
                             requirement.IsError ? requirement.Message :
                             outcome.IsError ? outcome.Message :
-                            eventA.IsError ? eventA.Message :
-                            eventB.IsError ? eventB.Message : freeze.Message);
+                            freeze.Message);
                     }
 
                     return _descriptor;
                 }
             }
 
-            public void Configure(StateGraphHost host, OperatorCommitTestIds ids)
+            public void Configure(OperatorCommitTestIds ids)
             {
-                _host = host;
                 _ids = ids;
             }
 
@@ -3399,44 +3458,16 @@ namespace CoCoFlow.Tests.StateGraph
                     return true;
                 }
 
-                if (AttemptInvalidTarget)
-                {
-                    var invalidPayload = new OperatorCommitEventA { Value = 99 };
-                    context.EventOutbox.TryWrite(_eventA, default, invalidPayload);
-                    outcome = OperatorOutcome.Success;
-                    return true;
-                }
-
-                if (!EventOutboxTarget.TryTargeted(
-                        _host.GraphInstanceId,
-                        EventReliability.Reliable,
-                        default,
-                        default,
-                        default,
-                        out EventOutboxTarget target) ||
-                    context.EventOutbox.TryWrite(
-                        _eventA,
-                        target,
-                        new OperatorCommitEventA { Value = 1 }) !=
-                    EventOutboxWriteResult.Accepted ||
-                    context.EventOutbox.TryWrite(
-                        _eventB,
-                        target,
-                        new OperatorCommitEventB { Value = 2 }) !=
-                    EventOutboxWriteResult.Accepted)
-                {
-                    outcome = default;
-                    return false;
-                }
-
+                CoCoEventBus.Publish(new OperatorCommitEventA { Value = 1 });
+                CoCoEventBus.Publish(new OperatorCommitEventB { Value = 2 });
                 outcome = OperatorOutcome.Success;
                 return true;
             }
         }
 
         private sealed class PublishLifecycleListener :
-            ICoCoEventListener<EventPacket<OperatorCommitEventA>>,
-            ICoCoEventListener<EventPacket<OperatorCommitEventB>>
+            ICoCoEventListener<OperatorCommitEventA>,
+            ICoCoEventListener<OperatorCommitEventB>
         {
             private readonly StateGraphHost _host;
             private readonly bool _requestLifecycle;
@@ -3450,7 +3481,7 @@ namespace CoCoFlow.Tests.StateGraph
             }
 
             public List<string> Order { get; } = new List<string>();
-            public List<ulong> Sequences { get; } = new List<ulong>();
+            public List<int> Values { get; } = new List<int>();
             public ulong ObservedRevision { get; private set; }
             public ulong ObservedTick { get; private set; }
             public bool ReentrantStepAccepted { get; private set; }
@@ -3458,10 +3489,10 @@ namespace CoCoFlow.Tests.StateGraph
             public bool DisposeAccepted { get; private set; }
             public RuntimeLifecycleState LifecycleDuringPublish { get; private set; }
 
-            public void OnEvent(ref EventPacket<OperatorCommitEventA> eventData)
+            public void OnEvent(in OperatorCommitEventA eventData)
             {
                 Order.Add("A");
-                Sequences.Add(eventData.Envelope.SourceEventSequence.Value);
+                Values.Add(eventData.Value);
                 ObservedRevision = _host.CurrentContext.Revision.Value;
                 ObservedTick = _host.CurrentContext.Header.TickFrame.Tick.Value;
                 if (!_requestLifecycle)
@@ -3475,10 +3506,10 @@ namespace CoCoFlow.Tests.StateGraph
                 LifecycleDuringPublish = _host.Lifecycle;
             }
 
-            public void OnEvent(ref EventPacket<OperatorCommitEventB> eventData)
+            public void OnEvent(in OperatorCommitEventB eventData)
             {
                 Order.Add("B");
-                Sequences.Add(eventData.Envelope.SourceEventSequence.Value);
+                Values.Add(eventData.Value);
             }
         }
     }

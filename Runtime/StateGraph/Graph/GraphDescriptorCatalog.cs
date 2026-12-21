@@ -4,8 +4,11 @@ using System.Reflection;
 using CoCoFlow.Runtime.Core;
 
 // 项目登记状态及模块合同，编译器从冻结目录检查图的要求、冻结配置并计算目录指纹。
+// 执行器可在组件内声明状态结构，只检查槽值本身。Logic 和派生重建器仍需通过程序集校验。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>在图目录中标识归并工厂及其语义版本，供 Host 延后实例化。</summary>
     public readonly struct IntentReducerFactoryToken<TIntent, TReducer, TFactory> :
         IEquatable<IntentReducerFactoryToken<TIntent, TReducer, TFactory>>
@@ -34,34 +37,9 @@ namespace CoCoFlow.Runtime.StateGraph
         public override int GetHashCode() => SemanticFingerprint.GetHashCode();
     }
 
-    /// <summary>标识某个输出视图工厂与它必须满足的操作合同。</summary>
-    internal readonly struct OperationViewFactoryToken<TOperation, TFactory> :
-        IEquatable<OperationViewFactoryToken<TOperation, TFactory>>
-        where TOperation : class, IOperation
-        where TFactory : IOperationViewFactory<TOperation>
-    {
-        public OperationViewFactoryToken(ulong semanticFingerprint)
-        {
-            SemanticFingerprint = semanticFingerprint;
-        }
-
-        public Type FactoryType => typeof(TFactory);
-        public ulong SemanticFingerprint { get; }
-        public bool IsValid => SemanticFingerprint != 0UL;
-
-        public bool Equals(OperationViewFactoryToken<TOperation, TFactory> other) =>
-            SemanticFingerprint == other.SemanticFingerprint;
-
-        public override bool Equals(object obj) =>
-            obj is OperationViewFactoryToken<TOperation, TFactory> other && Equals(other);
-
-        public override int GetHashCode() => SemanticFingerprint.GetHashCode();
-    }
-
     /// <summary>在编译图中记录派生重建器的类型及语义版本。</summary>
     public readonly struct DerivedStateRebuilderToken<TValue, TRebuilder> :
         IEquatable<DerivedStateRebuilderToken<TValue, TRebuilder>>
-        where TValue : unmanaged
         where TRebuilder : IDerivedStateRebuilder<TValue>
     {
         /// <summary>将派生值重建器的标识与语义指纹绑定，供恢复布局匹配。</summary>
@@ -106,8 +84,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public IReadOnlyList<OperationId> OperationProvides => _operationProvides;
         public IReadOnlyList<StateBlockId> ContextStateRequirements => _contextStateRequirements;
 
-        #region Internal Logic
-
         internal StateDescriptor(IStateDescriptorRegistration registration)
         {
             DescriptorId = registration.DescriptorId;
@@ -123,15 +99,11 @@ namespace CoCoFlow.Runtime.StateGraph
             _operationProvides = Array.AsReadOnly(registration.OperationProvides);
             _contextStateRequirements = Array.AsReadOnly(registration.ContextStateRequirements);
         }
-
-        #endregion
     }
 
     /// <summary>在编译前登记状态和依赖合同，校验唯一性后冻结目录。</summary>
     public sealed class GraphDescriptorCatalogBuilder
     {
-        #region Public API
-
         public bool IsFrozen => _isFrozen;
 
         /// <summary>在冻结前登记节点描述符、Logic、记忆、配置及要件。重复身份或合同不匹配时返回 false 并给出诊断。</summary>
@@ -223,7 +195,8 @@ namespace CoCoFlow.Runtime.StateGraph
             where TReducer : unmanaged, IIntentReducer<TIntent>
             where TFactory : IIntentReducerFactory<TIntent, TReducer>
         {
-            if (!CanRegister(intentId.IsValid, out diagnostic) ||
+            if (!IntentSnapshot<TIntent>.Validate(out diagnostic) ||
+                !CanRegister(intentId.IsValid, out diagnostic) ||
                 maxContributions <= 0 ||
                 !reducerFactoryToken.IsValid)
             {
@@ -324,17 +297,9 @@ namespace CoCoFlow.Runtime.StateGraph
             CodecDescriptor codec,
             StateSlotId[] derivedDependencies,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
         {
-            if (!GraphAuthorAssemblyValidator.TryValidate(
-                    new[] { typeof(TValue) },
-                    out diagnostic))
-            {
-                return false;
-            }
-
-            if (!TryRegisterStateSlotCore(
-                    new GraphStateSlotRegistration<TValue>(
+            return TryRegisterStateSlotCore(
+                new GraphStateSlotRegistration<TValue>(
                     blockId,
                     slotId,
                     projection,
@@ -345,13 +310,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     Clone(derivedDependencies),
                     null,
                     0UL),
-                    out diagnostic))
-            {
-                return false;
-            }
-
-            AddAuthorAssemblyRoots(new[] { typeof(TValue) });
-            return true;
+                out diagnostic);
         }
 
         /// <summary>登记由指定依赖和重建器产生的派生槽。无效依赖或重复声明时返回 false。</summary>
@@ -365,7 +324,6 @@ namespace CoCoFlow.Runtime.StateGraph
             StateSlotId[] derivedDependencies,
             DerivedStateRebuilderToken<TValue, TRebuilder> rebuilderToken,
             out CoCoDiagnostic diagnostic)
-            where TValue : unmanaged
             where TRebuilder : IDerivedStateRebuilder<TValue>
         {
             if (!rebuilderToken.IsValid)
@@ -377,7 +335,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
 
             if (!GraphAuthorAssemblyValidator.TryValidate(
-                    new[] { typeof(TValue), typeof(TRebuilder) },
+                    new[] { typeof(TRebuilder) },
                     out diagnostic))
             {
                 return false;
@@ -400,7 +358,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            AddAuthorAssemblyRoots(new[] { typeof(TValue), typeof(TRebuilder) });
+            AddAuthorAssemblyRoots(new[] { typeof(TRebuilder) });
             return true;
         }
 
@@ -446,7 +404,6 @@ namespace CoCoFlow.Runtime.StateGraph
             catalog = new GraphDescriptorCatalog(
                 Sorted(_states),
                 Sorted(_intents),
-                Sorted(_eventToIntentDeclarations),
                 Sorted(_operations),
                 Sorted(_blocks),
                 Sorted(_slots),
@@ -456,21 +413,10 @@ namespace CoCoFlow.Runtime.StateGraph
             return true;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         private readonly Dictionary<StateDescriptorId, IStateDescriptorRegistration> _states =
             new Dictionary<StateDescriptorId, IStateDescriptorRegistration>();
         private readonly Dictionary<IntentId, IGraphIntentRegistration> _intents =
             new Dictionary<IntentId, IGraphIntentRegistration>();
-        private readonly Dictionary<EventToIntentDeclarationKey,
-                IGraphEventToIntentDeclarationRegistration> _eventToIntentDeclarations =
-            new Dictionary<EventToIntentDeclarationKey,
-                IGraphEventToIntentDeclarationRegistration>();
-        private readonly Dictionary<EventTypeId, IGraphEventToIntentDeclarationRegistration>
-            _eventTypes =
-                new Dictionary<EventTypeId, IGraphEventToIntentDeclarationRegistration>();
         private readonly Dictionary<OperationId, IGraphOperationRegistration> _operations =
             new Dictionary<OperationId, IGraphOperationRegistration>();
         private readonly Dictionary<StateBlockId, GraphStateBlockRegistration> _blocks =
@@ -480,102 +426,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly HashSet<string> _authorAssemblyRootNames =
             new HashSet<string>(StringComparer.Ordinal);
         private bool _isFrozen;
-
-#if UNITY_INCLUDE_TESTS
-        internal bool TryRegisterEventToIntentDeclaration<TEvent, TIntent>(
-            EventDomainId domainId,
-            EventTypeId eventTypeId,
-            IntentId providedIntentId,
-            out CoCoDiagnostic diagnostic)
-            where TEvent : unmanaged
-        {
-            if (!CanRegister(
-                    domainId.IsValid && eventTypeId.IsValid && providedIntentId.IsValid,
-                    out diagnostic))
-            {
-                if (diagnostic.IsNone)
-                {
-                    diagnostic = Error(
-                        CoCoDiagnosticCode.InvalidIdentifier,
-                        "An Event-to-Intent declaration requires valid Domain, Event, and Intent ids.");
-                }
-
-                return false;
-            }
-
-            if (!_intents.TryGetValue(
-                    providedIntentId,
-                    out IGraphIntentRegistration intentRegistration))
-            {
-                diagnostic = Error(
-                    CoCoDiagnosticCode.MissingDescriptor,
-                    "An Event-to-Intent declaration must reference an already registered Intent.");
-                return false;
-            }
-
-            if (intentRegistration.ValueType != typeof(TIntent))
-            {
-                diagnostic = Error(
-                    CoCoDiagnosticCode.ManifestConflict,
-                    "An Event-to-Intent declaration must match the registered Intent value type exactly.");
-                return false;
-            }
-
-            EventToIntentDeclarationKey.TryCreate(
-                eventTypeId,
-                providedIntentId,
-                out EventToIntentDeclarationKey key);
-            if (_eventToIntentDeclarations.TryGetValue(
-                    key,
-                    out IGraphEventToIntentDeclarationRegistration existingDeclaration))
-            {
-                bool sameMetadata = existingDeclaration.EventDomainId == domainId &&
-                                    existingDeclaration.EventPayloadType == typeof(TEvent) &&
-                                    existingDeclaration.ProvidedIntentType == typeof(TIntent);
-                diagnostic = Error(
-                    sameMetadata
-                        ? CoCoDiagnosticCode.DuplicateIdentifier
-                        : CoCoDiagnosticCode.ManifestConflict,
-                    sameMetadata
-                        ? "Event-to-Intent declaration pairs must be unique within a catalog."
-                        : "An Event-to-Intent declaration pair cannot map to conflicting metadata.");
-                return false;
-            }
-
-            if (_eventTypes.TryGetValue(
-                    eventTypeId,
-                    out IGraphEventToIntentDeclarationRegistration existingEvent) &&
-                (existingEvent.EventDomainId != domainId ||
-                 existingEvent.EventPayloadType != typeof(TEvent)))
-            {
-                diagnostic = Error(
-                    CoCoDiagnosticCode.ManifestConflict,
-                    "An EventTypeId must map to exactly one Domain and Event payload type.");
-                return false;
-            }
-
-            Type[] authorTypes = { typeof(TEvent), typeof(TIntent) };
-            if (!GraphAuthorAssemblyValidator.TryValidate(authorTypes, out diagnostic))
-            {
-                return false;
-            }
-
-            var registration = new GraphEventToIntentDeclarationRegistration(
-                key,
-                domainId,
-                typeof(TEvent),
-                typeof(TIntent));
-            _eventToIntentDeclarations.Add(key, registration);
-            if (!_eventTypes.ContainsKey(eventTypeId))
-            {
-                _eventTypes.Add(eventTypeId, registration);
-            }
-
-            AddAuthorAssemblyRoots(authorTypes);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-#endif
 
         internal bool TryRegisterOperation<TOperation, TFactory>(
             OperationId operationId,
@@ -660,6 +510,13 @@ namespace CoCoFlow.Runtime.StateGraph
                         "A Context StateSlot registration contains invalid metadata.");
                 }
 
+                return false;
+            }
+
+            try { CoCoDataValue.For(registration.ValueType, "Context." + registration.SlotId); }
+            catch (ArgumentException exception)
+            {
+                diagnostic = Error(CoCoDiagnosticCode.InvalidStateSlot, exception.Message);
                 return false;
             }
 
@@ -836,9 +693,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
-
-        #endregion
-
     }
 
     /// <summary>为图编译与 Host 装配提供稳定的类型目录和语义指纹。</summary>
@@ -847,8 +701,6 @@ namespace CoCoFlow.Runtime.StateGraph
         private readonly Dictionary<StateDescriptorId, StateDescriptor> _states;
         private readonly Dictionary<StateDescriptorId, IStateDescriptorRegistration> _stateRegistrations;
         private readonly Dictionary<IntentId, IGraphIntentRegistration> _intents;
-        private readonly Dictionary<EventToIntentDeclarationKey,
-            IGraphEventToIntentDeclarationRegistration> _eventToIntentDeclarations;
         private readonly Dictionary<OperationId, IGraphOperationRegistration> _operations;
         private readonly Dictionary<StateBlockId, GraphStateBlockRegistration> _blocks;
         private readonly Dictionary<StateSlotId, IGraphStateSlotRegistration> _slots;
@@ -860,8 +712,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public bool IsFrozen => true;
         internal IReadOnlyList<StateDescriptor> StateDescriptors => _stateDescriptors;
         internal IReadOnlyList<string> AuthorAssemblyRootNames => _authorAssemblyRootNames;
-
-        #region Public API
 
         /// <summary>按稳定标识读取已登记的状态描述符，找不到时返回 false。</summary>
         public bool TryGetStateDescriptor(
@@ -885,15 +735,9 @@ namespace CoCoFlow.Runtime.StateGraph
             return _stateRegistrations[descriptorId].TryFreeze(source, out snapshot, out diagnostic);
         }
 
-        #endregion
-
-        #region Internal Logic
-
         internal GraphDescriptorCatalog(
             KeyValuePair<StateDescriptorId, IStateDescriptorRegistration>[] states,
             KeyValuePair<IntentId, IGraphIntentRegistration>[] intents,
-            KeyValuePair<EventToIntentDeclarationKey,
-                IGraphEventToIntentDeclarationRegistration>[] eventToIntentDeclarations,
             KeyValuePair<OperationId, IGraphOperationRegistration>[] operations,
             KeyValuePair<StateBlockId, GraphStateBlockRegistration>[] blocks,
             KeyValuePair<StateSlotId, IGraphStateSlotRegistration>[] slots,
@@ -902,7 +746,6 @@ namespace CoCoFlow.Runtime.StateGraph
             _states = new Dictionary<StateDescriptorId, StateDescriptor>(states.Length);
             _stateRegistrations = Copy(states);
             _intents = Copy(intents);
-            _eventToIntentDeclarations = Copy(eventToIntentDeclarations);
             _operations = Copy(operations);
             _blocks = Copy(blocks);
             _slots = Copy(slots);
@@ -940,19 +783,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 GraphCatalogHash.Add(ref hash, registration.FactoryType);
                 GraphCatalogHash.Add(ref hash, registration.FactorySemanticFingerprint);
                 GraphCatalogHash.Add(ref hash, (ulong)registration.MaxContributions);
-            }
-
-            for (int index = 0; index < eventToIntentDeclarations.Length; index++)
-            {
-                IGraphEventToIntentDeclarationRegistration registration =
-                    eventToIntentDeclarations[index].Value;
-                GraphCatalogHash.Add(ref hash, registration.EventDomainId.Value);
-                GraphCatalogHash.Add(ref hash, registration.EventTypeId.High);
-                GraphCatalogHash.Add(ref hash, registration.EventTypeId.Low);
-                GraphCatalogHash.Add(ref hash, registration.EventPayloadType);
-                GraphCatalogHash.Add(ref hash, registration.ProvidedIntentId.High);
-                GraphCatalogHash.Add(ref hash, registration.ProvidedIntentId.Low);
-                GraphCatalogHash.Add(ref hash, registration.ProvidedIntentType);
             }
 
             for (int index = 0; index < operations.Length; index++)
@@ -1000,11 +830,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         internal bool TryGetIntent(IntentId id, out IGraphIntentRegistration registration) =>
             _intents.TryGetValue(id, out registration);
-
-        internal bool TryGetEventToIntentDeclaration(
-            EventToIntentDeclarationKey key,
-            out IGraphEventToIntentDeclarationRegistration registration) =>
-            _eventToIntentDeclarations.TryGetValue(key, out registration);
 
         internal bool TryGetOperation(
             OperationId id,
@@ -1078,11 +903,35 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, code, message);
-
-        #endregion
     }
 
-    /// <summary>在内部把描述符关联到对应的配置冻结与运行时类型信息。</summary>
+    #endregion
+
+    #region Internal Logic
+
+    internal readonly struct OperationViewFactoryToken<TOperation, TFactory> :
+        IEquatable<OperationViewFactoryToken<TOperation, TFactory>>
+        where TOperation : class, IOperation
+        where TFactory : IOperationViewFactory<TOperation>
+    {
+        public OperationViewFactoryToken(ulong semanticFingerprint)
+        {
+            SemanticFingerprint = semanticFingerprint;
+        }
+
+        public Type FactoryType => typeof(TFactory);
+        public ulong SemanticFingerprint { get; }
+        public bool IsValid => SemanticFingerprint != 0UL;
+
+        public bool Equals(OperationViewFactoryToken<TOperation, TFactory> other) =>
+            SemanticFingerprint == other.SemanticFingerprint;
+
+        public override bool Equals(object obj) =>
+            obj is OperationViewFactoryToken<TOperation, TFactory> other && Equals(other);
+
+        public override int GetHashCode() => SemanticFingerprint.GetHashCode();
+    }
+
     internal interface IStateDescriptorRegistration
     {
         StateDescriptorId DescriptorId { get; }
@@ -1102,7 +951,6 @@ namespace CoCoFlow.Runtime.StateGraph
             out CoCoDiagnostic diagnostic);
     }
 
-    /// <summary>在已登记的具体 schema 和 Logic 类型下执行配置检查或冻结。</summary>
     internal sealed class StateDescriptorRegistration<TLogic, TAuthoringConfig, TSchema, TMemory> :
         IStateDescriptorRegistration
         where TLogic : StateLogic
@@ -1176,10 +1024,10 @@ namespace CoCoFlow.Runtime.StateGraph
                     return false;
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
             {
                 writer.SealWithoutSnapshot();
-                diagnostic = TypeMismatch("State config freezer threw while creating a frozen snapshot.");
+                diagnostic = TypeMismatch("State config freezer failed: " + exception.GetBaseException().Message);
                 return false;
             }
 
@@ -1208,7 +1056,6 @@ namespace CoCoFlow.Runtime.StateGraph
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.State, CoCoDiagnosticCode.InvalidFrozenConfig, message);
     }
 
-    /// <summary>记录一种输入的载荷、容量和执行该归并的工厂标识。</summary>
     internal interface IGraphIntentRegistration
     {
         IntentId IntentId { get; }
@@ -1219,7 +1066,6 @@ namespace CoCoFlow.Runtime.StateGraph
         int MaxContributions { get; }
     }
 
-    /// <summary>把泛型输入合同关联到图目录中的稳定输入标识。</summary>
     internal sealed class GraphIntentRegistration<TIntent, TReducer> : IGraphIntentRegistration
         where TReducer : unmanaged, IIntentReducer<TIntent>
     {
@@ -1243,7 +1089,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int MaxContributions { get; }
     }
 
-    /// <summary>向编译器提供已登记操作的身份、模式和布局。</summary>
     internal interface IGraphOperationRegistration
     {
         OperationId OperationId { get; }
@@ -1254,7 +1099,6 @@ namespace CoCoFlow.Runtime.StateGraph
         ulong FactorySemanticFingerprint { get; }
     }
 
-    /// <summary>在编译目录中保存一个具体的操作接口及视图合同。</summary>
     internal sealed class GraphOperationRegistration<TOperation> : IGraphOperationRegistration
         where TOperation : class, IOperation
     {
@@ -1277,7 +1121,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public ulong FactorySemanticFingerprint { get; }
     }
 
-    /// <summary>关联图需要的数据块和其所有者。</summary>
     internal sealed class GraphStateBlockRegistration
     {
         public GraphStateBlockRegistration(StateBlockId blockId, StateBlockOwner owner)
@@ -1290,7 +1133,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public StateBlockOwner Owner { get; }
     }
 
-    /// <summary>为编译器提供槽的值类型、默认值和恢复元数据。</summary>
     internal interface IGraphStateSlotRegistration
     {
         StateBlockId BlockId { get; }
@@ -1306,9 +1148,7 @@ namespace CoCoFlow.Runtime.StateGraph
         bool IsBasicallyValid { get; }
     }
 
-    /// <summary>把具体值类型的槽申明加入图的 Context 要件。</summary>
     internal sealed class GraphStateSlotRegistration<TValue> : IGraphStateSlotRegistration
-        where TValue : unmanaged
     {
         public GraphStateSlotRegistration(
             StateBlockId blockId,
@@ -1351,7 +1191,6 @@ namespace CoCoFlow.Runtime.StateGraph
                     ContextProjection.Temporal | ContextProjection.Durable;
                 return BlockId.IsValid &&
                        SlotId.IsValid &&
-                       StateFlowTypeRules.IsReferenceFreeValueType(typeof(TValue)) &&
                        DefaultValueFingerprint != 0UL &&
                        Codec.IsValid &&
                        (Projection & ~knownProjection) == 0 &&
@@ -1368,7 +1207,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
     }
 
-    /// <summary>判断注册的 Logic 和合同类型能否由纯玩法程序集提供。</summary>
     internal static class GraphAuthorAssemblyValidator
     {
         private static readonly string[] ForbiddenExactNames =
@@ -1421,6 +1259,8 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static bool IsForbidden(string assemblyName)
         {
+            if (assemblyName == "Unity.Mathematics") return false;
+
             for (int index = 0; index < ForbiddenExactNames.Length; index++)
             {
                 if (string.Equals(
@@ -1450,7 +1290,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 message);
     }
 
-    /// <summary>验证图配置在冻结前可安全保存与复制的字段形状。</summary>
     internal static class GraphConfigTypeValidator
     {
         public static bool TryValidate<TAuthoringConfig>(out CoCoDiagnostic diagnostic)
@@ -1473,7 +1312,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 message);
     }
 
-    /// <summary>把稳定类型名、数值及逐项声明组合为图目录指纹。</summary>
     internal static class GraphCatalogHash
     {
         public const ulong OffsetBasis = 14695981039346656037UL;
@@ -1513,4 +1351,6 @@ namespace CoCoFlow.Runtime.StateGraph
             }
         }
     }
+
+    #endregion
 }

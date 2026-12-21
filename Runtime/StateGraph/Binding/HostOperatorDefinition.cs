@@ -2,9 +2,10 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 
-// 项目 Operator 在此声明消费的操作、可写结果和出件。标准 Provider 把声明登记进图目录并绑定到 Host。
+// 项目 Operator 在此声明消费的操作、可写结果。标准 Provider 把声明登记进图目录并绑定到 Host。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>将一个具体操作的类型、模式和字段布局加入标准注册。</summary>
     internal readonly struct StandardOperationRegistration
     {
@@ -23,13 +24,12 @@ namespace CoCoFlow.Runtime.StateGraph
                                typeof(IOperation).IsAssignableFrom(OperationType) &&
                                OperationId.IsValid;
     }
+    #endregion
 
-    /// <summary>收集项目 Operator 的要件、结果槽和出件定义，供图编译与 Host 装配共用。</summary>
+    #region Public API
+    /// <summary>收集项目 Operator 的要件、结果槽，供图编译与 Host 装配共用。</summary>
     public sealed class HostOperatorBuilder
     {
-
-        #region Public API
-
         /// <summary>声明当前 Operator 消费的合同，返回读取该操作所需的要件。未声明合法模式时拒绝注册。</summary>
         /// <typeparam name="TOperation">项目声明的操作合同类型。</typeparam>
         /// <returns>可供该 Operator 读取的操作要件。重复或无效声明会抛出异常。</returns>
@@ -57,10 +57,10 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <param name="restorePolicy">恢复 Context 时该槽的取值策略。</param>
         /// <param name="initialValue">首次提交前结果槽使用的默认值。</param>
         /// <param name="semanticFingerprint">注册者提供的稳定语义指纹。</param>
-        /// <typeparam name="TValue">状态槽的非托管值类型。</typeparam>
+        /// <typeparam name="TValue">状态槽的数据值类型。</typeparam>
         public void OwnOutcome<TValue>(StateBlockId block, StateSlotId slot,
             ContextProjection projection, ContextRestorePolicy restorePolicy,
-            TValue initialValue, ulong semanticFingerprint) where TValue : unmanaged
+            TValue initialValue, ulong semanticFingerprint)
         {
             Ensure(_descriptor.TryOwnOutcome<TValue>(slot, out var diagnostic), diagnostic);
             _outcomes.Add(new Outcome(block, slot,
@@ -71,20 +71,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     host.TryBindContextSlot(block, slot, initialValue, semanticFingerprint, out error)));
         }
 
-        /// <summary>为指定载荷创建含事件域、标识与容量的出件声明，返回供执行阶段使用的要件。</summary>
-        /// <param name="id">要发布的事件类型标识。</param>
-        /// <param name="domain">发件使用的事件域。</param>
-        /// <param name="capacity">要分配的固定容量。</param>
-        /// <typeparam name="TEvent">此事件的非托管载荷类型。</typeparam>
-        /// <returns>创建成功的发件要件。载荷和容量不合约时抛出异常。</returns>
-        public EventOutboxRequirement Emit<TEvent>(EventTypeId id, EventDomainId domain, int capacity)
-            where TEvent : unmanaged
-        {
-            Ensure(_descriptor.TryEmit<TEvent>(id, domain, capacity, out var requirement, out var diagnostic), diagnostic);
-            return requirement;
-        }
-
-        /// <summary>将本 Operator 的稳定标识与已登记的要件、结果和出件整理为标准定义。</summary>
+        /// <summary>将本 Operator 的稳定标识与已登记的要件和结果整理为标准定义。</summary>
         /// <param name="id">本项声明使用的稳定标识。</param>
         /// <typeparam name="TOperator">对该声明负责的 Operator 类型。</typeparam>
         /// <returns>供项目注册的冻结定义。无效的 Operator 声明会抛出异常。</returns>
@@ -94,19 +81,27 @@ namespace CoCoFlow.Runtime.StateGraph
             return new HostOperatorDefinition(descriptor, _operations.ToArray(), _outcomes.ToArray());
         }
 
-        #endregion
+        /// <summary>以执行器类型生成独立持久状态槽，供自动绑定和恢复共用。</summary>
+        public StateSlotId OwnState<TOperator, TState>() where TOperator : class, IOperator
+        {
+            ulong key = HostBindingIds.Hash(typeof(TOperator));
+            StateBlockId.TryCreate(0x434F434F424C4F43UL, key, out var block);
+            StateSlotId.TryCreate(0x434F434F534C4F54UL, key, out var slot);
+            CoCoDataValue.For(typeof(TState), typeof(TOperator).Name + ".State");
+            OwnOutcome(block, slot, Projections<TOperator>(), ContextRestorePolicy.Stored, default(TState), HostBindingIds.Hash(typeof(TState)));
+            return slot;
+        }
 
-        #region Internal Logic
+        /// <summary>从组件类型生成稳定标识并冻结执行器定义。</summary>
+        public HostOperatorDefinition Freeze<TOperator>() where TOperator : class, IOperator
+        {
+            OperatorId.TryCreate(0x434F434F4F504552UL, HostBindingIds.Hash(typeof(TOperator)), out var id);
+            return Freeze<TOperator>(id);
+        }
 
         private readonly OperatorDescriptorBuilder _descriptor = new OperatorDescriptorBuilder();
         private readonly List<Operation> _operations = new List<Operation>();
         private readonly List<Outcome> _outcomes = new List<Outcome>();
-
-        internal OperationRequirement Require<TOperation, TFactory>(OperationId id,
-            ulong semanticFingerprint, TFactory factory)
-            where TOperation : class, IOperation
-            where TFactory : IOperationViewFactory<TOperation> =>
-            Require<TOperation, TFactory>(id, semanticFingerprint, factory, GetMode(typeof(TOperation)));
 
         private OperationRequirement Require<TOperation, TFactory>(OperationId id,
             ulong semanticFingerprint, TFactory factory, Mode mode)
@@ -123,13 +118,20 @@ namespace CoCoFlow.Runtime.StateGraph
             return requirement;
         }
 
+        internal static ContextProjection Projections<TOperator>()
+        {
+            var projection = ContextProjection.None;
+            if (typeof(IHostTemporalRestoreOperator).IsAssignableFrom(typeof(TOperator))) projection |= ContextProjection.Temporal;
+            if (typeof(IHostPersistenceRestoreOperator).IsAssignableFrom(typeof(TOperator))) projection |= ContextProjection.Durable;
+            return projection;
+        }
+
         private static Mode GetMode(Type section)
         {
-            var declaration = (OperationAttribute)Attribute.GetCustomAttribute(section,
-                typeof(OperationAttribute));
-            if (declaration == null || !OperationContract.IsDefinedMode(declaration.Mode))
-                throw new InvalidOperationException($"Operation Section {section.FullName} must declare Continuous or Discrete mode.");
-            return declaration.Mode;
+            var mode = OperationContract.GetMode(section);
+            if (mode == Mode.None || section.GetInterfaces().Length != 2)
+                throw new InvalidOperationException($"Operation {section.FullName} must declare Continuous or Discrete mode.");
+            return mode;
         }
 
         private static OperationId DeriveOperationId(Type section)
@@ -183,24 +185,32 @@ namespace CoCoFlow.Runtime.StateGraph
             internal RegisterCatalog Register { get; }
             internal BindHost Bind { get; }
         }
-
-        #endregion
     }
 
     /// <summary>向 Host 提供已冻结的 Operator 描述符及目录与实例装配函数。</summary>
     public sealed class HostOperatorDefinition
     {
+        // 内置模块沿用既有合同身份。投影由它们实际实现的恢复接口决定。
+        internal static HostOperatorDefinition For<TOperator, TOperation, TState>(
+            OperatorId executor, OperationId operation, ulong fingerprint, StateBlockId block, StateSlotId slot)
+            where TOperator : class, IOperator where TOperation : class, IOperation
+        {
+            var builder = new HostOperatorBuilder();
+            builder.Require<TOperation>(operation, fingerprint);
+            builder.OwnOutcome(block, slot, HostOperatorBuilder.Projections<TOperator>(),
+                ContextRestorePolicy.Stored, default(TState), 1);
+            return builder.Freeze<TOperator>(executor);
+        }
+
         private readonly HostOperatorBuilder.Operation[] _operations;
         private readonly HostOperatorBuilder.Outcome[] _outcomes;
         private readonly StandardOperationRegistration[] _operationsBySection;
         private readonly StateBlockId[] _blocks;
 
-        /// <summary>已冻结的 Operator 声明，包含所读操作、结果槽和发件要件。</summary>
+        /// <summary>已冻结的 Operator 声明，包含所读操作及结果槽。</summary>
         public OperatorDescriptor Descriptor { get; }
         internal IReadOnlyList<StandardOperationRegistration> Operations => _operationsBySection;
         internal IReadOnlyList<StateBlockId> ContextBlocks => _blocks;
-
-        #region Internal Logic
 
         internal HostOperatorDefinition(OperatorDescriptor descriptor,
             HostOperatorBuilder.Operation[] operations, HostOperatorBuilder.Outcome[] outcomes)
@@ -215,10 +225,10 @@ namespace CoCoFlow.Runtime.StateGraph
             blocks.CopyTo(_blocks);
         }
 
-        internal void RegisterCatalog(GraphDescriptorCatalogBuilder catalog)
+        internal void RegisterCatalog(GraphDescriptorCatalogBuilder catalog, Dictionary<Type, OperationId> registered)
         {
             foreach (var operation in _operations)
-                if (!operation.Register(catalog, out var diagnostic)) throw new InvalidOperationException(diagnostic.Message);
+                if (!registered.ContainsKey(operation.Registration.OperationType) && !operation.Register(catalog, out var diagnostic)) throw new InvalidOperationException(diagnostic.Message);
             foreach (var block in _blocks)
                 if (!catalog.TryRegisterStateBlock(block, StateBlockOwner.Operator, out var diagnostic))
                     throw new InvalidOperationException(diagnostic.Message);
@@ -246,7 +256,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static CoCoDiagnostic Missing(string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Registry, CoCoDiagnosticCode.MissingDescriptor, message);
-
-        #endregion
     }
+    #endregion
 }

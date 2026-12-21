@@ -5,6 +5,7 @@ using CoCoFlow.Runtime.Core;
 // Host 和编辑器调用快照构建器，将 Unity 图、节点和冻结后的配置转换为纯编译输入。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存资产编译时使用的纯图输入、内容身份与构建诊断。</summary>
     internal sealed class GraphAssetSnapshot
     {
@@ -119,26 +120,20 @@ namespace CoCoFlow.Runtime.StateGraph
                     out layerConfigFingerprints[layerIndex]);
             }
 
-            EventToIntentDeclarationSource[] eventAdapterDeclarations =
-                BuildEventAdapterDeclarations(asset);
-
             ulong contentFingerprint = ComputeContentFingerprint(
                 asset.SchemaVersion,
                 graphId,
                 layerSources,
-                layerConfigFingerprints,
-                eventAdapterDeclarations);
+                layerConfigFingerprints);
             ulong cacheFingerprint = ComputeCacheFingerprint(
                 contentFingerprint,
                 preflightDiagnostics,
-                managedReferenceInspection.Fingerprint,
-                ComputeEventAdapterAuthoringFingerprint(eventAdapterDeclarations));
+                managedReferenceInspection.Fingerprint);
             var source = new StateGraphSource(
                 asset.SchemaVersion,
                 contentFingerprint,
                 graphId,
-                layerSources,
-                eventAdapterDeclarations);
+                layerSources);
             return new GraphAssetSnapshot(
                 source,
                 source.ContentFingerprint,
@@ -288,64 +283,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
             }
 
-            for (int declarationIndex = 0;
-                 declarationIndex < asset.EventAdapterDeclarations.Count;
-                 declarationIndex++)
-            {
-                StateGraphEventAdapterDeclarationRecord declaration =
-                    asset.EventAdapterDeclarations[declarationIndex];
-                GraphDiagnosticLocation location = EventAdapterDeclarationLocation(
-                    graphId,
-                    declarationIndex);
-                if (declaration == null)
-                {
-                    diagnostics.Add(Error(
-                        location,
-                        CoCoDiagnosticCode.MissingTopologyElement,
-                        "StateGraph contains a null Event Adapter declaration."));
-                    continue;
-                }
-
-                if (!declaration.EventTypeId.IsValid || !declaration.ProvidedIntentId.IsValid)
-                {
-                    diagnostics.Add(Error(
-                        location,
-                        CoCoDiagnosticCode.InvalidIdentifier,
-                        "Event Adapter declaration requires valid EventTypeId and ProvidedIntentId values."));
-                }
-            }
-
             return globalIdentityIsValid;
-        }
-
-        private static EventToIntentDeclarationSource[] BuildEventAdapterDeclarations(
-            StateGraphAsset asset)
-        {
-            var declarations =
-                new EventToIntentDeclarationSource[asset.EventAdapterDeclarations.Count];
-            for (int index = 0; index < asset.EventAdapterDeclarations.Count; index++)
-            {
-                StateGraphEventAdapterDeclarationRecord declaration =
-                    asset.EventAdapterDeclarations[index];
-                if (declaration == null)
-                {
-                    continue;
-                }
-
-                EventTypeId.TryCreate(
-                    declaration.EventTypeId.High,
-                    declaration.EventTypeId.Low,
-                    out EventTypeId eventTypeId);
-                IntentId.TryCreate(
-                    declaration.ProvidedIntentId.High,
-                    declaration.ProvidedIntentId.Low,
-                    out IntentId providedIntentId);
-                declarations[index] = new EventToIntentDeclarationSource(
-                    eventTypeId,
-                    providedIntentId);
-            }
-
-            return declarations;
         }
 
         private static StateLayerSource BuildLayer(
@@ -576,21 +514,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 -1,
                 -1);
 
-        private static GraphDiagnosticLocation EventAdapterDeclarationLocation(
-            GraphId graphId,
-            int declarationIndex) =>
-            new GraphDiagnosticLocation(
-                GraphElementKind.EventAdapterDeclaration,
-                GraphField.EventAdapterDeclarations,
-                graphId,
-                default,
-                default,
-                default,
-                -1,
-                -1,
-                -1,
-                declarationIndex);
-
         private static GraphDiagnosticLocation Location(
             GraphElementKind elementKind,
             GraphField field,
@@ -634,8 +557,7 @@ namespace CoCoFlow.Runtime.StateGraph
             uint schemaVersion,
             GraphId graphId,
             IReadOnlyList<StateLayerSource> layers,
-            IReadOnlyList<LayerConfigFingerprints> configFingerprints,
-            IReadOnlyList<EventToIntentDeclarationSource> eventAdapterDeclarations)
+            IReadOnlyList<LayerConfigFingerprints> configFingerprints)
         {
             ulong hash = 14695981039346656037UL;
             Add(ref hash, schemaVersion);
@@ -644,7 +566,6 @@ namespace CoCoFlow.Runtime.StateGraph
             Add(ref hash, layers?.Count ?? -1);
             if (layers == null)
             {
-                AddEventAdapterDeclarations(ref hash, eventAdapterDeclarations);
                 return NonZero(hash);
             }
 
@@ -752,22 +673,18 @@ namespace CoCoFlow.Runtime.StateGraph
                 }
             }
 
-            AddEventAdapterDeclarations(ref hash, eventAdapterDeclarations);
-
             return NonZero(hash);
         }
 
         private static ulong ComputeCacheFingerprint(
             ulong contentFingerprint,
             IReadOnlyList<GraphDiagnostic> preflightDiagnostics,
-            ulong managedReferenceFailureFingerprint,
-            ulong eventAdapterAuthoringFingerprint)
+            ulong managedReferenceFailureFingerprint)
         {
             ulong hash = 14695981039346656037UL;
             Add(ref hash, 0x43414348454B4559UL);
             Add(ref hash, contentFingerprint);
             Add(ref hash, managedReferenceFailureFingerprint);
-            Add(ref hash, eventAdapterAuthoringFingerprint);
             Add(ref hash, preflightDiagnostics.Count);
             for (int index = 0; index < preflightDiagnostics.Count; index++)
             {
@@ -789,62 +706,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 Add(ref hash, diagnostic.Location.LayerIndex);
                 Add(ref hash, diagnostic.Location.StateIndex);
                 Add(ref hash, diagnostic.Location.TransitionIndex);
-                Add(ref hash, -1);
-                Add(ref hash, diagnostic.Location.EventAdapterDeclarationIndex);
-            }
-
-            return NonZero(hash);
-        }
-
-        private static void AddEventAdapterDeclarations(
-            ref ulong hash,
-            IReadOnlyList<EventToIntentDeclarationSource> source)
-        {
-            Add(ref hash, source?.Count ?? -1);
-            if (source == null)
-            {
-                return;
-            }
-
-            for (int index = 0; index < source.Count; index++)
-            {
-                EventToIntentDeclarationSource declaration = source[index];
-                if (declaration == null)
-                {
-                    Add(ref hash, ulong.MaxValue);
-                    continue;
-                }
-
-                Add(ref hash, declaration.EventTypeId.High);
-                Add(ref hash, declaration.EventTypeId.Low);
-                Add(ref hash, declaration.ProvidedIntentId.High);
-                Add(ref hash, declaration.ProvidedIntentId.Low);
-            }
-        }
-
-        private static ulong ComputeEventAdapterAuthoringFingerprint(
-            IReadOnlyList<EventToIntentDeclarationSource> source)
-        {
-            ulong hash = 14695981039346656037UL;
-            Add(ref hash, source?.Count ?? -1);
-            if (source == null)
-            {
-                return NonZero(hash);
-            }
-
-            for (int index = 0; index < source.Count; index++)
-            {
-                EventToIntentDeclarationSource declaration = source[index];
-                if (declaration == null)
-                {
-                    Add(ref hash, ulong.MaxValue);
-                    continue;
-                }
-
-                Add(ref hash, declaration.EventTypeId.High);
-                Add(ref hash, declaration.EventTypeId.Low);
-                Add(ref hash, declaration.ProvidedIntentId.High);
-                Add(ref hash, declaration.ProvidedIntentId.Low);
             }
 
             return NonZero(hash);
@@ -906,4 +767,5 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private static ulong NonZero(ulong value) => value == 0UL ? 14695981039346656037UL : value;
     }
+    #endregion
 }

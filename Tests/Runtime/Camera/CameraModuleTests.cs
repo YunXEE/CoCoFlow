@@ -1,18 +1,22 @@
 using System;
 using System.Reflection;
+using CoCoFlow.Runtime.Camera.Contracts;
 using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Modules.Camera;
+using CoCoFlow.Runtime.Camera;
 using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Runtime.StateGraph;
 using NUnit.Framework;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
 
+// 通过场景组件验证机位选择、模式切换、调度暂停与恢复、瞄准联动，以及相机采样、请求和快照的边界。
 namespace CoCoFlow.Tests.Runtime.Camera
 {
     public class CameraModuleTests : InputTestFixture
     {
+        #region Public API
         [SetUp]
         public override void Setup()
         {
@@ -613,6 +617,111 @@ namespace CoCoFlow.Tests.Runtime.Camera
             }
         }
 
+        [Test]
+        public void UnboundIntentRejectsSamplingAndReturnsDefaultPose()
+        {
+            var fixture = CreateDirectorFixture();
+            try
+            {
+                IIntentFrameSource<CameraIntentContract> source = fixture.RootObject.AddComponent<CameraIntent>();
+                Assert.IsFalse(source.TrySample(default, out var pose));
+                Assert.IsNull(pose);
+            }
+            finally
+            {
+                fixture.Destroy();
+            }
+        }
+
+        [Test]
+        public void OperatorRequiresOneDiscreteCameraRequestAndOwnsOneOutcome()
+        {
+            var fixture = CreateDirectorFixture();
+            try
+            {
+                var descriptor = fixture.RootObject.AddComponent<CameraOperator>().Descriptor;
+                Assert.AreEqual(CamContractIds.OperatorId, descriptor.OperatorId);
+                Assert.AreEqual(1, descriptor.OutcomeCount);
+                Assert.AreEqual(1, descriptor.Requires.Count);
+                var request = descriptor.Requires[0];
+                Assert.AreEqual(typeof(CameraOperation), request.OperationType);
+                Assert.AreEqual(CamContractIds.OperationId, request.OperationId);
+                Assert.AreEqual(Mode.Discrete, request.Mode);
+
+                var names = new[] { "Active", "CameraId", "Priority", "RigId", "SchedulingEnabled" };
+                var types = new[] { typeof(bool), typeof(int), typeof(int), typeof(int), typeof(bool) };
+                Assert.AreEqual(names.Length, request.Shape.FieldCount);
+                for (int i = 0; i < names.Length; i++)
+                {
+                    var field = request.Shape.Fields[i];
+                    Assert.AreEqual(names[i], field.Name);
+                    Assert.AreEqual(types[i], field.ValueType, field.Name);
+                }
+            }
+            finally
+            {
+                fixture.Destroy();
+            }
+        }
+
+        [Test]
+        public void SnapshotArrayKeepsEveryRigAndIsolatesSubscribers()
+        {
+            CamSnapshotState snapshot = default;
+            for (int i = 0; i < CamSnapshotState.RigCapacity; i++)
+                Assert.IsTrue(snapshot.TryAddRig(new CamRigState { RigId = i + 7, Active = i % 2 == 0, Priority = 9 - i, CameraId = i + 3 }));
+
+            var events = new CoCoEventAgent();
+            CamSnapshotState[] first = null, second = null;
+            var original = new[] { snapshot };
+            events.Subscribe((in CamSnapshotState[] items) => { first = items; items[0] = default; });
+            events.Subscribe((in CamSnapshotState[] items) => second = items);
+            try { CoCoEventBus.Publish(original); }
+            finally { events.UnsubscribeAll(); }
+
+            Assert.AreNotSame(first, second);
+            Assert.AreEqual(CamSnapshotState.RigCapacity, original[0].RigCount);
+            Assert.AreEqual(CamSnapshotState.RigCapacity, second[0].RigCount);
+            for (int i = 0; i < CamSnapshotState.RigCapacity; i++)
+            {
+                Assert.IsTrue(second[0].TryGetRig(i, out var rig));
+                Assert.AreEqual(i + 7, rig.RigId);
+                Assert.AreEqual(i % 2 == 0, rig.Active);
+                Assert.AreEqual(9 - i, rig.Priority);
+                Assert.AreEqual(i + 3, rig.CameraId);
+            }
+        }
+
+        [Test]
+        public void FullSnapshotRejectsOverflowAndPreservesRegistrationOrder()
+        {
+            CamSnapshotState snapshot = default;
+            Assert.AreEqual(64, CamSnapshotState.RigCapacity);
+            for (int i = 0; i < 64; i++)
+            {
+                var rig = new CamRigState
+                {
+                    RigId = 100 - i, Active = i % 2 == 0, Priority = i - 20, CameraId = 200 + i
+                };
+                Assert.IsTrue(snapshot.TryAddRig(rig));
+            }
+
+            Assert.IsFalse(snapshot.TryAddRig(default));
+            Assert.IsFalse(snapshot.TryGetRig(-1, out _));
+            Assert.IsFalse(snapshot.TryGetRig(64, out _));
+            Assert.AreEqual(64, snapshot.RigCount);
+            for (int i = 0; i < 64; i++)
+            {
+                Assert.IsTrue(snapshot.TryGetRig(i, out var rig));
+                Assert.AreEqual(100 - i, rig.RigId);
+                Assert.AreEqual(i % 2 == 0, rig.Active);
+                Assert.AreEqual(i - 20, rig.Priority);
+                Assert.AreEqual(200 + i, rig.CameraId);
+            }
+        }
+        #endregion
+
+        #region Internal Logic
         private static DirectorFixture CreateDirectorFixture()
         {
             var rootObject = new GameObject("Camera Director Test");
@@ -875,5 +984,6 @@ namespace CoCoFlow.Tests.Runtime.Camera
                 Object.DestroyImmediate(_actions);
             }
         }
+        #endregion
     }
 }

@@ -55,9 +55,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             StateSlotId secondaryClaimStateSlotId,
             OperatorId firstOperatorId,
             OperatorId secondOperatorId,
-            EventDomainId eventDomainId,
-            EventTypeId eventTypeA,
-            EventTypeId eventTypeB,
             OperationId primarySectionId,
             OperationId secondarySectionId,
             OperatorClaimId primaryClaimId,
@@ -77,9 +74,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
             SecondaryClaimStateSlotId = secondaryClaimStateSlotId;
             FirstOperatorId = firstOperatorId;
             SecondOperatorId = secondOperatorId;
-            EventDomainId = eventDomainId;
-            EventTypeA = eventTypeA;
-            EventTypeB = eventTypeB;
             PrimarySectionId = primarySectionId;
             SecondarySectionId = secondarySectionId;
             PrimaryClaimId = primaryClaimId;
@@ -100,9 +94,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         public StateSlotId SecondaryClaimStateSlotId { get; }
         public OperatorId FirstOperatorId { get; }
         public OperatorId SecondOperatorId { get; }
-        public EventDomainId EventDomainId { get; }
-        public EventTypeId EventTypeA { get; }
-        public EventTypeId EventTypeB { get; }
         public OperationId PrimarySectionId { get; }
         public OperationId SecondarySectionId { get; }
         public OperatorClaimId PrimaryClaimId { get; }
@@ -124,9 +115,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
                 !StateSlotId.TryCreate(505UL, 5UL, out StateSlotId secondaryClaimStateSlotId) ||
                 !OperatorId.TryCreate(506UL, 1UL, out OperatorId firstOperatorId) ||
                 !OperatorId.TryCreate(506UL, 2UL, out OperatorId secondOperatorId) ||
-                !EventDomainId.TryCreate(507UL, out EventDomainId domainId) ||
-                !EventTypeId.TryCreate(508UL, 1UL, out EventTypeId eventTypeA) ||
-                !EventTypeId.TryCreate(508UL, 2UL, out EventTypeId eventTypeB) ||
                 !OperationId.TryCreate(509UL, 1UL, out OperationId primarySectionId) ||
                 !OperationId.TryCreate(509UL, 2UL, out OperationId secondarySectionId) ||
                 !OperatorClaimId.TryCreate(510UL, 1UL, out OperatorClaimId primaryClaimId) ||
@@ -150,9 +138,6 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
                 secondaryClaimStateSlotId,
                 firstOperatorId,
                 secondOperatorId,
-                domainId,
-                eventTypeA,
-                eventTypeB,
                 primarySectionId,
                 secondarySectionId,
                 primaryClaimId,
@@ -428,12 +413,12 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         }
     }
 
-    public interface IOperatorCommitPrimarySection : IOperation
+    public interface IOperatorCommitPrimarySection : IOperation<Continuous>
     {
         int Value { get; }
     }
 
-    public interface IOperatorCommitSecondarySection : IOperation
+    public interface IOperatorCommitSecondarySection : IOperation<Discrete>
     {
         int Value { get; }
     }

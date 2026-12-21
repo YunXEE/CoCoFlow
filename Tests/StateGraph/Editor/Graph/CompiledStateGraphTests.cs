@@ -40,8 +40,7 @@ namespace CoCoFlow.Tests.StateGraph
                 StateGraphCompiler.CurrentSchemaVersion,
                 5001UL,
                 StateGraphTestFactory.GraphId,
-                layers,
-                Array.Empty<EventToIntentDeclarationSource>());
+                layers);
 
             states[0] = null;
             transitions[0] = null;

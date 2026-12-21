@@ -2,26 +2,26 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Core;
 using UnityEngine;
-using UnityEngine.Serialization;
-using UnityEngine.Scripting.APIUpdating;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Internal Logic
     /// <summary>选择由 Update、FixedUpdate 或显式调用推进此宿主。</summary>
     internal enum StateGraphDriver
     {
         Update = 0,
         FixedUpdate = 1,
-        Manual = 2
+        Manual = 2,
+        ExperimentalParallelUpdate = 3,
+        ExperimentalParallelFixedUpdate = 4
     }
+    #endregion
 
+    #region Public API
     /// <summary>将场景组件绑定到一个独立的图实例，持有该实例的事务、事件订阅与历史。</summary>
-    [MovedFrom(true, sourceNamespace: "CoCoFlow.Runtime.Core", sourceClassName: "CoCoStateGraphHost")]
     [DisallowMultipleComponent]
     public sealed class StateGraphHost : MonoBehaviour
     {
-        #region Public API
-
         /// <summary>Inspector 中配置的图资产，各实例分别持有运行状态。</summary>
         public StateGraphAsset StateGraphAsset => stateGraphAsset;
 
@@ -176,7 +176,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            // Close the Inbox before stopping the instance.
+            // Stop accepting events before stopping the instance.
             _acceptsEventInput = false;
             if (!_instance.TryStop(out diagnostic))
             {
@@ -306,14 +306,13 @@ namespace CoCoFlow.Runtime.StateGraph
 
         /// <summary>将以本实例为来源的事件投给本地已注册的载荷通道。</summary>
         /// <param name="packet">当前事件包，包含投递元数据和类型化载荷。</param>
-        /// <typeparam name="TEvent">此事件的非托管载荷类型。</typeparam>
+        /// <typeparam name="TEvent">此事件的纯数据载荷类型。</typeparam>
         /// <returns>本次接收、拒绝、通道不可用或溢出的结果。</returns>
         public InboxEnqueueResult TryEnqueueLocal<TEvent>(
             in EventPacket<TEvent> packet)
-            where TEvent : unmanaged
         {
             if (!CanAcceptEventInput || _bindings == null ||
-                _events?.Inbox.Find<TEvent>() == null)
+                _events == null || !_events.Listens<TEvent>())
             {
                 return InboxEnqueueResult.MailboxUnavailable;
             }
@@ -333,18 +332,12 @@ namespace CoCoFlow.Runtime.StateGraph
             return result;
         }
 
-        #endregion
-
-        #region Internal Logic
-
         [SerializeField] private StateGraphAsset stateGraphAsset;
         [SerializeField] private StateGraphDriver driver = StateGraphDriver.Update;
         [SerializeField] private bool autoStart = true;
         [SerializeField, Min(0.0001f)] private float timeScale = 1f;
         [SerializeField] private MonoBehaviour[] intentSources = Array.Empty<MonoBehaviour>();
-        [SerializeField] private MonoBehaviour[] eventAdapters = Array.Empty<MonoBehaviour>();
         [SerializeField] private MonoBehaviour[] operators = Array.Empty<MonoBehaviour>();
-        [FormerlySerializedAs("actorContextBinding")]
         [SerializeField] private MonoBehaviour hostContextBinding;
         [SerializeField] private HostOperatorRecovery[] operatorRecovery = Array.Empty<HostOperatorRecovery>();
         [SerializeField] private MonoBehaviour contextRestoreBinding;
@@ -359,7 +352,7 @@ namespace CoCoFlow.Runtime.StateGraph
         private HostStepTransaction _transaction;
         private HostHistoryController _temporal;
         private HostRestoreBindings _restore;
-        private HostInboxBindings _events;
+        private HostEvents _events;
         private bool _hasStoppedInstance;
         private bool _isDisposed;
         private CoCoDiagnostic _lastDiagnostic;
@@ -382,8 +375,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal float TimeScale => timeScale;
         internal IReadOnlyList<MonoBehaviour> IntentSources =>
             intentSources ?? Array.Empty<MonoBehaviour>();
-        internal IReadOnlyList<MonoBehaviour> EventAdapters =>
-            eventAdapters ?? Array.Empty<MonoBehaviour>();
         internal IReadOnlyList<MonoBehaviour> Operators => operators ?? Array.Empty<MonoBehaviour>();
         internal MonoBehaviour HostContextBinding => hostContextBinding;
         internal MonoBehaviour ContextRestoreBinding => contextRestoreBinding;
@@ -396,10 +387,8 @@ namespace CoCoFlow.Runtime.StateGraph
         internal bool CanAcceptEventInput =>
             _acceptsEventInput &&
             _instance != null &&
-            (_instance.Lifecycle == RuntimeLifecycleState.Running ||
-             _instance.Lifecycle == RuntimeLifecycleState.Suspended) &&
-            (!_instance.IsFaulted ||
-             (_temporal != null && _temporal.Mode == HostHistoryMode.Previewing)) &&
+            _instance.Lifecycle == RuntimeLifecycleState.Running && !_instance.IsFaulted &&
+            !_isTemporalOperation && _temporal.Mode != HostHistoryMode.Previewing &&
             !_reliableOverflowPending;
 
         private void Start()
@@ -412,17 +401,18 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private void Update()
         {
-            if (driver == StateGraphDriver.Update)
+            if (_batch != null && driver != _registeredDriver) LeaveBatch();
+            if (driver == StateGraphDriver.Update || driver == StateGraphDriver.ExperimentalParallelUpdate)
             {
-                TryAutomaticStep(Time.deltaTime);
+                TryAutomaticStep(Time.deltaTime, Time.frameCount);
             }
         }
 
         private void FixedUpdate()
         {
-            if (driver == StateGraphDriver.FixedUpdate)
+            if (driver == StateGraphDriver.FixedUpdate || driver == StateGraphDriver.ExperimentalParallelFixedUpdate)
             {
-                TryAutomaticStep(Time.fixedDeltaTime);
+                TryAutomaticStep(Time.fixedDeltaTime, Time.frameCount);
             }
         }
 
@@ -451,24 +441,18 @@ namespace CoCoFlow.Runtime.StateGraph
                 !Enum.IsDefined(typeof(StateGraphDriver), driver) ||
                 temporalHistoryCapacity < 0 ||
                 contextFrameCapacity < 2 ||
-                eventOutboxCapacity < 0 ||
+                eventOutboxCapacity < 0 || eventLaneCapacity < 1 ||
                 traceCapacity < 0)
             {
                 diagnostic = CoCoDiagnostic.Error(
                     CoCoDiagnosticDomain.Time,
                     CoCoDiagnosticCode.NonPositiveDeltaTime,
-                    "Host Driver, TimeScale, Temporal, Context, Outbox, and Trace capacities are invalid.");
+                    "Host driver, time scale, temporal, context, event or trace capacities are invalid.");
                 _lastDiagnostic = diagnostic;
                 return false;
             }
 
             var boundary = HostComponentBoundary.For(this);
-            if (!HostInboxBindings.TryValidateAdapters(boundary, EventAdapters, out diagnostic))
-            {
-                _lastDiagnostic = diagnostic;
-                return false;
-            }
-
             CommitGuard guard = _commitGuard ?? new CommitGuard(this);
             if (!HostStartup.TryPrepare(stateGraphAsset, boundary, IntentSources, Operators, operatorRecovery,
                     hostContextBinding, contextRestoreBinding, (ulong)driver + 1UL, temporalHistoryCapacity,
@@ -491,13 +475,11 @@ namespace CoCoFlow.Runtime.StateGraph
             try
             {
                 // 在所有实例资源就绪后才订阅，避免启动中的 Host 接受事件。
-                _events = new HostInboxBindings(_instance.GraphInstanceId, eventLaneCapacity,
-                    () => CanAcceptEventInput && _instance.Lifecycle == RuntimeLifecycleState.Running &&
-                          !_isTemporalOperation && _temporal.Mode != HostHistoryMode.Previewing, MarkReliableOverflowPending);
-                _instance.AttachEvents(_events.Inbox, _transaction.Outbox);
-                _events.Subscribe(boundary, EventAdapters, GetComponentsInChildren<MonoBehaviour>(true), ready.InboxEventTypes);
+                _events = new HostEvents(this, ready.ListenerTypes, _transaction.Events, eventLaneCapacity);
+                _instance.AttachEvents(_transaction.Events);
                 _acceptsEventInput = true;
                 _hasStoppedInstance = false;
+                RegisterBatch();
                 AdvanceInputAuthorityRevision();
                 diagnostic = CoCoDiagnostic.None;
                 _lastDiagnostic = diagnostic;
@@ -828,18 +810,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
             finally
             {
-                _isAdvancing = false;
-                if (_destroyRequested)
-                {
-                    _destroyRequested = false;
-                    _stopAfterPublish = false;
-                    _disposeAfterPublish = false;
-                    ForceDisposeHost();
-                }
-                else
-                {
-                    CompleteDeferredPublishLifecycle();
-                }
+                EndAdvance();
             }
         }
 
@@ -1001,7 +972,7 @@ namespace CoCoFlow.Runtime.StateGraph
                 return false;
             }
 
-            AdvanceInputAuthorityRevision();
+            AdvanceInputAuthorityRevision(clearStateInbox: false);
             bool succeeded;
             _isTemporalOperation = true;
             try
@@ -1012,6 +983,7 @@ namespace CoCoFlow.Runtime.StateGraph
                     envelope,
                     persistedSource,
                     out diagnostic);
+                if (succeeded) _events?.Invalidate();
             }
             finally
             {
@@ -1060,20 +1032,98 @@ namespace CoCoFlow.Runtime.StateGraph
             _requiresWorldCorrection = false;
         }
 
-        private void TryAutomaticStep(float deltaTime)
-        {
-            if (_instance == null ||
-                _instance.Lifecycle != RuntimeLifecycleState.Running ||
-                _instance.IsFaulted ||
-                (_temporal != null && _temporal.Mode == HostHistoryMode.Previewing) ||
-                _lastAutomaticFrame == Time.frameCount ||
-                !IsPositiveFinite(deltaTime))
-            {
-                return;
-            }
+        private HostBatchDriver _batch;
+        private StateGraphDriver _registeredDriver;
+        internal int BatchSlots { get; private set; }
+        internal bool InBatch { get; private set; }
 
-            _lastAutomaticFrame = Time.frameCount;
+        private void OnEnable() => RegisterBatch();
+
+        private void OnDisable() => LeaveBatch();
+
+        private void OnApplicationQuit() => _batch?.Dispose();
+
+        private void RegisterBatch()
+        {
+            if (_instance == null || !isActiveAndEnabled || _destroyRequested ||
+                (driver != StateGraphDriver.ExperimentalParallelUpdate &&
+                 driver != StateGraphDriver.ExperimentalParallelFixedUpdate) || _batch != null) return;
+            BatchSlots = 0;
+            foreach (CompiledStateLayer layer in _instance.Graph.Layers) BatchSlots += layer.States.Count;
+            _registeredDriver = driver;
+            _batch = HostProjectBindings.Batches;
+            _batch.Register(this);
+        }
+
+        private void LeaveBatch()
+        {
+            _batch?.Remove(this, _registeredDriver);
+            _batch = null;
+        }
+
+        private bool CanStep => _instance != null &&
+            _instance.Lifecycle == RuntimeLifecycleState.Running && !_instance.IsFaulted &&
+            (_temporal == null || _temporal.Mode != HostHistoryMode.Previewing);
+
+        internal bool EnterBatch(StateGraphDriver group, int frame)
+        {
+            if (driver != group || !isActiveAndEnabled || !CanStep || _isStarting || _isTemporalOperation ||
+                _isAdvancing || _lastAutomaticFrame == frame) return false;
+            _lastAutomaticFrame = frame;
+            InBatch = _isAdvancing = true;
+            return true;
+        }
+
+        internal void TryAutomaticStep(double deltaTime, int frame)
+        {
+            if (!CanStep || _lastAutomaticFrame == frame || !IsPositiveFinite(deltaTime)) return;
+            if (_batch != null && driver != _registeredDriver) LeaveBatch();
+            if (driver == StateGraphDriver.ExperimentalParallelUpdate ||
+                driver == StateGraphDriver.ExperimentalParallelFixedUpdate)
+            {
+                if (!isActiveAndEnabled || _isStarting || _isTemporalOperation || _isAdvancing) return;
+                RegisterBatch();
+                if (_batch.TryRun(driver, frame, deltaTime)) return;
+            }
+            _lastAutomaticFrame = frame;
             TryAdvance(deltaTime, out _lastDiagnostic);
+        }
+
+        internal void FinishBatch(bool ready)
+        {
+            try
+            {
+                if (ready) FinishStep(out _lastDiagnostic);
+                else if (_step.Prepared)
+                {
+                    _lastDiagnostic = LifecycleError("StateGraph batch cancelled before commit.");
+                    _transaction.Cancel(_lastDiagnostic);
+                    if (_step.Staged.IsValid) _instance.TryCancelStagedStep(_step.Staged, out _);
+                    _bindings.ResolveIntentTick(_step.Tick);
+                }
+            }
+            finally
+            {
+                InBatch = false;
+                EndAdvance();
+            }
+        }
+
+        private void EndAdvance()
+        {
+            _step = default;
+            _isAdvancing = false;
+            if (_destroyRequested)
+            {
+                _destroyRequested = false;
+                _stopAfterPublish = false;
+                _disposeAfterPublish = false;
+                ForceDisposeHost();
+            }
+            else
+            {
+                CompleteDeferredPublishLifecycle();
+            }
         }
 
         private bool TryAdvance(double deltaTime, out CoCoDiagnostic diagnostic)
@@ -1093,18 +1143,7 @@ namespace CoCoFlow.Runtime.StateGraph
             }
             finally
             {
-                _isAdvancing = false;
-                if (_destroyRequested)
-                {
-                    _destroyRequested = false;
-                    _stopAfterPublish = false;
-                    _disposeAfterPublish = false;
-                    ForceDisposeHost();
-                }
-                else
-                {
-                    CompleteDeferredPublishLifecycle();
-                }
+                EndAdvance();
             }
         }
 
@@ -1118,148 +1157,109 @@ namespace CoCoFlow.Runtime.StateGraph
             _isPublishingCommittedEvents = false;
         }
 
+        // Owned by this Host until the main thread has committed or cancelled its candidate.
+        private struct Candidate
+        {
+            internal TickFrame Tick;
+            internal IIntentFrame Intents;
+            internal StagedGraphStep Staged;
+            internal CoCoDiagnostic Diagnostic;
+            internal bool Prepared;
+            internal bool Collected;
+            internal bool Threw;
+        }
+
+        private Candidate _step;
+
         private bool TryAdvanceCore(double deltaTime, out CoCoDiagnostic diagnostic)
         {
-            if (_instance == null ||
-                _transaction == null ||
-                _instance.Lifecycle != RuntimeLifecycleState.Running ||
-                _instance.IsFaulted ||
-                (_temporal != null && _temporal.Mode == HostHistoryMode.Previewing))
+            if (!CanStep)
             {
                 diagnostic = LifecycleError("Only a healthy Running Host can Step.");
                 _lastDiagnostic = diagnostic;
                 return false;
             }
+            PrepareStep(deltaTime);
+            CollectStep();
+            EvaluateStep();
+            return FinishStep(out diagnostic);
+        }
 
-            if (LatchPendingOverflow(out diagnostic))
-            {
-                _lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            TickFrame tickFrame = default;
-            StagedGraphStep stagedStep = default;
+        internal void PrepareStep(double deltaTime)
+        {
             try
             {
-                if (!_instance.TryPreviewNextTick(
-                        deltaTime,
-                        timeScale,
-                        out tickFrame,
-                        out diagnostic))
-                {
-                    _lastDiagnostic = diagnostic;
-                    return false;
-                }
+                if (LatchPendingOverflow(out _step.Diagnostic) ||
+                    !_instance.TryPreviewNextTick(deltaTime, timeScale, out _step.Tick, out _step.Diagnostic) ||
+                    !_transaction.TryPrepareContext(_step.Tick, out _, out _step.Diagnostic))
+                    return;
 
-                if (!_transaction.TryPrepareContext(
-                        tickFrame,
-                        out ContextCommitStatus contextStatus,
-                        out diagnostic))
-                {
-                    // Capacity exhaustion occurs before Inbox seal and is intentionally retryable.
-                    _lastDiagnostic = diagnostic;
-                    return false;
-                }
-
-                _events.Inbox.Seal(tickFrame);
-                if (!_bindings.TryCollectIntents(
-                        tickFrame,
-                        out IIntentFrame intents,
-                        out diagnostic))
-                {
-                    CoCoDiagnostic collectionFailure = diagnostic.IsError
-                        ? diagnostic
-                        : CoCoDiagnostic.Error(
-                            CoCoDiagnosticDomain.Intent,
-                            CoCoDiagnosticCode.CommitPreparationFailed,
-                            "Intent collection failed after the Host sealed its Tick input.");
-                    _transaction.Cancel(collectionFailure);
-                    _instance.TryLatchExternalFault(collectionFailure);
-                    _bindings.ResolveIntentTick(tickFrame);
-                    diagnostic = _instance.IsFaulted
-                        ? _instance.Fault.Diagnostic
-                        : collectionFailure;
-                    _lastDiagnostic = diagnostic;
-                    return false;
-                }
-
-                if (_destroyRequested)
-                {
-                    return CancelTickForPendingDestroy(
-                        default,
-                        tickFrame,
-                        out diagnostic);
-                }
-
-                if (!_instance.TryStageStep(
-                        tickFrame,
-                        intents,
-                        _transaction.PreviousContext,
-                        out stagedStep,
-                        out diagnostic))
-                {
-                    if (_instance.IsFaulted)
-                    {
-                        _bindings.ResolveIntentTick(tickFrame);
-                    }
-
-                    _transaction.Cancel(diagnostic);
-
-                    _lastDiagnostic = diagnostic;
-                    return false;
-                }
-
-                _transaction.AppendStagedTrace(_instance, stagedStep);
+                // A capacity failure remains retryable because no inbox has been exchanged.
+                _step.Prepared = true;
+                _transaction.Events.Seal(_step.Tick);
             }
-            catch (Exception)
-            {
-                if (_destroyRequested)
-                {
-                    return CancelTickForPendingDestroy(
-                        stagedStep,
-                        tickFrame,
-                        out diagnostic);
-                }
+            catch (Exception) { _step.Threw = true; }
+        }
 
-                CoCoDiagnostic stagingFailure = CoCoDiagnostic.Error(
-                    CoCoDiagnosticDomain.Intent,
-                    CoCoDiagnosticCode.CommitPreparationFailed,
-                    "Intent collection or Tick staging threw before transaction finalization.");
+        internal void CollectStep()
+        {
+            if (!_step.Prepared || _destroyRequested || _step.Threw) return;
+            try
+            {
+                _step.Collected = _bindings.TryCollectIntents(_step.Tick, out _step.Intents, out _step.Diagnostic);
+            }
+            catch (Exception) { _step.Threw = true; }
+        }
+
+        internal void EvaluateStep()
+        {
+            if (!_step.Collected || _destroyRequested) return;
+            try
+            {
+                if (!_instance.TryStageStep(_step.Tick, _step.Intents, _transaction.PreviousContext,
+                        out _step.Staged, out _step.Diagnostic)) return;
+                _transaction.CaptureGraph(_instance, _step.Staged, _destroyRequested);
+            }
+            catch (Exception) { _step.Threw = true; }
+        }
+
+        private bool FinishStep(out CoCoDiagnostic diagnostic)
+        {
+            TickFrame tickFrame = _step.Tick;
+            StagedGraphStep stagedStep = _step.Staged;
+            diagnostic = _step.Diagnostic;
+            if (_destroyRequested)
+                return CancelTickForPendingDestroy(stagedStep, tickFrame, out diagnostic);
+
+            if (_step.Threw || (_step.Prepared && !_step.Collected))
+            {
+                CoCoDiagnostic stagingFailure = _step.Threw
+                    ? CoCoDiagnostic.Error(CoCoDiagnosticDomain.Intent, CoCoDiagnosticCode.CommitPreparationFailed,
+                        "Intent collection or Tick staging threw before transaction finalization.")
+                    : diagnostic.IsError ? diagnostic
+                    : CoCoDiagnostic.Error(CoCoDiagnosticDomain.Intent, CoCoDiagnosticCode.CommitPreparationFailed,
+                        "Intent collection failed after the Host sealed its Tick input.");
                 _transaction.Cancel(stagingFailure);
                 bool rejected = stagedStep.IsValid &&
-                                _instance.TryRejectStagedStep(
-                                    stagedStep,
-                                    stagingFailure,
-                                    true,
-                                    _commitGuard,
-                                    out diagnostic);
+                                _instance.TryRejectStagedStep(stagedStep, stagingFailure, true, _commitGuard, out diagnostic);
                 if (_destroyRequested)
-                {
-                    return CancelTickForPendingDestroy(
-                        default,
-                        tickFrame,
-                        out diagnostic);
-                }
-
-                if (!rejected)
-                {
-                    _instance.TryLatchExternalFault(stagingFailure);
-                    diagnostic = _instance.IsFaulted
-                        ? _instance.Fault.Diagnostic
-                        : stagingFailure;
-                }
-
+                    return CancelTickForPendingDestroy(default, tickFrame, out diagnostic);
+                if (!rejected) _instance.TryLatchExternalFault(stagingFailure);
+                diagnostic = _instance.IsFaulted ? _instance.Fault.Diagnostic : stagingFailure;
                 _bindings.ResolveIntentTick(tickFrame);
                 _lastDiagnostic = diagnostic;
                 return false;
             }
 
-            if (_destroyRequested)
+            if (!stagedStep.IsValid)
             {
-                return CancelTickForPendingDestroy(
-                    stagedStep,
-                    tickFrame,
-                    out diagnostic);
+                if (_step.Prepared)
+                {
+                    if (_instance.IsFaulted) _bindings.ResolveIntentTick(tickFrame);
+                    _transaction.Cancel(diagnostic);
+                }
+                _lastDiagnostic = diagnostic;
+                return false;
             }
 
             bool finalized = _transaction.TryFinalizeAndCommit(
@@ -1379,7 +1379,7 @@ namespace CoCoFlow.Runtime.StateGraph
             diagnostic = CoCoDiagnostic.Error(
                 CoCoDiagnosticDomain.Mailbox,
                 CoCoDiagnosticCode.MailboxOverflow,
-                "A reliable Event overflowed this Actor Inbox.");
+                "The Host could not queue a reliable event.");
             _instance.TryLatchExternalFault(diagnostic);
             _reliableOverflowPending = false;
             return true;
@@ -1464,7 +1464,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
                 if (succeeded)
                 {
-                    _events?.Inbox.Clear();
+                    _events?.Invalidate();
                 }
             }
             finally
@@ -2096,6 +2096,7 @@ namespace CoCoFlow.Runtime.StateGraph
 
         private void DisposeInstance()
         {
+            LeaveBatch();
             if (_instance != null &&
                 (_instance.Lifecycle == RuntimeLifecycleState.Running ||
                  _instance.Lifecycle == RuntimeLifecycleState.Suspended))
@@ -2170,7 +2171,7 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             if (clearStateInbox)
             {
-                _events?.Inbox.Clear();
+                _events?.Invalidate();
             }
             _inputAuthorityRevision =
                 _inputAuthorityRevision == ulong.MaxValue
@@ -2212,7 +2213,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             public bool IsCommitCancellationRequested => _host._destroyRequested;
         }
-
-        #endregion
     }
+    #endregion
 }

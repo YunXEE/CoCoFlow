@@ -5,6 +5,25 @@ using CoCoFlow.Runtime.Core;
 // 输入来源按 Tick 采样，归并器处理同一载荷的贡献。玩法通过冻结的 Intent 帧读取结果。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
+    /// <summary>标识按属性逐项合并的输入接口。</summary>
+    public interface IIntentContract { }
+
+    /// <summary>由生成器实现，按优先顺序补足尚未提供的字段。</summary>
+    public interface IIntentSnapshot<T>
+    {
+        /// <summary>复制本来源，空字段从下一来源取值。</summary>
+        T Snapshot(T fallback);
+    }
+
+    /// <summary>为生成的作者绑定复制每个字段，隔离可变集合。</summary>
+    public static class IntentValue
+    {
+        /// <summary>按字段类型复制值，含引用的数据按内容复制。</summary>
+        public static T Copy<T>(T value) => CoCoDataValue.Copy(value);
+    }
+
     /// <summary>将一个步长中同类来源的贡献归并为 State 可读取的输入。</summary>
     public interface IIntentReducer<TIntent>
     {
@@ -73,9 +92,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>记录 Intent 的稳定身份、载荷类型与允许的贡献容量。</summary>
     public readonly struct IntentDescriptor : IEquatable<IntentDescriptor>
     {
-
-        #region Public API
-
         public IntentId IntentId { get; }
         public Type ValueType { get; }
         public int DenseIndex { get; }
@@ -115,10 +131,6 @@ namespace CoCoFlow.Runtime.StateGraph
         /// <summary>比较两端的<c>IntentId</c>、<c>ValueType</c>、<c>DenseIndex</c>、<c>MaxContributions</c>，存在差异时返回 true。</summary>
         public static bool operator !=(IntentDescriptor left, IntentDescriptor right) => !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal IntentDescriptor(
             IntentId intentId,
             Type valueType,
@@ -130,8 +142,6 @@ namespace CoCoFlow.Runtime.StateGraph
             DenseIndex = denseIndex;
             MaxContributions = maxContributions;
         }
-
-        #endregion
     }
 
     /// <summary>将某类输入定位到所属帧布局的索引。</summary>
@@ -146,8 +156,6 @@ namespace CoCoFlow.Runtime.StateGraph
                                LayoutId.IsValid &&
                                IntentId.IsValid &&
                                DenseIndex >= 0;
-
-        #region Public API
 
         /// <summary>按<c>owner</c>、<c>LayoutId</c>、<c>IntentId</c>、<c>DenseIndex</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(IntentHandle<TIntent> other)
@@ -182,10 +190,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(IntentHandle<TIntent> left, IntentHandle<TIntent> right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         internal IntentHandle(
             IntentFrameLayout owner,
             IntentId intentId,
@@ -198,8 +202,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         internal bool IsOwnedBy(IntentFrameLayout owner) => ReferenceEquals(_owner, owner);
-
-        #endregion
     }
 
     /// <summary>在项目程序集中声明用于标准注册的 Intent 配置。</summary>
@@ -213,4 +215,6 @@ namespace CoCoFlow.Runtime.StateGraph
         }
         public Type RegistrationType { get; }
     }
+
+    #endregion
 }

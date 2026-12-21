@@ -1,0 +1,22 @@
+{
+    "name": "CoCoFlow.Runtime.Camera",
+    "rootNamespace": "CoCoFlow.Runtime.Camera",
+    "references": [
+        "Unity.Cinemachine",
+        "CoCoFlow.Runtime.Core",
+        "CoCoFlow.Runtime.Modules.Input",
+        "Unity.InputSystem",
+        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Runtime.StateGraph",
+        "CoCoFlow.Runtime.Camera.Contracts"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

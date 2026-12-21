@@ -23,6 +23,10 @@ namespace CoCoFlow.Runtime.StateGraph
         #region Internal Logic
 
         private static IHostBindingProvider _provider;
+        private static HostBatchDriver _batches;
+
+        internal static HostBatchDriver Batches => _batches ??= new HostBatchDriver(
+            System.Environment.ProcessorCount, start => new System.Threading.Thread(start));
 
         internal static bool TryInstall(
             IHostBindingProvider provider,
@@ -54,6 +58,8 @@ namespace CoCoFlow.Runtime.StateGraph
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetAtSubsystemRegistration()
         {
+            _batches?.Dispose();
+            _batches = null;
             _provider = null;
             InstanceIdAllocator.Reset();
         }

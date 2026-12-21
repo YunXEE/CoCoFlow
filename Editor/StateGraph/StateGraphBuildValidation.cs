@@ -384,7 +384,8 @@ namespace CoCoFlow.Editor.StateGraph
 
                     if (resolverPaths.TryGetValue(fileName, out string existingPath))
                     {
-                        if (!string.Equals(existingPath, fullPath, StringComparison.Ordinal))
+                        if (!string.Equals(existingPath, fullPath, StringComparison.Ordinal) &&
+                            !SameDependencyBytes(existingPath, fullPath))
                         {
                             messages.Add(
                                 $"Compiled assembly metadata dependency {fileName} resolves " +
@@ -396,6 +397,46 @@ namespace CoCoFlow.Editor.StateGraph
 
                     resolverPaths.Add(fileName, fullPath);
                 }
+            }
+        }
+
+        // 不同平台模块可附带同一依赖。只有完整读出且逐字节相同，才能复用先选中的文件。
+        private static bool SameDependencyBytes(string first, string second)
+        {
+            try
+            {
+                using var left = File.OpenRead(first);
+                using var right = File.OpenRead(second);
+                long remaining = left.Length;
+                if (remaining != right.Length) return false;
+
+                var a = new byte[8192];
+                var b = new byte[a.Length];
+                while (remaining > 0)
+                {
+                    int count = (int)Math.Min(remaining, a.Length);
+                    if (!ReadBlock(left, a, count) || !ReadBlock(right, b, count) ||
+                        !a.AsSpan(0, count).SequenceEqual(b.AsSpan(0, count))) return false;
+                    remaining -= count;
+                }
+
+                return left.ReadByte() == -1 && right.ReadByte() == -1;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException ||
+                                              exception is System.Security.SecurityException)
+            {
+                return false;
+            }
+
+            static bool ReadBlock(Stream stream, byte[] buffer, int count)
+            {
+                for (int offset = 0; offset < count;)
+                {
+                    int read = stream.Read(buffer, offset, count - offset);
+                    if (read == 0) return false;
+                    offset += read;
+                }
+                return true;
             }
         }
 
@@ -595,7 +636,7 @@ namespace CoCoFlow.Editor.StateGraph
                 Type type = types[typeIndex];
                 if (type == null ||
                     !type.IsInterface ||
-                    IsOperationMarker(type) ||
+                    IsOperationMarker(type) || type == typeof(IOperation<>) ||
                     !InheritsOperationSectionMarker(type))
                 {
                     continue;
@@ -812,6 +853,12 @@ namespace CoCoFlow.Editor.StateGraph
         {
             if (type == null)
             {
+                return;
+            }
+
+            if (type.IsArray)
+            {
+                CollectValueTypes(type.GetElementType(), types);
                 return;
             }
 

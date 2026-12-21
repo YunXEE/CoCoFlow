@@ -267,7 +267,7 @@ namespace CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures
         }
     }
 
-    public interface ITestOperationSection : IOperation
+    public interface ITestOperationSection : IOperation<Continuous>
     {
         int Value { get; }
     }

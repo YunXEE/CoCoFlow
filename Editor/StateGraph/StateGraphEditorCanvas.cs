@@ -49,6 +49,7 @@ namespace CoCoFlow.Editor.StateGraph
 
         private readonly StateGraphEditorController controller;
         private readonly VisualElement gridLayer;
+        private float gridStep;
         private readonly VisualElement content;
         private readonly VisualElement edgeLayer;
         private readonly Dictionary<SerializedId128, Rect> stateRects =
@@ -90,18 +91,17 @@ namespace CoCoFlow.Editor.StateGraph
             style.position = Position.Relative;
             style.overflow = Overflow.Hidden;
 
-            // 视口锚定点阵层：屏幕空间无限网格（覆盖永远是整个视口；平移取模滚动、
-            // 缩放调步距）。不放在 content 内——generateVisualContent 产物会被缓存并
-            // 随变换整体搬运，平移/缩放后新露出的区域将永远无点（维护者反馈根因）。
+            // 点阵独立于图内容，向左上预留最大步距，平移不足一格时仍可覆盖整个视口。
             gridLayer = new VisualElement { name = "state-graph-canvas-grid", pickingMode = PickingMode.Ignore };
+            gridLayer.usageHints = UsageHints.DynamicTransform;
             gridLayer.style.position = Position.Absolute;
-            gridLayer.style.left = 0f;
-            gridLayer.style.top = 0f;
+            gridLayer.style.left = -ScreenGridMaxStep;
+            gridLayer.style.top = -ScreenGridMaxStep;
             gridLayer.style.right = 0f;
             gridLayer.style.bottom = 0f;
             gridLayer.generateVisualContent += DrawScreenGrid;
             Add(gridLayer);
-            RegisterCallback<GeometryChangedEvent>(_ => gridLayer.MarkDirtyRepaint());
+            RegisterCallback<GeometryChangedEvent>(OnViewportChanged);
 
             content = new VisualElement { name = "state-graph-canvas-content", pickingMode = PickingMode.Ignore };
             content.style.position = Position.Absolute;
@@ -156,9 +156,8 @@ namespace CoCoFlow.Editor.StateGraph
             Add(host);
         }
 
-        private void SyncZoomControls()
+        private void SyncZoomControls(float zoom)
         {
-            float zoom = CurrentView.Zoom;
             zoomSlider?.SetValueWithoutNotify(zoom);
             if (zoomLabel != null)
             {
@@ -202,6 +201,7 @@ namespace CoCoFlow.Editor.StateGraph
             CancelPan(releasePointer: true);
             edgeLayer.generateVisualContent -= DrawEdges;
             gridLayer.generateVisualContent -= DrawScreenGrid;
+            UnregisterCallback<GeometryChangedEvent>(OnViewportChanged);
         }
 
         private void OnControllerChanged(StateGraphEditorInvalidation invalidation)
@@ -835,42 +835,56 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
 
-        /// <summary>
-        /// 屏幕空间点阵网格（视口锚定）：步距随缩放缩放（限幅），平移按步距取模滚动。
-        /// 覆盖恒等于当前视口；仅在平移/缩放/尺寸变化时重绘（SetView/GeometryChanged）。
-        /// </summary>
+        private void OnViewportChanged(GeometryChangedEvent evt)
+        {
+            if (evt.newRect.size != evt.oldRect.size)
+            {
+                gridLayer.MarkDirtyRepaint();
+            }
+        }
+
+        private void ApplyGridView(StateGraphCanvasView view)
+        {
+            float step = Mathf.Clamp(ScreenGridBaseStep * view.Zoom, ScreenGridMinStep, ScreenGridMaxStep);
+            float x = ((view.Pan.x % step) + step) % step;
+            float y = ((view.Pan.y % step) + step) % step;
+            gridLayer.style.translate = new Translate(x, y, 0f);
+            if (gridStep == step) return;
+
+            gridStep = step;
+            gridLayer.MarkDirtyRepaint();
+        }
+
         private void DrawScreenGrid(MeshGenerationContext context)
         {
             Rect rect = gridLayer.contentRect;
-            if (rect.width <= 0f || rect.height <= 0f)
+            float step = gridStep;
+            // 扣除左上预留空间后，视口须有有效面积。
+            if (!(step > 0f && rect.width > ScreenGridMaxStep && rect.height > ScreenGridMaxStep))
             {
                 return;
             }
 
-            StateGraphCanvasView view = CurrentView;
-            float step = Mathf.Clamp(
-                ScreenGridBaseStep * Mathf.Max(view.Zoom, 0.01f),
-                ScreenGridMinStep,
-                ScreenGridMaxStep);
-            float offsetX = ((view.Pan.x % step) + step) % step;
-            float offsetY = ((view.Pan.y % step) + step) % step;
-
             Painter2D painter = context.painter2D;
             painter.fillColor = GridDotColor;
             float half = ScreenGridDotSize * 0.5f;
-            for (float y = offsetY - step; y < rect.height + step; y += step)
+            // 局部坐标 96 对应未平移的视口原点。每行的方点共用一次填充。
+            float first = ScreenGridMaxStep - step;
+            float endX = rect.width + step;
+            for (float y = first; y < rect.height + step; y += step)
             {
-                for (float x = offsetX - step; x < rect.width + step; x += step)
+                float top = y - half, bottom = y + half;
+                painter.BeginPath();
+                for (float x = first; x < endX; x += step)
                 {
-                    Vector2 center = new Vector2(x, y);
-                    painter.BeginPath();
-                    painter.MoveTo(center + new Vector2(-half, -half));
-                    painter.LineTo(center + new Vector2(half, -half));
-                    painter.LineTo(center + new Vector2(half, half));
-                    painter.LineTo(center + new Vector2(-half, half));
+                    float left = x - half, right = x + half;
+                    painter.MoveTo(new Vector2(left, top));
+                    painter.LineTo(new Vector2(right, top));
+                    painter.LineTo(new Vector2(right, bottom));
+                    painter.LineTo(new Vector2(left, bottom));
                     painter.ClosePath();
-                    painter.Fill();
                 }
+                painter.Fill();
             }
         }
 
@@ -1580,7 +1594,6 @@ namespace CoCoFlow.Editor.StateGraph
                 default,
                 view);
             ApplyView();
-            gridLayer.MarkDirtyRepaint();
             if (save)
             {
                 controller.Session.Save();
@@ -1590,9 +1603,10 @@ namespace CoCoFlow.Editor.StateGraph
         private void ApplyView()
         {
             StateGraphCanvasView view = CurrentView;
+            ApplyGridView(view);
             content.style.translate = new Translate(view.Pan.x, view.Pan.y, 0f);
             content.style.scale = new Scale(new Vector3(view.Zoom, view.Zoom, 1f));
-            SyncZoomControls();
+            SyncZoomControls(view.Zoom);
         }
 
         private Vector2 ToGraphPosition(Vector2 localPosition)

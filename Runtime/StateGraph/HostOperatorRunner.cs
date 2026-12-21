@@ -7,13 +7,14 @@ using UnityEngine;
 namespace CoCoFlow.Runtime.StateGraph
 {
     /// <summary>执行场景 Operator，在回调期间授权 Outcome 与事件写入。</summary>
-    internal sealed class HostOperatorRunner : IOperatorOutcomeSink, IEventOutboxSink, IDisposable
+    internal sealed class HostOperatorRunner : IOperatorOutcomeSink, IDisposable
     {
+        #region Internal Logic
         private readonly OperatorBinding[] _operators;
         private readonly GraphInstanceId _graphInstanceId;
         private readonly ContextFrameLayout _contextLayout;
         private readonly HostOperatorClaims _claims;
-        private HostEventOutbox _outbox;
+        private StateEvents _outbox;
         private PreparedContextCommit _preparedContext;
         private ulong _activeToken;
         private int _activeOperatorIndex = -1;
@@ -31,98 +32,10 @@ namespace CoCoFlow.Runtime.StateGraph
             _claims = claims;
         }
 
-        internal void BeginStep(HostEventOutbox outbox) => _outbox = outbox;
+        internal void BeginStep(StateEvents outbox) => _outbox = outbox;
 
         internal int Count => _operators.Length;
         internal bool WorldMayBeDirty => _worldMayBeDirty;
-
-        internal bool TryCreateOutboxLanes(
-            int ledgerCapacity,
-            out IEventOutboxLane[] lanes,
-            out CoCoDiagnostic diagnostic)
-        {
-            var requirements = new List<EventOutboxRequirement>();
-            for (int operatorIndex = 0; operatorIndex < _operators.Length; operatorIndex++)
-            {
-                IReadOnlyList<EventOutboxRequirement> emits =
-                    _operators[operatorIndex].Descriptor.Emits;
-                for (int emitIndex = 0; emitIndex < emits.Count; emitIndex++)
-                {
-                    EventOutboxRequirement requirement = emits[emitIndex];
-                    int existingIndex = -1;
-                    for (int laneIndex = 0; laneIndex < requirements.Count; laneIndex++)
-                    {
-                        EventOutboxRequirement existing = requirements[laneIndex];
-                        if (existing.EventTypeId != requirement.EventTypeId)
-                        {
-                            continue;
-                        }
-
-                        if (existing != requirement)
-                        {
-                            lanes = null;
-                            diagnostic = Error(
-                                CoCoDiagnosticCode.InvalidOperatorDescriptor,
-                                "One EventType cannot use conflicting Outbox domain, payload, or capacity declarations.");
-                            return false;
-                        }
-
-                        existingIndex = laneIndex;
-                        break;
-                    }
-
-                    if (existingIndex < 0)
-                    {
-                        requirements.Add(requirement);
-                    }
-                }
-            }
-
-            int requiredLedgerCapacity = 0;
-            for (int index = 0; index < requirements.Count; index++)
-            {
-                int laneCapacity = requirements[index].Capacity;
-                if (laneCapacity > int.MaxValue - requiredLedgerCapacity)
-                {
-                    lanes = null;
-                    diagnostic = CoCoDiagnostic.Error(
-                        CoCoDiagnosticDomain.EventOutbox,
-                        CoCoDiagnosticCode.EventOutboxOverflow,
-                        "Declared EventOutbox lane capacities overflow the Host ledger limit.");
-                    return false;
-                }
-
-                requiredLedgerCapacity += laneCapacity;
-            }
-
-            if (ledgerCapacity < requiredLedgerCapacity)
-            {
-                lanes = null;
-                diagnostic = CoCoDiagnostic.Error(
-                    CoCoDiagnosticDomain.EventOutbox,
-                    CoCoDiagnosticCode.EventOutboxOverflow,
-                    "Host EventOutbox capacity must reserve every declared typed lane before callbacks begin.");
-                return false;
-            }
-
-            lanes = new IEventOutboxLane[requirements.Count];
-            for (int index = 0; index < lanes.Length; index++)
-            {
-                lanes[index] = requirements[index].CreateLane();
-                if (lanes[index] == null)
-                {
-                    lanes = null;
-                    diagnostic = CoCoDiagnostic.Error(
-                        CoCoDiagnosticDomain.EventOutbox,
-                        CoCoDiagnosticCode.InvalidOperatorDescriptor,
-                        "An AOT EventOutbox lane factory could not materialize its declared payload.");
-                    return false;
-                }
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
 
         internal static bool TryCreate(
             HostComponentBoundary boundary,
@@ -329,8 +242,8 @@ namespace CoCoFlow.Runtime.StateGraph
                         previousContext,
                         stagedStep.OperationFrame,
                         this,
-                        new EventOutboxWriter(binding.Descriptor, this, token),
                         token);
+                    using var scope = new CoCoEventBus.Scope(_outbox);
                     executed = binding.Operator.TryExecute(context, out outcome);
                 }
                 catch (Exception)
@@ -347,7 +260,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 if (!executed ||
                     !outcome.IsValid ||
                     _outcomeWriteFault ||
-                    _outbox.HasWriteFault ||
                     outcome.Status == OperatorOutcomeStatus.ClaimDenied ||
                     ((outcome.Status == OperatorOutcomeStatus.NoOp ||
                       outcome.Status == OperatorOutcomeStatus.Rejected) &&
@@ -446,17 +358,6 @@ namespace CoCoFlow.Runtime.StateGraph
 
             return false;
         }
-
-        bool IEventOutboxSink.IsActive(ulong token, OperatorId operatorId) =>
-            IsOperatorActive(token, operatorId);
-
-        void IEventOutboxSink.RejectWrite(ulong token, OperatorId operatorId) => _outbox?.RejectWrite();
-
-        EventOutboxWriteResult IEventOutboxSink.TryWrite<TEvent>(ulong token, OperatorId operatorId,
-            EventOutboxRequirement requirement, EventOutboxTarget target, in TEvent payload) =>
-            IsOperatorActive(token, operatorId)
-                ? _outbox.TryWrite(requirement, target, payload)
-                : EventOutboxWriteResult.InvalidWriter;
 
         internal void CommitClaimsNoFail()
         {
@@ -735,6 +636,6 @@ namespace CoCoFlow.Runtime.StateGraph
             public Type ValueType { get; }
             public StateBlockHandle Block { get; }
         }
-
+        #endregion
     }
 }

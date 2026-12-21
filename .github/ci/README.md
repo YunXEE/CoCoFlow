@@ -183,7 +183,7 @@ force-push/delete settings. Require `gate` from the GitHub Actions integration.
     python3 .github/ci/cocoflow_ci.py release
     python3 .github/ci/check_stateflow_api.py
 
-The Core and StateFlow consumer checks require the .NET 10 SDK. It compiles package sources
+The Core, StateFlow and Camera consumer checks use the .NET 10 SDK. It compiles package sources
 using the asmdef boundaries and builds a separate consumer without friend
 access. Compiler errors identify the unavailable call in the
 [required API list](stateflow-api/RequiredApi.cs). See the
@@ -205,6 +205,19 @@ their signatures. Host-specific documentation rules are downstream. The first
 lists require maintainer approval before the P007 PR. Subsequent CI compares
 against the lists from the PR target SHA. The first release promotes the
 lists already merged into dev when master has neither list.
+
+`Camera.jsonl` covers all public records in `CoCoFlow.Runtime.Camera.Contracts`
+and `CoCoFlow.Runtime.Camera`. Each assembly must supply a nonempty surface.
+Run `check_api_surface.py record INPUTS --output DIR` in separate directories
+before and after migration. Review member IDs, signatures and normalized XML
+with the maintainer before pinning the first list's SHA-256 and dev target SHA.
+
+If the target lacks Camera, only the pinned P005 branch and dev target can
+introduce that list. The first `dev/0.4.12` to `master` release also checks the
+source commit's list against the same digest. Once present, the target commit's
+list governs every change. Core and StateGraph retain their own checks.
+Use the assembly and member ID in `api` errors to compare both rows. For
+`api-doc`, check the overload's summary or its unique inheritance target.
 
 The local script and source-compiled consumer checks are separate from Unity
 test results. Persistent 03/05 hosts remain separate. Use an isolated host to

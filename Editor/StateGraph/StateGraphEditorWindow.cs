@@ -6,14 +6,12 @@ using UnityEditor;
 using UnityEditor.Callbacks;
 using UnityEditor.UIElements;
 using UnityEngine;
-using UnityEngine.Scripting.APIUpdating;
 using UnityEngine.UIElements;
 
 // 维护者通过此窗口打开图资产、编辑拓扑并查看编译反馈。窗口负责连接画布、详情和控制器。
 namespace CoCoFlow.Editor.StateGraph
 {
     /// <summary>连接当前图资产、画布和详情，在编辑与撤销后刷新受影响的视图。</summary>
-    [MovedFrom(true, sourceClassName: "CoCoStateGraphEditorWindow")]
     internal sealed partial class StateGraphEditorWindow : EditorWindow
     {
         #region Public API

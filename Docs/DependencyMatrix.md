@@ -54,7 +54,8 @@ is not a supported way to bypass an asmdef version range.
 |---|---|---|
 | `CoCoFlow.Runtime.Locomotion.Contracts` | none | none |
 | `CoCoFlow.Runtime.Modules.Locomotion` | none | none |
-| `CoCoFlow.Runtime.Modules.Camera` | `Unity.Cinemachine`, `Unity.InputSystem` | none |
+| `CoCoFlow.Runtime.Camera.Contracts` | none | none |
+| `CoCoFlow.Runtime.Camera` | `Unity.Cinemachine`, `Unity.InputSystem` | none |
 | `CoCoFlow.Runtime.Modules.Input` | `Unity.InputSystem` | none |
 | `CoCoFlow.Runtime.Modules.Persistence` | none | none |
 | `CoCoFlow.Runtime.Modules.Localization` | `Unity.Localization` | none |

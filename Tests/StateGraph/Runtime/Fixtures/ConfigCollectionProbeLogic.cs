@@ -26,6 +26,8 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
     public struct ClipReference
     {
         public string Key;
+        public float? Scale;
+        public List<string> Tags;
     }
 
     public readonly struct MontageSegment
@@ -46,6 +48,8 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
         [Config] public string[] Names;
         [Config] public List<string> Aliases;
         [Config] public ClipReference Clip;
+        [Config] public ClipReference? LastClip;
+        [Config] public List<ClipReference> Clips;
         public bool FoundSegment { get; private set; }
         public MontageSegment Segment { get; private set; }
         [Config] public float Speed = 6f;

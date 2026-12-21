@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Scripting.APIUpdating;
 
 namespace CoCoFlow.Runtime.StateGraph
 {
     /// <summary>保存 Unity 可序列化的层、状态、出边和图身份，多个宿主可以共享该资产。</summary>
-    [MovedFrom(true, sourceNamespace: "CoCoFlow.Runtime.Core", sourceAssembly: "CoCoFlow.Runtime.Core.StateGraphAuthoring", sourceClassName: "CoCoStateGraphAsset")]
     [CreateAssetMenu(fileName = "StateGraph", menuName = "CoCoFlow/State Graph")]
     public sealed class StateGraphAsset : ScriptableObject
     {
@@ -36,8 +34,6 @@ namespace CoCoFlow.Runtime.StateGraph
         [SerializeField, HideInInspector] private string assetGuidStamp = string.Empty;
         [SerializeField] private List<StateGraphLayerRecord> layers =
             new List<StateGraphLayerRecord>();
-        [SerializeField] private List<StateGraphEventAdapterDeclarationRecord> eventAdapterDeclarations =
-            new List<StateGraphEventAdapterDeclarationRecord>();
         [SerializeField, HideInInspector] private GraphAssetLayout editorLayout =
             new GraphAssetLayout();
 
@@ -45,9 +41,6 @@ namespace CoCoFlow.Runtime.StateGraph
         internal string AssetGuidStamp => assetGuidStamp ?? string.Empty;
         internal List<StateGraphLayerRecord> Layers =>
             layers ?? (layers = new List<StateGraphLayerRecord>());
-        internal List<StateGraphEventAdapterDeclarationRecord> EventAdapterDeclarations =>
-            eventAdapterDeclarations ??
-            (eventAdapterDeclarations = new List<StateGraphEventAdapterDeclarationRecord>());
         internal GraphAssetLayout EditorLayout =>
             editorLayout ?? (editorLayout = new GraphAssetLayout());
 

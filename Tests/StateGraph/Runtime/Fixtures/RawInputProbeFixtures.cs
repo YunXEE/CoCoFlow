@@ -8,6 +8,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
     public sealed class RawInputProbeCapture
     {
         public static List<RawInputRecord> Records;
+        public static string ActiveMap;
         public static bool RejectAfterReading;
     }
 
@@ -50,6 +51,7 @@ namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
                     return;
                 }
 
+                RawInputProbeCapture.ActiveMap = intent.ActiveMap;
                 for (int index = 0; index < intent.Count; index++)
                 {
                     if (intent.TryGet(index, out RawInputRecord record))

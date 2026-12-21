@@ -4,6 +4,8 @@ using CoCoFlow.Runtime.Core;
 // 编译与资产校验保留诊断的层、节点、出边及字段位置，图编辑器据此定位错误。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>区分诊断所指的图、层、节点、转换及其他声明。</summary>
     public enum GraphElementKind
     {
@@ -12,8 +14,7 @@ namespace CoCoFlow.Runtime.StateGraph
         Layer = 2,
         State = 3,
         Transition = 4,
-        Manifest = 6,
-        EventAdapterDeclaration = 7
+        Manifest = 6
     }
 
     /// <summary>标识诊断涉及的具体字段，供图编辑器定位。</summary>
@@ -33,8 +34,7 @@ namespace CoCoFlow.Runtime.StateGraph
         Priority = 11,
         Window = 12,
         Manifest = 15,
-        AssetGuidStamp = 16,
-        EventAdapterDeclarations = 17
+        AssetGuidStamp = 16
     }
 
     /// <summary>记录图诊断的稳定元素标识与源列表索引。</summary>
@@ -50,8 +50,7 @@ namespace CoCoFlow.Runtime.StateGraph
             TransitionId transitionId,
             int layerIndex,
             int stateIndex,
-            int transitionIndex,
-            int eventAdapterDeclarationIndex = -1)
+            int transitionIndex)
         {
             ElementKind = elementKind;
             Field = field;
@@ -62,7 +61,6 @@ namespace CoCoFlow.Runtime.StateGraph
             LayerIndex = layerIndex;
             StateIndex = stateIndex;
             TransitionIndex = transitionIndex;
-            EventAdapterDeclarationIndex = eventAdapterDeclarationIndex;
         }
 
         public GraphElementKind ElementKind { get; }
@@ -74,7 +72,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public int LayerIndex { get; }
         public int StateIndex { get; }
         public int TransitionIndex { get; }
-        public int EventAdapterDeclarationIndex { get; }
 
         /// <summary>按<c>ElementKind</c>、<c>Field</c>、<c>GraphId</c>、<c>LayerId</c>、<c>StateId</c>比较两个值，全部相等时返回 true。</summary>
         public bool Equals(GraphDiagnosticLocation other)
@@ -87,8 +84,7 @@ namespace CoCoFlow.Runtime.StateGraph
                    TransitionId == other.TransitionId &&
                    LayerIndex == other.LayerIndex &&
                    StateIndex == other.StateIndex &&
-                   TransitionIndex == other.TransitionIndex &&
-                   EventAdapterDeclarationIndex == other.EventAdapterDeclarationIndex;
+                   TransitionIndex == other.TransitionIndex;
         }
 
         /// <summary>仅当对象属于同类型并且<c>ElementKind</c>、<c>Field</c>、<c>GraphId</c>、<c>LayerId</c>、<c>StateId</c>相等时返回 true。</summary>
@@ -109,7 +105,6 @@ namespace CoCoFlow.Runtime.StateGraph
                 hashCode = (hashCode * 397) ^ LayerIndex;
                 hashCode = (hashCode * 397) ^ StateIndex;
                 hashCode = (hashCode * 397) ^ TransitionIndex;
-                hashCode = (hashCode * 397) ^ EventAdapterDeclarationIndex;
                 return hashCode;
             }
         }
@@ -163,4 +158,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(GraphDiagnostic left, GraphDiagnostic right) =>
             !left.Equals(right);
     }
+
+    #endregion
 }

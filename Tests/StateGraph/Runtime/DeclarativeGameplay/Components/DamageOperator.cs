@@ -4,11 +4,15 @@ using UnityEngine;
 
 namespace CoCoFlow.Tests.GameplayBinding
 {
+    public sealed partial class DamageObserver : MonoBehaviour, IDamageWindowSection, DamageSections.IDamagePulseSection
+    {
+        private void Execute(float deltaTime) { }
+    }
+
     public sealed class DamageOperator : MonoBehaviour, IHostTemporalRestoreOperator
     {
         private static readonly OperationRequirement Damage;
         private static readonly OperationRequirement Pulse;
-        private static readonly EventOutboxRequirement Contact;
         public static StateSlotId Ledger { get; }
 
         [OperatorDefinition]
@@ -32,14 +36,11 @@ namespace CoCoFlow.Tests.GameplayBinding
 
             PreviousLedger = context.PreviousContext.Read(ledger);
             LastWindow = damage.View.Window;
-            LastPulse = pulse.Header.Enabled ? pulse.View.Pulse : 0;
+            LastPulse = pulse.Header.Enabled ? pulse.View.Window : 0;
             if (LastWindow == 0) return true;
 
-            EventOutboxTarget.TryTargeted(GetComponentInParent<StateGraphHost>().GraphInstanceId, EventReliability.Unreliable,
-                default, default, default, out var destination);
-            if (!context.TryWriteOutcome(Ledger, LastWindow) ||
-                context.EventOutbox.TryWrite(Contact, destination, new CombatContactEvent { Window = LastWindow }) !=
-                EventOutboxWriteResult.Accepted) return false;
+            if (!context.TryWriteOutcome(Ledger, LastWindow)) return false;
+            CoCoEventBus.Publish(new CombatContactEvent { Window = LastWindow });
 
             outcome = Reject
                 ? OperatorOutcome.Rejected(CoCoDiagnostic.Error(CoCoDiagnosticDomain.Operator,
@@ -64,8 +65,6 @@ namespace CoCoFlow.Tests.GameplayBinding
             const ulong scope = 0x5030303144414D47UL;
             StateBlockId.TryCreate(scope, 1, out var block);
             StateSlotId.TryCreate(scope, 2, out var slot);
-            EventDomainId.TryCreate(scope, out var domain);
-            EventTypeId.TryCreate(scope, 4, out var contact);
             OperatorId.TryCreate(scope, 5, out var id);
             Ledger = slot;
 
@@ -73,7 +72,6 @@ namespace CoCoFlow.Tests.GameplayBinding
             Damage = builder.Require<IDamageWindowSection>();
             Pulse = builder.Require<DamageSections.IDamagePulseSection>();
             builder.OwnOutcome(block, slot, ContextProjection.Temporal, ContextRestorePolicy.Stored, 0, 1);
-            Contact = builder.Emit<CombatContactEvent>(contact, domain, 3 * 32 + 2);
             Definition = builder.Freeze<DamageOperator>(id);
         }
 

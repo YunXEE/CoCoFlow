@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 
-// Unity 资产冻结成不依赖引擎的图输入，编译器读取节点关系、转换窗口及事件声明。
+// Unity 资产冻结成不依赖引擎的图输入，编译器读取节点关系与转换窗口。
 namespace CoCoFlow.Runtime.StateGraph
 {
+    #region Public API
+
     /// <summary>选择始终可请求、按本地时间或按动作进度校验的转换窗口。</summary>
     public enum TransitionWindowMode
     {
@@ -16,9 +18,6 @@ namespace CoCoFlow.Runtime.StateGraph
     /// <summary>描述已声明边在当前激活中允许参与仲裁的时间或进度区间。</summary>
     public readonly struct TransitionWindow : IEquatable<TransitionWindow>
     {
-
-        #region Public API
-
         public static TransitionWindow Always =>
             new TransitionWindow(TransitionWindowMode.Always, 0d, 0d);
 
@@ -90,10 +89,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public static bool operator !=(TransitionWindow left, TransitionWindow right) =>
             !left.Equals(right);
 
-        #endregion
-
-        #region Internal Logic
-
         private TransitionWindow(
             TransitionWindowMode mode,
             double startInclusive,
@@ -105,25 +100,16 @@ namespace CoCoFlow.Runtime.StateGraph
         }
 
         private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
-        #endregion
     }
 
     /// <summary>保存尚待编译的出边端点、源内优先级和时间窗口。</summary>
     public sealed class TransitionSource
     {
-
-        #region Public API
-
         public TransitionId TransitionId { get; }
         public StateId SourceStateId { get; }
         public StateId TargetStateId { get; }
         public int Priority { get; }
         public TransitionWindow Window { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal TransitionSource(
             TransitionId transitionId,
@@ -138,25 +124,16 @@ namespace CoCoFlow.Runtime.StateGraph
             Priority = priority;
             Window = window;
         }
-
-        #endregion
     }
 
     /// <summary>提供单个节点的层级关系、Logic 描述符及冻结配置。</summary>
     public sealed class StateSource
     {
-
-        #region Public API
-
         public StateId StateId { get; }
         public StateId ParentStateId { get; }
         public StateId InitialChildStateId { get; }
         public StateDescriptorId DescriptorId { get; }
         public FrozenConfigSnapshot Config { get; }
-
-        #endregion
-
-        #region Internal Logic
 
         internal StateSource(
             StateId stateId,
@@ -171,8 +148,6 @@ namespace CoCoFlow.Runtime.StateGraph
             DescriptorId = descriptorId;
             Config = config;
         }
-
-        #endregion
     }
 
     /// <summary>提供一层的节点与转换定义以及初始节点和可选 AnyState。</summary>
@@ -186,8 +161,6 @@ namespace CoCoFlow.Runtime.StateGraph
         public IReadOnlyList<StateSource> States => _states;
         public IReadOnlyList<TransitionSource> Transitions => _transitions;
         public StateSource AnyState { get; }
-
-        #region Internal Logic
 
         internal StateLayerSource(
             LayerId layerId,
@@ -211,69 +184,35 @@ namespace CoCoFlow.Runtime.StateGraph
         {
             AnyState = anyState;
         }
-
-        #endregion
-    }
-
-    /// <summary>表示图资产提交给编译器的一项显式事件转输入声明。</summary>
-    public sealed class EventToIntentDeclarationSource
-    {
-
-        #region Public API
-
-        public EventTypeId EventTypeId { get; }
-        public IntentId ProvidedIntentId { get; }
-
-        #endregion
-
-        #region Internal Logic
-
-        internal EventToIntentDeclarationSource(
-            EventTypeId eventTypeId,
-            IntentId providedIntentId)
-        {
-            EventTypeId = eventTypeId;
-            ProvidedIntentId = providedIntentId;
-        }
-
-        #endregion
     }
 
     /// <summary>包含一份已冻结的图输入、格式版本与内容指纹。</summary>
     public sealed class StateGraphSource
     {
         private readonly IReadOnlyList<StateLayerSource> _layers;
-        private readonly IReadOnlyList<EventToIntentDeclarationSource> _eventAdapterDeclarations;
 
         public uint SchemaVersion { get; }
         public ulong ContentFingerprint { get; }
         public GraphId GraphId { get; }
         public IReadOnlyList<StateLayerSource> Layers => _layers;
-        public IReadOnlyList<EventToIntentDeclarationSource> EventAdapterDeclarations =>
-            _eventAdapterDeclarations;
-
-        #region Internal Logic
 
         internal StateGraphSource(
             uint schemaVersion,
             ulong contentFingerprint,
             GraphId graphId,
-            IReadOnlyList<StateLayerSource> layers,
-            IReadOnlyList<EventToIntentDeclarationSource> eventAdapterDeclarations)
+            IReadOnlyList<StateLayerSource> layers)
         {
             SchemaVersion = schemaVersion;
             ContentFingerprint = contentFingerprint;
             GraphId = graphId;
             _layers = GraphSourceCollections.Clone(layers);
-            _eventAdapterDeclarations =
-                GraphSourceCollections.Clone(eventAdapterDeclarations) ??
-                Array.AsReadOnly(new EventToIntentDeclarationSource[0]);
         }
-
-        #endregion
     }
 
-    /// <summary>将外部给定的源列表复制成编译期间稳定的只读集合。</summary>
+    #endregion
+
+    #region Internal Logic
+
     internal static class GraphSourceCollections
     {
         public static IReadOnlyList<T> Clone<T>(IReadOnlyList<T> source)
@@ -292,4 +231,6 @@ namespace CoCoFlow.Runtime.StateGraph
             return Array.AsReadOnly(copy);
         }
     }
+
+    #endregion
 }

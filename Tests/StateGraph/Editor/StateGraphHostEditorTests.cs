@@ -16,11 +16,6 @@ namespace CoCoFlow.Tests.StateGraph
         public int Value;
     }
 
-    internal struct EditorHostEvent
-    {
-        public int Value;
-    }
-
     internal sealed class EditorHostIntentSourceComponent :
         MonoBehaviour,
         IIntentFrameSource<EditorHostIntent>
@@ -32,13 +27,6 @@ namespace CoCoFlow.Tests.StateGraph
             intent = default;
             return false;
         }
-    }
-
-    internal sealed class EditorHostEventAdapterComponent :
-        MonoBehaviour,
-        IEventInboxAdapter<EditorHostEvent>
-    {
-        public bool Accept(in EditorHostEvent payload) => false;
     }
 
     internal class EditorHostOperatorComponent :
@@ -153,8 +141,6 @@ namespace CoCoFlow.Tests.StateGraph
             var serializedHost = new SerializedObject(host);
             int sourceSize =
                 serializedHost.FindProperty("intentSources").arraySize;
-            int adapterSize =
-                serializedHost.FindProperty("eventAdapters").arraySize;
             var results = new List<MonoBehaviour>();
             StateGraphHostBindingCandidates.FindIntentSources(
                 host,
@@ -180,45 +166,43 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.That(
                 serializedHost.FindProperty("intentSources").arraySize,
                 Is.EqualTo(sourceSize));
-            Assert.That(
-                serializedHost.FindProperty("eventAdapters").arraySize,
-                Is.EqualTo(adapterSize));
         }
 
-        [Test]
-        public void ExplicitBindingArraysPreserveSerializedOrder()
+        [TestCase("intentSources", typeof(EditorHostIntentSourceComponent))]
+        [TestCase("operators", typeof(EditorHostOperatorComponent))]
+        public void ExplicitBindingOrderSurvivesInspectorReopenAndUndo(string path, Type component)
         {
             StateGraphHost host = CreateHost("Serialized");
-            var firstObject = CreateChild(host.transform, "First", false);
-            var secondObject = CreateChild(host.transform, "Second", false);
-            var first = firstObject.AddComponent<EditorHostIntentSourceComponent>();
-            var second = secondObject.AddComponent<EditorHostIntentSourceComponent>();
-            var adapter = secondObject.AddComponent<EditorHostEventAdapterComponent>();
+            var first = CreateChild(host.transform, "First", false).AddComponent(component);
+            var second = CreateChild(host.transform, "Second", false).AddComponent(component);
+            var editor = (StateGraphHostEditor)UnityEditor.Editor.CreateEditor(host);
+            try
+            {
+                SerializedProperty bindings = editor.serializedObject.FindProperty(path);
+                bindings.arraySize = 2;
+                bindings.GetArrayElementAtIndex(0).objectReferenceValue = first;
+                bindings.GetArrayElementAtIndex(1).objectReferenceValue = second;
+                editor.serializedObject.ApplyModifiedPropertiesWithoutUndo();
+                editor.CreateInspectorGUI();
+                Undo.IncrementCurrentGroup();
+                editor.MoveBinding(bindings, 1, 0);
+                Undo.FlushUndoRecordObjects();
+            }
+            finally { Object.DestroyImmediate(editor); }
 
-            var serializedHost = new SerializedObject(host);
-            SerializedProperty sources =
-                serializedHost.FindProperty("intentSources");
-            sources.arraySize = 2;
-            sources.GetArrayElementAtIndex(0).objectReferenceValue = second;
-            sources.GetArrayElementAtIndex(1).objectReferenceValue = first;
-            SerializedProperty adapters =
-                serializedHost.FindProperty("eventAdapters");
-            adapters.arraySize = 1;
-            adapters.GetArrayElementAtIndex(0).objectReferenceValue = adapter;
-            serializedHost.ApplyModifiedPropertiesWithoutUndo();
+            AssertOrder(second, first);
+            Undo.PerformUndo();
+            AssertOrder(first, second);
+            Undo.PerformRedo();
+            AssertOrder(second, first);
 
-            serializedHost = new SerializedObject(host);
-            sources = serializedHost.FindProperty("intentSources");
-            adapters = serializedHost.FindProperty("eventAdapters");
-            Assert.That(
-                sources.GetArrayElementAtIndex(0).objectReferenceValue,
-                Is.SameAs(second));
-            Assert.That(
-                sources.GetArrayElementAtIndex(1).objectReferenceValue,
-                Is.SameAs(first));
-            Assert.That(
-                adapters.GetArrayElementAtIndex(0).objectReferenceValue,
-                Is.SameAs(adapter));
+            void AssertOrder(Component top, Component bottom)
+            {
+                using var serialized = new SerializedObject(host);
+                var array = serialized.FindProperty(path);
+                Assert.AreSame(top, array.GetArrayElementAtIndex(0).objectReferenceValue);
+                Assert.AreSame(bottom, array.GetArrayElementAtIndex(1).objectReferenceValue);
+            }
         }
 
 

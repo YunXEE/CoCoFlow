@@ -7,7 +7,6 @@ using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.Scripting.APIUpdating;
 using UnityEngine.UIElements;
 
 namespace CoCoFlow.Editor.StateGraph
@@ -233,7 +232,6 @@ namespace CoCoFlow.Editor.StateGraph
     /// window renders only the current committed frame, its Temporal ring, and
     /// an existing persisted frame.
     /// </summary>
-    [MovedFrom(true, sourceClassName: "CoCoStateGraphDebuggerWindow")]
     internal sealed class StateGraphDebuggerWindow : EditorWindow
     {
         private const string ModuleUssPath =

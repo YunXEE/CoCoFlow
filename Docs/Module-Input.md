@@ -25,6 +25,10 @@ A fence clears pending changes and increments `FenceGeneration`.
 
 StateLogic declares `[Intent] public InputIntentContract Input { get; set; }`.
 `Count`, `TryGet` and `TryFind` read changes followed by current state.
+`ActiveMap` and `RawInputRecord.Action` use full-length strings. For example,
+`Input.TryFind("移动", RawInputPhase.Held, out var held)` returns the first
+match by phase and ordinal name. Case matters, and null differs from `""`.
+
 Producers constructing their own `InputIntentContract` supply read-only views of
 arrays they keep immutable after delivery. Code that used the slot setters
 must migrate to the constructor. With managed array references, the payload

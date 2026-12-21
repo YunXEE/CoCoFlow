@@ -1,6 +1,6 @@
 ![CoCoFlow](.github/assets/cocoflow-banner.svg)
 
-> **Version**: 0.4.11 · **Unity**: 6000+
+> **Version**: 0.4.12 · **Unity**: 6000+
 >
 > [简体中文](README.zh-CN.md)
 
@@ -8,62 +8,12 @@ CoCoFlow is a Unity 6 state-flow framework built around typed input, a layered
 StateGraph, transactional Context commits, Temporal restore, and explicit
 runtime ownership.
 
-## New in 0.4.10
+## New in 0.4.12
 
-- Standardize declarative StateGraph gameplay binding and consolidate the
-  required Runtime assemblies into Core, StateGraph, and StateGraphHost.
-- Upgrade external assembly references, namespaces, and renamed API types.
-  See the [Changelog](CHANGELOG.md#0410---2026-11-23) for the frozen Config
-  fingerprint change that can affect older saves.
-
-## New in 0.4.9
-
-- Preserve short presses as ordered changes in Player Intent. Each StateGraph
-  Tick also receives current held actions and axis values.
-- Input producers using the old eight-slot API now construct `InputIntentContract`
-  from read-only array views. See the [Input module](Docs/Module-Input.md).
-
-## New in 0.4.8
-
-- Add complete Windows Mono and IL2CPP Player testing to GameCI, with required
-  suites selected by the PR target branch.
-- Preserve reflection metadata used by module registration, State binding,
-  Context and persistence under IL2CPP stripping, including runtime-created graphs.
-- Keep State factory constraint checks consistent between Mono and IL2CPP.
-
-## New in 0.4.7
-
-- Fix temporary Config graph cleanup after successful or failed Host startup.
-- Add complete Windows Unity CI, dependency checks and release identity checks.
-
-## 0.4.6 highlights
-
-- Each Layer can bind one optional `AnyStateLogic`. It updates after the
-  ordinary active path and takes transition priority when its request is eligible.
-  It keeps the complete Config/Memory/Intent/Operation and mailbox surface,
-  including existing transaction and restore rules. Its Memory survives leaf
-  changes; re-entering the current leaf resets that leaf's Activation, Memory and
-  clock while preserving its ancestors and AnyState. Authors can request this
-  every Tick. See the [runtime contract](Docs/StateGraphRuntime.md#anystate-one-persistent-logic-per-layer)
-  and [Editor setup](Docs/StateGraphEditor.md#configuring-anystate).
-- Collapse sub-state machines below **Tidy Subtree**. Cross-boundary transitions
-  share a line with one triangle per real transition; a menu selects the original
-  transition. Folding stays in the Editor session and preserves graph data and
-  Runtime inputs. Purple highlights remain visible when folded; larger triangles,
-  a persistent rose AnyState border and quieter genealogy lines improve reading.
-  See [submachine folding](Docs/StateGraphEditor.md#collapsing-a-sub-state-machine).
-- Author PersistenceContext IDs explicitly on Prefab assets, with separate variant
-  overrides. Lock ID, read-only Scan and Regenerate ID support this workflow;
-  lifecycle callbacks no longer generate or deduplicate IDs. Existing IDs remain;
-  regeneration changes save identity. Multiple independently saved entities need
-  distinct identities. See [identity boundaries](Docs/Module-Persistence.md#stable-entity-identity).
-
-Graphs without AnyState need no migration or additional transitions. Windows x64
-test Players have passed the complete Player-eligible suite with Mono / Disabled
-and IL2CPP / Medium / OptimizeSpeed on Unity 6000.3.27f2. High stripping, other
-platforms, real-game smoke builds without test assemblies, and complete Umbra
-animation/foot IK remain unverified.
-See the [changelog](CHANGELOG.md) for fixes and compatibility boundaries.
+StateGraph adds experimental parallel evaluation across Hosts and improves
+canvas panning and zooming. Intent and Operation bindings are now generated
+from interfaces. Some older saves may fail to load. Review the
+[event and Camera migration notes](CHANGELOG.md#0412---2026-12-21) before upgrading.
 
 ## What “mature” means
 
@@ -90,9 +40,9 @@ the older `Runtime/Core/*.cs` EventBus, Services, and Context facilities.
 ## Core flow
 
 ```text
-Host-local Intent sources       External struct events
+Ordered Intent sources          CoCoEventBus.Publish
           ↓                               ↓
-      IntentFrame                  Adapter → Inbox batch
+      IntentFrame                Sealed events → OnEvent
           └──────────────┬────────────────┘
                Layered StateGraph Step
                         ↓
@@ -102,7 +52,7 @@ Host-local Intent sources       External struct events
                         ↓
                     Atomic commit
                         ├─ committed ContextFrame
-                        ├─ Event Outbox + Trace
+                        ├─ Committed events + Trace
                         └─ Temporal / persistence projection
 ```
 
@@ -110,8 +60,10 @@ Each actor owns its runtime state. StateLogic reads immutable Tick input,
 updates activation Memory, writes declared Operations, and stages
 outgoing events. The Host validates bindings before
 start, stages one candidate tick, and either commits the full actor transaction
-or keeps the previous authority unchanged. Cross-object effects leave through
-the committed Event Outbox rather than direct state callbacks.
+or keeps the previous authority unchanged. `CoCoEventBus.Publish` delivers
+immediately in independent scripts and after commit in Logic and Operators.
+See [0.4.12 bindings](Docs/StateGraphRuntime.md#standard-binding-startup)
+and [directed replies](Docs/StateGraphRuntime.md#directed-replies).
 
 Temporal restore is same-session and exact-layout. Durable save data is a
 separate Persistence schema; the two are intentionally not the same wire
@@ -122,7 +74,7 @@ format.
 Add the package from Unity Package Manager with the Git URL:
 
 ```text
-https://github.com/YunXEE/CoCoFlow.git#v0.4.11
+https://github.com/YunXEE/CoCoFlow.git#v0.4.12
 ```
 
 Or add this entry to `Packages/manifest.json`:
@@ -130,7 +82,7 @@ Or add this entry to `Packages/manifest.json`:
 ```json
 {
   "dependencies": {
-    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.11"
+    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.12"
   }
 }
 ```

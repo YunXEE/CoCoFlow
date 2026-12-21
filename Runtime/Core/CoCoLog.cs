@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -9,6 +9,8 @@ using System.Runtime.CompilerServices;
 // 警告和错误还会交给 Unity 侧安装的输出端，写入 Unity 原生 Console。
 namespace CoCoFlow.Runtime.Core
 {
+    #region Public API
+
     /// <summary>表示 CoCoFlow 日志的级别。</summary>
     public enum CoCoLogLevel
     {
@@ -30,8 +32,6 @@ namespace CoCoFlow.Runtime.Core
     /// <summary>在主线程发布日志事件，并转发警告和错误。</summary>
     public static class CoCoLog
     {
-        #region Public API
-
         /// <summary>
         /// 发布普通日志事件。调用方未定义 COCOFLOW_LOG 时，
         /// 编译器会省略调用及参数求值。普通日志不写入 Unity Console。
@@ -76,8 +76,8 @@ namespace CoCoFlow.Runtime.Core
 
         #region Internal Logic
 
-        private static readonly Dictionary<string, (string Module, string Class)> PathCache =
-            new Dictionary<string, (string, string)>();
+        private static readonly ConcurrentDictionary<string, (string Module, string Class)> PathCache =
+            new ConcurrentDictionary<string, (string, string)>();
 
         internal static Action<string> WarningSink { get; set; }
         internal static Action<string> ErrorSink { get; set; }
@@ -96,7 +96,7 @@ namespace CoCoFlow.Runtime.Core
                 Timestamp = DateTime.Now
             };
 
-            CoCoEventBus.Publish(ref logEvent);
+            CoCoEventBus.Publish(logEvent);
         }
 
         private static void DispatchLog(

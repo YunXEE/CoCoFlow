@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 
 // 这个文件为需要订阅多个类型事件的对象管理回调。
-// UI 和 StateGraphHost 可以经由代理向事件总线注册回调。代理持有这些回调，供使用方在结束订阅时一起退订。
+// UI 可以经由代理向事件总线注册回调。代理持有这些回调，供使用方在结束订阅时一起退订。
 namespace CoCoFlow.Runtime.Core
 {
     /// <summary>集中持有和退订调用方注册的事件回调。</summary>
@@ -11,12 +11,13 @@ namespace CoCoFlow.Runtime.Core
 
         /// <summary>订阅并持有事件回调，直到主动退订。</summary>
         /// <remarks>优先级越高越先执行，空回调会被忽略。</remarks>
-        public void Subscribe<T>(CoCoEventCallback<T> callback, int priority = 0)
+        public CoCoEventAddress Subscribe<T>(CoCoEventCallback<T> callback, int priority = 0)
         {
-            if (callback == null) return;
+            if (callback == null) return default;
             var wrapper = new Wrapper<T>(callback);
+            var address = CoCoEventBus.Subscribe(wrapper, priority);
             _wrappers.Add(wrapper);
-            CoCoEventBus.Subscribe(wrapper, priority);
+            return address;
         }
 
         /// <summary>退订本代理注册的所有回调，并释放对它们的引用。</summary>
@@ -49,9 +50,10 @@ namespace CoCoFlow.Runtime.Core
                 _callback = callback;
             }
 
-            public void OnEvent(ref T eventData)
+            public void OnEvent(in T value)
             {
-                _callback?.Invoke(ref eventData);
+                if (CoCoEventBus.IsDestroyedListener?.Invoke(_callback?.Target) == true) Unsubscribe();
+                else _callback?.Invoke(in value);
             }
 
             public void Unsubscribe()
