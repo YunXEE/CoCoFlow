@@ -12,6 +12,23 @@ namespace CoCoFlow.Runtime.Pooling.Tests
     public sealed class PoolingContractTests
     {
         [Test]
+        public void InstanceStatesAndShutdownReasonsKeepTheirNumericValues()
+        {
+            Assert.AreEqual(0, (int)PooledInstanceState.Internal);
+            Assert.AreEqual(1, (int)PooledInstanceState.Inactive);
+            Assert.AreEqual(2, (int)PooledInstanceState.LeasedInactive);
+            Assert.AreEqual(3, (int)PooledInstanceState.Active);
+            Assert.AreEqual(4, (int)PooledInstanceState.Returning);
+            Assert.AreEqual(8, (int)PooledInstanceState.DestroyPending);
+            Assert.AreEqual(9, (int)PooledInstanceState.Destroyed);
+            Assert.AreEqual(0, (int)PoolReturnReason.ConsumerReturn);
+            Assert.AreEqual(1, (int)PoolReturnReason.ActivationFailure);
+            Assert.AreEqual(2, (int)PoolReturnReason.ScopeClosing);
+            Assert.AreEqual(5, (int)PoolReturnReason.ForcedShutdown);
+            Assert.AreEqual(18, (int)PoolDiagnosticEventKind.ForcedShutdown);
+        }
+
+        [Test]
         public void PoolIdTrimsOnceAndUsesOrdinalValueEquality()
         {
             Assert.That(PoolId.TryCreate("  effects.muzzle  ", out PoolId id), Is.True);

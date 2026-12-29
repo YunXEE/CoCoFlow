@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Threading;
 using System.Threading.Tasks;
 using CoCoFlow.Runtime.Content;
 using CoCoFlow.Runtime.Core;
@@ -401,11 +400,6 @@ namespace CoCoFlow.Runtime.Modules.Map
         private long nextScopeSequence = 1L;
         private long nextLeaseSequence = 1L;
         private long nextDemandRevision = 1L;
-        private readonly HashSet<RegionId> deferredTransitionRegions =
-            new HashSet<RegionId>();
-        private long temporalBarrierToken;
-        private long nextTemporalBarrierToken = 1L;
-        private bool temporalFlushScheduled;
         private bool isShuttingDown;
         private bool isDisposed;
         private Task<CoCoDiagnostic> shutdownTask;
@@ -424,10 +418,6 @@ namespace CoCoFlow.Runtime.Modules.Map
         public CoCoDiagnostic LastDiagnostic { get; private set; }
 
         internal ContentRuntime ContentRuntime => contentRuntime;
-        internal bool IsTemporalDispatchDeferred =>
-            temporalBarrierToken != 0L || temporalFlushScheduled;
-        internal int DeferredTransitionCount =>
-            deferredTransitionRegions.Count;
 
         public RegionRuntimeSnapshot CaptureSnapshot()
         {
@@ -712,14 +702,6 @@ namespace CoCoFlow.Runtime.Modules.Map
                 return false;
             }
 
-            if (IsTemporalDispatchDeferred)
-            {
-                diagnostic = RegionErrors.TemporalConflict(
-                    "A Region cannot be retried while Temporal projection defers transition dispatch.");
-                LastDiagnostic = diagnostic;
-                return false;
-            }
-
             if (!transitionSink.TryAcceptRetry(
                     regionId,
                     state.Resolution,
@@ -760,102 +742,6 @@ namespace CoCoFlow.Runtime.Modules.Map
             EnsureSharedShutdownTask();
             CompleteShutdownAsync(shutdownCompletion).Forget();
             return AwaitSharedTaskAsync(shutdownTask);
-        }
-
-        internal bool TryEnterTemporalBarrier(
-            out RegionTemporalBarrier barrier,
-            out CoCoDiagnostic diagnostic)
-        {
-            barrier = null;
-            if (!IsMainThread)
-            {
-                diagnostic = RegionErrors.MainThreadRequired();
-                return false;
-            }
-
-            if (isShuttingDown || isDisposed)
-            {
-                diagnostic = RegionErrors.RuntimeDisposed();
-                return false;
-            }
-
-            if (transitionSink == null ||
-                transitionSink.IsInvokingParticipantCallback ||
-                temporalBarrierToken != 0L ||
-                temporalFlushScheduled ||
-                deferredTransitionRegions.Count != 0)
-            {
-                diagnostic = RegionErrors.TemporalConflict(
-                    "Map Temporal requires one idle transition boundary with no deferred flush.");
-                return false;
-            }
-
-            foreach (RegionDemandState state in regions.Values)
-            {
-                if (state.Faulted ||
-                    state.BlockedCleanup ||
-                    state.CandidateNodeCount != 0 ||
-                    state.DesiredGeneration != state.CommittedGeneration)
-                {
-                    diagnostic = RegionErrors.TemporalConflict(
-                        "Region '" + state.RegionId.Value +
-                        "' is not at one stable committed transition boundary.");
-                    return false;
-                }
-            }
-
-            long token = NextTemporalBarrierToken();
-            temporalBarrierToken = token;
-            barrier = new RegionTemporalBarrier(this, token);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal void FlushDeferredTransitionsNoThrow()
-        {
-            if (!IsMainThread ||
-                isShuttingDown ||
-                isDisposed ||
-                temporalBarrierToken != 0L ||
-                !temporalFlushScheduled)
-            {
-                return;
-            }
-
-            while (!isShuttingDown &&
-                   !isDisposed &&
-                   temporalBarrierToken == 0L &&
-                   deferredTransitionRegions.Count > 0)
-            {
-                var orderedRegionIds =
-                    new List<RegionId>(deferredTransitionRegions);
-                orderedRegionIds.Sort(
-                    (left, right) => string.CompareOrdinal(
-                        left.Value,
-                        right.Value));
-                for (int index = 0;
-                     index < orderedRegionIds.Count;
-                     index++)
-                {
-                    RegionId regionId = orderedRegionIds[index];
-                    deferredTransitionRegions.Remove(regionId);
-                    if (regions.TryGetValue(
-                            regionId,
-                            out RegionDemandState state) &&
-                        state.Resolution != null)
-                    {
-                        DispatchResolution(state);
-                    }
-                }
-            }
-
-            if (!isShuttingDown &&
-                !isDisposed &&
-                temporalBarrierToken == 0L &&
-                deferredTransitionRegions.Count == 0)
-            {
-                temporalFlushScheduled = false;
-            }
         }
 
         internal bool TryCreateDemand(
@@ -1352,12 +1238,6 @@ namespace CoCoFlow.Runtime.Modules.Map
                 state.DesiredGeneration);
             state.Resolution = BuildResolution(state);
             LastDiagnostic = CoCoDiagnostic.None;
-            if (IsTemporalDispatchDeferred)
-            {
-                deferredTransitionRegions.Add(state.RegionId);
-                return;
-            }
-
             DispatchResolution(state);
         }
 
@@ -1527,7 +1407,6 @@ namespace CoCoFlow.Runtime.Modules.Map
             try
             {
                 isShuttingDown = true;
-                InvalidateTemporalBarrierNoDispatch();
                 DisposeLiveScopes();
                 if (transitionSink != null)
                 {
@@ -1574,7 +1453,6 @@ namespace CoCoFlow.Runtime.Modules.Map
             }
 
             isShuttingDown = true;
-            InvalidateTemporalBarrierNoDispatch();
             DisposeLiveScopes();
             transitionSink?.ForceShutdown();
             if (!terminalDiagnostic.IsNone)
@@ -1587,29 +1465,6 @@ namespace CoCoFlow.Runtime.Modules.Map
                 !LastDiagnostic.IsNone
                     ? LastDiagnostic
                     : CoCoDiagnostic.None);
-        }
-
-        private void ReleaseTemporalBarrier(long token)
-        {
-            if (!IsMainThread ||
-                token == 0L ||
-                temporalBarrierToken != token)
-            {
-                return;
-            }
-
-            temporalBarrierToken = 0L;
-            if (!isShuttingDown && !isDisposed)
-            {
-                temporalFlushScheduled = true;
-            }
-        }
-
-        private void InvalidateTemporalBarrierNoDispatch()
-        {
-            temporalBarrierToken = 0L;
-            temporalFlushScheduled = false;
-            deferredTransitionRegions.Clear();
         }
 
         private void DisposeLiveScopes()
@@ -1664,17 +1519,6 @@ namespace CoCoFlow.Runtime.Modules.Map
             return new RegionDemandRevision(revision);
         }
 
-        private long NextTemporalBarrierToken()
-        {
-            long token = nextTemporalBarrierToken++;
-            if (nextTemporalBarrierToken <= 0L)
-            {
-                nextTemporalBarrierToken = 1L;
-            }
-
-            return token;
-        }
-
         private static long NextDesiredGeneration(long current)
         {
             current++;
@@ -1684,27 +1528,6 @@ namespace CoCoFlow.Runtime.Modules.Map
         private static async UniTask<T> AwaitSharedTaskAsync<T>(Task<T> task)
         {
             return await task;
-        }
-
-        internal sealed class RegionTemporalBarrier : IDisposable
-        {
-            private RegionRuntime runtime;
-            private readonly long token;
-
-            internal RegionTemporalBarrier(
-                RegionRuntime runtime,
-                long token)
-            {
-                this.runtime = runtime;
-                this.token = token;
-            }
-
-            public void Dispose()
-            {
-                RegionRuntime owner =
-                    Interlocked.Exchange(ref runtime, null);
-                owner?.ReleaseTemporalBarrier(token);
-            }
         }
     }
 }

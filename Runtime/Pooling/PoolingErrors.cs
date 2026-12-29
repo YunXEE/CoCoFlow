@@ -147,16 +147,6 @@ namespace CoCoFlow.Runtime.Pooling
                 CoCoDiagnosticCode.PoolForcedShutdown,
                 "The Pool Runtime required synchronous forced shutdown.");
 
-        internal static CoCoDiagnostic TemporalConflict(string reason) =>
-            Error(
-                CoCoDiagnosticCode.PoolTemporalConflict,
-                "Temporal Pool authority conflict. " + (reason ?? string.Empty));
-
-        internal static CoCoDiagnostic TemporalUnavailable(string reason) =>
-            Error(
-                CoCoDiagnosticCode.PoolTemporalEntityUnavailable,
-                "The temporal pooled instance is unavailable. " + (reason ?? string.Empty));
-
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Pooling, code, message);
     }

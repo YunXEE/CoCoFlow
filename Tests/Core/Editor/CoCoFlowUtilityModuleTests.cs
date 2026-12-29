@@ -28,24 +28,25 @@ namespace CoCoFlow.Tests.Editor.Core
         }
 
         [Test]
-        public void TemporalPoolingModuleIsHostScopedAndHasNoAddressablesRequirement()
+        public void MapModulesRequireOnlyTheirStreamingAndPoolingDependencies()
         {
-            ModuleView module = FindModule("Pooling (Temporal)");
+            ModuleView map = FindModule("Map (Region Fidelity)");
+            ModuleView pooling = FindModule("Map (Pooling)");
 
-            Assert.That(module.RequiredSupportDefines, Is.EqualTo(new[]
-            {
-                "COCOFLOW_UNITASK_SUPPORT"
-            }));
-            Assert.That(module.RequiredAssemblies, Does.Contain("UniTask"));
-            Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime.Pooling"));
-            Assert.That(
-                module.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.Pooling.Temporal"));
-            Assert.That(
-                module.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.StateGraph"));
-            Assert.That(module.RequiredAssemblies, Does.Not.Contain("Unity.Addressables"));
-            Assert.That(module.Description, Does.Contain("not world rollback"));
+            Assert.That(map.RequiredSupportDefines, Is.EqualTo(new[] { "COCOFLOW_UNITASK_SUPPORT" }));
+            Assert.That(pooling.RequiredSupportDefines, Is.EqualTo(map.RequiredSupportDefines));
+            CollectionAssert.AreEquivalent(
+                new[] { "UniTask", "CoCoFlow.Runtime.Content", "CoCoFlow.Runtime.Modules.Map" },
+                map.RequiredAssemblies);
+            CollectionAssert.AreEquivalent(
+                new[]
+                {
+                    "UniTask",
+                    "CoCoFlow.Runtime.Modules.Map",
+                    "CoCoFlow.Runtime.Pooling",
+                    "CoCoFlow.Runtime.Modules.Map.Pooling"
+                },
+                pooling.RequiredAssemblies);
         }
 
         [Test]

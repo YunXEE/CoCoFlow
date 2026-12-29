@@ -9,13 +9,6 @@ using UnityEngine;
 
 namespace CoCoFlow.Runtime.Pooling
 {
-    internal enum TemporalActivationParentKind
-    {
-        Unset = 0,
-        SceneRoot = 1,
-        Transform = 2
-    }
-
     internal sealed class PoolInstanceRecord
     {
         internal PoolInstanceRecord(
@@ -52,9 +45,6 @@ namespace CoCoFlow.Runtime.Pooling
         internal Vector3 BaselineLocalPosition { get; }
         internal Quaternion BaselineLocalRotation { get; }
         internal Vector3 BaselineLocalScale { get; }
-        internal TemporalActivationParentKind TemporalParentKind { get; set; }
-        internal Transform TemporalActivationParent { get; set; }
-        internal bool TemporalCallbacksActive { get; set; }
         internal string AllocationStack { get; set; }
     }
 
@@ -85,8 +75,6 @@ namespace CoCoFlow.Runtime.Pooling
         private CancellationTokenSource operationCancellation;
         private int activeCount;
         private int inactiveCount;
-        private int temporalRetainedCount;
-        private int quarantineCount;
         private int pendingDestroyCount;
         private long createdCount;
         private long destroyedCount;
@@ -407,7 +395,6 @@ namespace CoCoFlow.Runtime.Pooling
 
             if (!TryRunRentCallbacks(
                     record,
-                    false,
                     out int completedCount,
                     out diagnostic))
             {
@@ -415,7 +402,6 @@ namespace CoCoFlow.Runtime.Pooling
                     record,
                     completedCount,
                     PoolReturnReason.ActivationFailure,
-                    false,
                     record.Generation,
                     out _);
                 ScheduleDestroy(record);
@@ -452,7 +438,6 @@ namespace CoCoFlow.Runtime.Pooling
                         State == PoolEntryState.Closed
                             ? PoolReturnReason.ScopeClosing
                             : PoolReturnReason.ActivationFailure,
-                        false,
                         record.Generation,
                         out _);
                     ScheduleDestroy(record);
@@ -477,7 +462,6 @@ namespace CoCoFlow.Runtime.Pooling
                     record,
                     record.Participants.Length,
                     PoolReturnReason.ActivationFailure,
-                    false,
                     record.Generation,
                     out _);
                 ScheduleDestroy(record);
@@ -515,7 +499,6 @@ namespace CoCoFlow.Runtime.Pooling
                         State == PoolEntryState.Closed
                             ? PoolReturnReason.ScopeClosing
                             : PoolReturnReason.ActivationFailure,
-                        false,
                         record.Generation,
                         out _);
                     ScheduleDestroy(record);
@@ -600,7 +583,6 @@ namespace CoCoFlow.Runtime.Pooling
                 State == PoolEntryState.Closed
                     ? PoolReturnReason.ScopeClosing
                     : PoolReturnReason.ConsumerReturn,
-                false,
                 rentalGeneration,
                 out diagnostic);
         }
@@ -658,8 +640,6 @@ namespace CoCoFlow.Runtime.Pooling
                 Profile.MaxRetained,
                 activeCount,
                 inactiveCount,
-                temporalRetainedCount,
-                quarantineCount,
                 pendingDestroyCount,
                 createdCount,
                 destroyedCount,
@@ -747,8 +727,9 @@ namespace CoCoFlow.Runtime.Pooling
 
                     PooledInstanceState originalState = record.State;
                     uint contextGeneration = record.Generation;
-                    if (originalState == PooledInstanceState.LeasedInactive ||
-                        originalState == PooledInstanceState.Active)
+                    bool rented = originalState == PooledInstanceState.LeasedInactive ||
+                                  originalState == PooledInstanceState.Active;
+                    if (rented)
                     {
                         CoCoDiagnostic leak = PoolingErrors.HandleLeak(
                             Id,
@@ -760,8 +741,7 @@ namespace CoCoFlow.Runtime.Pooling
                     if (originalState != PooledInstanceState.DestroyPending &&
                         originalState != PooledInstanceState.Destroyed)
                     {
-                        if (originalState == PooledInstanceState.LeasedInactive ||
-                            originalState == PooledInstanceState.Active)
+                        if (rented)
                         {
                             record.LastReturnedGeneration = contextGeneration;
                         }
@@ -769,20 +749,11 @@ namespace CoCoFlow.Runtime.Pooling
                         AdvanceGeneration(record);
                     }
 
-                    bool requiresReset =
-                        originalState == PooledInstanceState.LeasedInactive ||
-                        originalState == PooledInstanceState.Active ||
-                        originalState == PooledInstanceState.TemporalInactive ||
-                        originalState == PooledInstanceState.TemporalActive;
-                    if (requiresReset)
+                    if (rented)
                     {
                         if (canReset)
                         {
-                            BestEffortForceReset(
-                                record,
-                                originalState == PooledInstanceState.TemporalInactive ||
-                                originalState == PooledInstanceState.TemporalActive,
-                                contextGeneration);
+                            BestEffortForceReset(record, contextGeneration);
                         }
                         else
                         {
@@ -929,579 +900,6 @@ namespace CoCoFlow.Runtime.Pooling
             }
 
             FinalizeObservedDestroyedRecord(record);
-        }
-
-        internal bool TryAdoptTemporal(
-            in PooledHandle handle,
-            out PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            token = default;
-            if (!TryEnterInstanceMutation(out diagnostic))
-            {
-                return false;
-            }
-
-            try
-            {
-                return TryAdoptTemporalCore(handle, out token, out diagnostic);
-            }
-            finally
-            {
-                ExitInstanceMutation();
-            }
-        }
-
-        private bool TryAdoptTemporalCore(
-            in PooledHandle handle,
-            out PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            token = default;
-            if (State == PoolEntryState.Closing ||
-                State == PoolEntryState.Closed)
-            {
-                diagnostic = PoolingErrors.ScopeClosing(Id);
-                return false;
-            }
-
-            if (lifecycleCallbackActive)
-            {
-                diagnostic = PoolingErrors.CallbackReentry(Id);
-                return false;
-            }
-
-            if (!TryValidateHandle(handle, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            if (record.State != PooledInstanceState.LeasedInactive)
-            {
-                diagnostic = PoolingErrors.TemporalConflict(
-                    "Only a leased inactive instance can transfer to temporal authority.");
-                return false;
-            }
-
-            if (!TryCaptureTemporalActivationParent(record, out diagnostic))
-            {
-                lastDiagnostic = diagnostic;
-                AdvanceGeneration(record);
-                ScheduleDestroy(record);
-                Record(PoolDiagnosticEventKind.LifecycleFailed, record, diagnostic);
-                return false;
-            }
-
-            AdvanceGeneration(record);
-            Transition(record, PooledInstanceState.TemporalInactive);
-            record.TemporalCallbacksActive = false;
-            token = new PoolTemporalToken(
-                scope,
-                Id,
-                record.InstanceSequence,
-                record.Generation);
-            Record(PoolDiagnosticEventKind.TemporalAdopted, record, CoCoDiagnostic.None);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool TryGetTemporalInstance(
-            in PoolTemporalToken token,
-            out GameObject instance,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                instance = null;
-                return false;
-            }
-
-            if (record.GameObject == null)
-            {
-                instance = null;
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The physical GameObject was destroyed.");
-                ScheduleDestroy(record);
-                return false;
-            }
-
-            instance = record.GameObject;
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool TryActivateTemporal(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryEnterInstanceMutation(out diagnostic))
-            {
-                return false;
-            }
-
-            try
-            {
-                return TryActivateTemporalCore(ref token, out diagnostic);
-            }
-            finally
-            {
-                ExitInstanceMutation();
-            }
-        }
-
-        private bool TryActivateTemporalCore(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (State == PoolEntryState.Closing ||
-                State == PoolEntryState.Closed)
-            {
-                diagnostic = PoolingErrors.ScopeClosing(Id);
-                return false;
-            }
-
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            if (record.State != PooledInstanceState.TemporalInactive)
-            {
-                diagnostic = PoolingErrors.InvalidTransition(
-                    Id,
-                    record.InstanceSequence,
-                    record.State,
-                    "activate under temporal authority");
-                return false;
-            }
-
-            if (!TryRestoreTemporalActivationParent(record, out diagnostic))
-            {
-                lastDiagnostic = diagnostic;
-                AdvanceGeneration(record);
-                ScheduleDestroy(record);
-                token = default;
-                Record(PoolDiagnosticEventKind.LifecycleFailed, record, diagnostic);
-                return false;
-            }
-
-            if (!TryRunRentCallbacks(
-                    record,
-                    true,
-                    out int completedCount,
-                    out diagnostic))
-            {
-                TryRunReturnCallbacks(
-                    record,
-                    completedCount,
-                    PoolReturnReason.ActivationFailure,
-                    true,
-                    record.Generation,
-                    out _);
-                AdvanceGeneration(record);
-                ScheduleDestroy(record);
-                token = default;
-                return false;
-            }
-
-            record.TemporalCallbacksActive = true;
-            uint expectedGeneration = record.Generation;
-            if (!ContainsRecord(record) ||
-                record.GameObject == null ||
-                record.State != PooledInstanceState.TemporalInactive ||
-                record.Generation != expectedGeneration ||
-                State == PoolEntryState.Closing ||
-                State == PoolEntryState.Closed)
-            {
-                diagnostic = ContainsRecord(record) && record.GameObject != null
-                    ? State == PoolEntryState.Closing ||
-                      State == PoolEntryState.Closed
-                        ? PoolingErrors.ScopeClosing(Id)
-                        : PoolingErrors.ActivationFailed(
-                            Id,
-                            record.InstanceSequence,
-                            "Temporal activation callbacks changed the expected instance state.")
-                    : PoolingErrors.TemporalUnavailable(
-                        "The physical GameObject was destroyed during activation.");
-                if (ContainsRecord(record))
-                {
-                    TryRunTemporalReturnCallbacks(
-                        record,
-                        State == PoolEntryState.Closing ||
-                        State == PoolEntryState.Closed
-                            ? PoolReturnReason.ScopeClosing
-                            : PoolReturnReason.ActivationFailure,
-                        expectedGeneration,
-                        out _);
-                    AdvanceGeneration(record);
-                    ScheduleDestroy(record);
-                }
-
-                token = default;
-                return false;
-            }
-
-            try
-            {
-                record.GameObject.SetActive(true);
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.ActivationFailed(
-                    Id,
-                    record.InstanceSequence,
-                    exception.Message);
-                if (ContainsRecord(record))
-                {
-                    TryRunTemporalReturnCallbacks(
-                        record,
-                        PoolReturnReason.ActivationFailure,
-                        expectedGeneration,
-                        out _);
-                    AdvanceGeneration(record);
-                    ScheduleDestroy(record);
-                }
-
-                token = default;
-                return false;
-            }
-
-            if (!ContainsRecord(record) ||
-                record.GameObject == null ||
-                record.State != PooledInstanceState.TemporalInactive ||
-                record.Generation != expectedGeneration ||
-                !record.GameObject.activeInHierarchy ||
-                State == PoolEntryState.Closing ||
-                State == PoolEntryState.Closed)
-            {
-                diagnostic = ContainsRecord(record) && record.GameObject != null
-                    ? State == PoolEntryState.Closing ||
-                      State == PoolEntryState.Closed
-                        ? PoolingErrors.ScopeClosing(Id)
-                        : PoolingErrors.ActivationFailed(
-                            Id,
-                            record.InstanceSequence,
-                            "OnEnable changed the expected Temporal instance state.")
-                    : PoolingErrors.TemporalUnavailable(
-                        "The physical GameObject was destroyed during activation.");
-                if (ContainsRecord(record))
-                {
-                    TryRunTemporalReturnCallbacks(
-                        record,
-                        State == PoolEntryState.Closing ||
-                        State == PoolEntryState.Closed
-                            ? PoolReturnReason.ScopeClosing
-                            : PoolReturnReason.ActivationFailure,
-                        expectedGeneration,
-                        out _);
-                    AdvanceGeneration(record);
-                    ScheduleDestroy(record);
-                }
-
-                token = default;
-                return false;
-            }
-
-            Transition(record, PooledInstanceState.TemporalActive);
-            Record(PoolDiagnosticEventKind.TemporalStateChanged, record, CoCoDiagnostic.None);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool TryDespawnTemporal(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryEnterInstanceMutation(out diagnostic))
-            {
-                return false;
-            }
-
-            try
-            {
-                return TryDespawnTemporalCore(ref token, out diagnostic);
-            }
-            finally
-            {
-                ExitInstanceMutation();
-            }
-        }
-
-        private bool TryDespawnTemporalCore(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            if (record.State != PooledInstanceState.TemporalActive)
-            {
-                diagnostic = PoolingErrors.InvalidTransition(
-                    Id,
-                    record.InstanceSequence,
-                    record.State,
-                    "despawn under temporal authority");
-                return false;
-            }
-
-            uint expectedGeneration = record.Generation;
-            PooledInstanceState expectedState = record.State;
-            if (!ResetTemporalRecord(
-                    record,
-                    expectedState,
-                    expectedGeneration,
-                    PoolReturnReason.TemporalDespawn,
-                    out diagnostic))
-            {
-                if (ContainsRecord(record) &&
-                    record.Generation == expectedGeneration)
-                {
-                    AdvanceGeneration(record);
-                }
-
-                ScheduleDestroy(record);
-                token = default;
-                return false;
-            }
-
-            Transition(record, PooledInstanceState.TemporalQuarantined);
-            Record(PoolDiagnosticEventKind.TemporalStateChanged, record, CoCoDiagnostic.None);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool TryPrepareTemporalPresence(
-            ref PoolTemporalToken token,
-            bool desiredPresent,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryEnterInstanceMutation(out diagnostic))
-            {
-                return false;
-            }
-
-            try
-            {
-                return TryPrepareTemporalPresenceCore(
-                    ref token,
-                    desiredPresent,
-                    out diagnostic);
-            }
-            finally
-            {
-                ExitInstanceMutation();
-            }
-        }
-
-        private bool TryPrepareTemporalPresenceCore(
-            ref PoolTemporalToken token,
-            bool desiredPresent,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (desiredPresent &&
-                (State == PoolEntryState.Closing ||
-                 State == PoolEntryState.Closed))
-            {
-                diagnostic = PoolingErrors.ScopeClosing(Id);
-                return false;
-            }
-
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            if (!desiredPresent)
-            {
-                if (record.State == PooledInstanceState.TemporalQuarantined)
-                {
-                    diagnostic = CoCoDiagnostic.None;
-                    return true;
-                }
-
-                if (record.State == PooledInstanceState.TemporalInactive)
-                {
-                    uint expectedGeneration = record.Generation;
-                    if (!ResetTemporalRecord(
-                            record,
-                            PooledInstanceState.TemporalInactive,
-                            expectedGeneration,
-                            PoolReturnReason.TemporalDespawn,
-                            out diagnostic))
-                    {
-                        if (ContainsRecord(record) &&
-                            record.Generation == expectedGeneration)
-                        {
-                            AdvanceGeneration(record);
-                        }
-
-                        ScheduleDestroy(record);
-                        token = default;
-                        return false;
-                    }
-
-                    Transition(
-                        record,
-                        PooledInstanceState.TemporalQuarantined);
-                    Record(
-                        PoolDiagnosticEventKind.TemporalStateChanged,
-                        record,
-                        CoCoDiagnostic.None);
-                    diagnostic = CoCoDiagnostic.None;
-                    return true;
-                }
-
-                return TryDespawnTemporalCore(ref token, out diagnostic);
-            }
-
-            if (record.State == PooledInstanceState.TemporalActive)
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            if (record.State == PooledInstanceState.TemporalInactive)
-            {
-                diagnostic = CoCoDiagnostic.None;
-                return true;
-            }
-
-            if (record.State != PooledInstanceState.TemporalQuarantined)
-            {
-                diagnostic = PoolingErrors.InvalidTransition(
-                    Id,
-                    record.InstanceSequence,
-                    record.State,
-                    "prepare temporal presence");
-                return false;
-            }
-
-            Transition(record, PooledInstanceState.TemporalInactive);
-            Record(PoolDiagnosticEventKind.TemporalStateChanged, record, CoCoDiagnostic.None);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool TryReleaseTemporal(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryEnterInstanceMutation(out diagnostic))
-            {
-                return false;
-            }
-
-            try
-            {
-                return TryReleaseTemporalCore(ref token, out diagnostic);
-            }
-            finally
-            {
-                ExitInstanceMutation();
-            }
-        }
-
-        private bool TryReleaseTemporalCore(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            bool retained = false;
-            if (record.State == PooledInstanceState.TemporalActive ||
-                record.State == PooledInstanceState.TemporalInactive)
-            {
-                uint expectedGeneration = record.Generation;
-                PooledInstanceState expectedState = record.State;
-                if (!ResetTemporalRecord(
-                        record,
-                        expectedState,
-                        expectedGeneration,
-                        PoolReturnReason.TemporalRelease,
-                        out diagnostic))
-                {
-                    if (ContainsRecord(record) &&
-                        record.Generation == expectedGeneration)
-                    {
-                        AdvanceGeneration(record);
-                    }
-
-                    ScheduleDestroy(record);
-                    token = default;
-                    return false;
-                }
-
-                retained = true;
-            }
-            else if (record.State != PooledInstanceState.TemporalQuarantined)
-            {
-                diagnostic = PoolingErrors.InvalidTransition(
-                    Id,
-                    record.InstanceSequence,
-                    record.State,
-                    "release temporal authority");
-                return false;
-            }
-
-            if (!retained &&
-                !TryReparentForRetention(record, out diagnostic))
-            {
-                resetFailureCount++;
-                lastDiagnostic = diagnostic;
-                AdvanceGeneration(record);
-                token = default;
-                ClearTemporalRuntimeState(record);
-                ScheduleDestroy(record);
-                Record(PoolDiagnosticEventKind.LifecycleFailed, record, diagnostic);
-                return false;
-            }
-
-            AdvanceGeneration(record);
-            token = default;
-            ClearTemporalRuntimeState(record);
-            if (State == PoolEntryState.Closing || State == PoolEntryState.Closed)
-            {
-                ScheduleDestroy(record);
-            }
-            else
-            {
-                adapter.Release(record);
-            }
-
-            Record(PoolDiagnosticEventKind.TemporalReleased, record, CoCoDiagnostic.None);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        internal bool ForceDestroyTemporal(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            // Terminal cleanup must win over callback/activation re-entry. The
-            // outer mutation revalidates generation and state before publishing.
-            return ForceDestroyTemporalCore(ref token, out diagnostic);
-        }
-
-        private bool ForceDestroyTemporalCore(
-            ref PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryValidateTemporalToken(token, out PoolInstanceRecord record, out diagnostic))
-            {
-                return false;
-            }
-
-            AdvanceGeneration(record);
-            token = default;
-            ClearTemporalRuntimeState(record);
-            ScheduleDestroy(record);
-            diagnostic = CoCoDiagnostic.None;
-            return true;
         }
 
         private async UniTask CompletePrepareAsync(
@@ -1750,7 +1148,6 @@ namespace CoCoFlow.Runtime.Pooling
         private bool ReturnRecord(
             PoolInstanceRecord record,
             PoolReturnReason reason,
-            bool temporal,
             uint contextGeneration,
             out CoCoDiagnostic diagnostic)
         {
@@ -1779,7 +1176,6 @@ namespace CoCoFlow.Runtime.Pooling
                 record,
                 record.Participants.Length,
                 reason,
-                temporal,
                 contextGeneration,
                 out diagnostic);
             if (!ContainsRecord(record) || record.GameObject == null)
@@ -1828,134 +1224,11 @@ namespace CoCoFlow.Runtime.Pooling
             return true;
         }
 
-        private bool ResetTemporalRecord(
-            PoolInstanceRecord record,
-            PooledInstanceState expectedState,
-            uint expectedGeneration,
-            PoolReturnReason reason,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!IsExpectedTemporalResetState(
-                    record,
-                    expectedState,
-                    expectedGeneration))
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "Temporal authority changed during deactivation.");
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            bool wasActive = expectedState == PooledInstanceState.TemporalActive;
-            if (wasActive)
-            {
-                if (!record.TemporalCallbacksActive)
-                {
-                    diagnostic = PoolingErrors.TemporalUnavailable(
-                        "The active temporal instance no longer owns its callback lease.");
-                    lastDiagnostic = diagnostic;
-                    return false;
-                }
-
-                if (!TryCaptureTemporalActivationParent(record, out diagnostic))
-                {
-                    lastDiagnostic = diagnostic;
-                    return false;
-                }
-            }
-            else if (record.TemporalCallbacksActive)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "An inactive temporal instance still owns an active callback lease.");
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            try
-            {
-                record.GameObject.SetActive(false);
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.ResetFailed(
-                    Id,
-                    record.InstanceSequence,
-                    exception.Message);
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            if (!IsExpectedTemporalResetState(
-                    record,
-                    expectedState,
-                    expectedGeneration))
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "Temporal authority changed during reset.");
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            if (wasActive &&
-                !TryRunTemporalReturnCallbacks(
-                    record,
-                    reason,
-                    expectedGeneration,
-                    out diagnostic))
-            {
-                resetFailureCount++;
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            if (!IsExpectedTemporalResetState(
-                    record,
-                    expectedState,
-                    expectedGeneration))
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "Temporal authority changed during reset.");
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            if (!TryReparentForRetention(record, out diagnostic))
-            {
-                resetFailureCount++;
-                lastDiagnostic = diagnostic;
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private bool IsExpectedTemporalResetState(
-            PoolInstanceRecord record,
-            PooledInstanceState expectedState,
-            uint expectedGeneration)
-        {
-            return ContainsRecord(record) &&
-                   record.GameObject != null &&
-                   record.State == expectedState &&
-                   record.Generation == expectedGeneration;
-        }
-
         private void BestEffortForceReset(
             PoolInstanceRecord record,
-            bool temporal,
             uint contextGeneration)
         {
             CoCoDiagnostic failure = CoCoDiagnostic.None;
-            if (temporal &&
-                record.State == PooledInstanceState.TemporalActive &&
-                !TryCaptureTemporalActivationParent(
-                    record,
-                    out CoCoDiagnostic parentFailure))
-            {
-                failure = parentFailure;
-            }
-
             if (record.GameObject != null)
             {
                 try
@@ -1973,34 +1246,12 @@ namespace CoCoFlow.Runtime.Pooling
 
             if (ContainsRecord(record) && record.GameObject != null)
             {
-                bool reset;
-                CoCoDiagnostic callbackFailure;
-                if (temporal)
-                {
-                    if (record.TemporalCallbacksActive)
-                    {
-                        reset = TryRunTemporalReturnCallbacks(
-                            record,
-                            PoolReturnReason.ForcedShutdown,
-                            contextGeneration,
-                            out callbackFailure);
-                    }
-                    else
-                    {
-                        reset = true;
-                        callbackFailure = CoCoDiagnostic.None;
-                    }
-                }
-                else
-                {
-                    reset = TryRunReturnCallbacks(
-                        record,
-                        record.Participants.Length,
-                        PoolReturnReason.ForcedShutdown,
-                        false,
-                        contextGeneration,
-                        out callbackFailure);
-                }
+                bool reset = TryRunReturnCallbacks(
+                    record,
+                    record.Participants.Length,
+                    PoolReturnReason.ForcedShutdown,
+                    contextGeneration,
+                    out CoCoDiagnostic callbackFailure);
 
                 if (!reset && failure.IsNone)
                 {
@@ -2027,7 +1278,6 @@ namespace CoCoFlow.Runtime.Pooling
 
         private bool TryRunRentCallbacks(
             PoolInstanceRecord record,
-            bool temporal,
             out int completedCount,
             out CoCoDiagnostic diagnostic)
         {
@@ -2041,8 +1291,7 @@ namespace CoCoFlow.Runtime.Pooling
                     scope.OwnerId,
                     scope.ScopeSequence,
                     record.InstanceSequence,
-                    record.Generation,
-                    temporal);
+                    record.Generation);
                 for (int index = 0; index < record.Participants.Length; index++)
                 {
                     IPoolable participant = record.Participants[index];
@@ -2083,7 +1332,6 @@ namespace CoCoFlow.Runtime.Pooling
             PoolInstanceRecord record,
             int participantCount,
             PoolReturnReason reason,
-            bool temporal,
             uint contextGeneration,
             out CoCoDiagnostic diagnostic)
         {
@@ -2098,8 +1346,7 @@ namespace CoCoFlow.Runtime.Pooling
                     scope.ScopeSequence,
                     record.InstanceSequence,
                     contextGeneration,
-                    reason,
-                    temporal);
+                    reason);
                 int end = Math.Min(participantCount, record.Participants.Length);
                 for (int index = end - 1; index >= 0; index--)
                 {
@@ -2147,31 +1394,6 @@ namespace CoCoFlow.Runtime.Pooling
             return succeeded;
         }
 
-        private bool TryRunTemporalReturnCallbacks(
-            PoolInstanceRecord record,
-            PoolReturnReason reason,
-            uint contextGeneration,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!record.TemporalCallbacksActive)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The temporal callback lease was already returned.");
-                return false;
-            }
-
-            // Consume the callback lease before invoking user code so callback
-            // re-entry and terminal fallback cannot issue a second Return.
-            record.TemporalCallbacksActive = false;
-            return TryRunReturnCallbacks(
-                record,
-                record.Participants.Length,
-                reason,
-                true,
-                contextGeneration,
-                out diagnostic);
-        }
-
         private bool TryValidateHandle(
             in PooledHandle handle,
             out PoolInstanceRecord record,
@@ -2211,213 +1433,6 @@ namespace CoCoFlow.Runtime.Pooling
                     ? PoolingErrors.AlreadyReturned(Id, record.InstanceSequence)
                     : PoolingErrors.StaleHandle(Id, record.InstanceSequence);
                 Record(PoolDiagnosticEventKind.HandleRejected, record, diagnostic);
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private bool TryValidateTemporalToken(
-            in PoolTemporalToken token,
-            out PoolInstanceRecord record,
-            out CoCoDiagnostic diagnostic)
-        {
-            record = null;
-            if (!token.IsValid ||
-                !ReferenceEquals(token.Scope, scope) ||
-                !token.PoolId.Equals(Id) ||
-                !records.TryGetValue(token.InstanceSequence, out record) ||
-                record.Generation != token.Generation)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The internal authority token is invalid or stale.");
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private bool TryCaptureTemporalActivationParent(
-            PoolInstanceRecord record,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryGetLiveTemporalTransform(
-                    record,
-                    out Transform instanceTransform,
-                    out diagnostic))
-            {
-                return false;
-            }
-
-            Transform parent;
-            try
-            {
-                parent = instanceTransform.parent;
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The activation parent could not be captured. " +
-                    exception.Message);
-                return false;
-            }
-
-            if (!ReferenceEquals(parent, null) && parent == null)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The activation parent was destroyed.");
-                return false;
-            }
-
-            if (ReferenceEquals(parent, null))
-            {
-                record.TemporalParentKind =
-                    TemporalActivationParentKind.SceneRoot;
-                record.TemporalActivationParent = null;
-            }
-            else
-            {
-                record.TemporalParentKind =
-                    TemporalActivationParentKind.Transform;
-                record.TemporalActivationParent = parent;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private bool TryRestoreTemporalActivationParent(
-            PoolInstanceRecord record,
-            out CoCoDiagnostic diagnostic)
-        {
-            if (!TryGetLiveTemporalTransform(
-                    record,
-                    out Transform instanceTransform,
-                    out diagnostic))
-            {
-                return false;
-            }
-
-            Transform retentionRoot = scope.RetentionRoot;
-            if (retentionRoot == null)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The Pool retention root was destroyed.");
-                return false;
-            }
-
-            Transform currentParent;
-            try
-            {
-                currentParent = instanceTransform.parent;
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The current activation parent could not be inspected. " +
-                    exception.Message);
-                return false;
-            }
-
-            if (!ReferenceEquals(currentParent, null) && currentParent == null)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The current activation parent was destroyed.");
-                return false;
-            }
-
-            if (currentParent != retentionRoot)
-            {
-                return TryCaptureTemporalActivationParent(record, out diagnostic);
-            }
-
-            Transform target;
-            switch (record.TemporalParentKind)
-            {
-                case TemporalActivationParentKind.SceneRoot:
-                    target = null;
-                    break;
-                case TemporalActivationParentKind.Transform:
-                    target = record.TemporalActivationParent;
-                    if (target == null)
-                    {
-                        diagnostic = PoolingErrors.TemporalUnavailable(
-                            "The remembered activation parent was destroyed.");
-                        return false;
-                    }
-
-                    break;
-                default:
-                    diagnostic = PoolingErrors.TemporalUnavailable(
-                        "No activation parent was captured for this temporal instance.");
-                    return false;
-            }
-
-            try
-            {
-                instanceTransform.SetParent(target, false);
-                if (record.GameObject == null || instanceTransform == null)
-                {
-                    diagnostic = PoolingErrors.TemporalUnavailable(
-                        "The physical GameObject was destroyed while restoring its parent.");
-                    return false;
-                }
-
-                Transform restoredParent = instanceTransform.parent;
-                bool restored = record.TemporalParentKind ==
-                                TemporalActivationParentKind.SceneRoot
-                    ? restoredParent == null
-                    : restoredParent == target;
-                if (!restored)
-                {
-                    diagnostic = PoolingErrors.TemporalUnavailable(
-                        "The activation parent changed while it was being restored.");
-                    return false;
-                }
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The activation parent could not be restored. " +
-                    exception.Message);
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
-        private bool TryGetLiveTemporalTransform(
-            PoolInstanceRecord record,
-            out Transform instanceTransform,
-            out CoCoDiagnostic diagnostic)
-        {
-            instanceTransform = null;
-            GameObject instance = record.GameObject;
-            if (instance == null)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The physical GameObject was destroyed.");
-                return false;
-            }
-
-            try
-            {
-                instanceTransform = instance.transform;
-                if (instanceTransform == null)
-                {
-                    diagnostic = PoolingErrors.TemporalUnavailable(
-                        "The physical GameObject transform is unavailable.");
-                    return false;
-                }
-            }
-            catch (Exception exception)
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The physical GameObject transform is unavailable. " +
-                    exception.Message);
                 return false;
             }
 
@@ -2477,14 +1492,6 @@ namespace CoCoFlow.Runtime.Pooling
 
             diagnostic = CoCoDiagnostic.None;
             return true;
-        }
-
-        private static void ClearTemporalRuntimeState(PoolInstanceRecord record)
-        {
-            record.TemporalParentKind =
-                TemporalActivationParentKind.Unset;
-            record.TemporalActivationParent = null;
-            record.TemporalCallbacksActive = false;
         }
 
         private void ScheduleDestroy(PoolInstanceRecord record)
@@ -2583,7 +1590,6 @@ namespace CoCoFlow.Runtime.Pooling
             Transition(record, PooledInstanceState.Destroyed);
             records.Remove(record.InstanceSequence);
             record.GameObject = null;
-            ClearTemporalRuntimeState(record);
             destroyedCount++;
             CoCoDiagnostic diagnostic = PoolingErrors.InstanceDestroyed(
                 Id,
@@ -2620,13 +1626,6 @@ namespace CoCoFlow.Runtime.Pooling
                 case PooledInstanceState.Returning:
                     if (activeCount > 0) activeCount--;
                     break;
-                case PooledInstanceState.TemporalInactive:
-                case PooledInstanceState.TemporalActive:
-                    if (temporalRetainedCount > 0) temporalRetainedCount--;
-                    break;
-                case PooledInstanceState.TemporalQuarantined:
-                    if (quarantineCount > 0) quarantineCount--;
-                    break;
                 case PooledInstanceState.DestroyPending:
                     if (pendingDestroyCount > 0) pendingDestroyCount--;
                     break;
@@ -2644,13 +1643,6 @@ namespace CoCoFlow.Runtime.Pooling
                 case PooledInstanceState.Active:
                 case PooledInstanceState.Returning:
                     activeCount++;
-                    break;
-                case PooledInstanceState.TemporalInactive:
-                case PooledInstanceState.TemporalActive:
-                    temporalRetainedCount++;
-                    break;
-                case PooledInstanceState.TemporalQuarantined:
-                    quarantineCount++;
                     break;
                 case PooledInstanceState.DestroyPending:
                     pendingDestroyCount++;
@@ -2727,7 +1719,6 @@ namespace CoCoFlow.Runtime.Pooling
                 record?.State ?? PooledInstanceState.Internal,
                 activeCount,
                 inactiveCount,
-                quarantineCount,
                 diagnostic,
                 record?.AllocationStack,
                 releaseStack);

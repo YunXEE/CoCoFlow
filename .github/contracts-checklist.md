@@ -549,3 +549,15 @@ evidence.
 
 List intentionally deferred behavior and its owning Pre. Do not use this section
 to silently waive a required acceptance criterion.
+
+## 0.4.13 P001 · 撤销地图和对象池回溯扩展
+
+本节取代 Pre9、Pre10 中有关地图历史保留、延迟派发、物体接管、隔离和恢复的要求。
+历史条目及原验收状态保留。
+
+- [ ] 移除地图和池的回溯程序集及绑定。角色沿用 StateGraph 历史、恢复接口与
+      `TemporalEntityId`。Core 诊断码 102–105、122–124 保留原值。
+- [ ] 地图按当前需求派发和卸载。保留地图池的显式注册与作用域边界，以及 Animator、
+      Particle、Renderer、Behaviour 四种附件。
+- [ ] 普通池移除五个回溯专属属性和八个枚举项。其余编号保持不变，销毁状态为 8、9，
+      强关原因为 5。旧句柄不能归还新一轮租借，物理销毁完成后才释放源资源。

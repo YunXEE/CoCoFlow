@@ -50,12 +50,6 @@ namespace CoCoFlow.Tests.StateGraph
       <property name=""ByteSize"" />
     </type>
   </assembly>
-  <assembly fullname=""CoCoFlow.Runtime.Modules.Map.Temporal"">
-    <type fullname=""CoCoFlow.Runtime.Modules.Map.Temporal.RegionTemporalRuntime/RegionTemporalFrame"" preserve=""nothing"">
-      <property name=""Info"" />
-      <property name=""Regions"" />
-    </type>
-  </assembly>
 </linker>");
             return path;
         }

@@ -175,21 +175,13 @@ namespace CoCoFlow.Runtime.Modules.Map
     {
         private readonly ReadOnlyCollection<
             RegionTransitionMonitorRegionSnapshot> transitionRegions;
-        private readonly ReadOnlyCollection<
-            RegionDemandRuntimeSnapshot> temporalRetentionDemands;
 
         internal RegionMapMonitorSnapshot(
             RegionRuntimeSnapshot runtime,
-            bool temporalDispatchDeferred,
-            int deferredTransitionCount,
             IList<RegionTransitionMonitorRegionSnapshot>
-                transitionRegions,
-            IList<RegionDemandRuntimeSnapshot>
-                temporalRetentionDemands)
+                transitionRegions)
         {
             Runtime = runtime;
-            TemporalDispatchDeferred = temporalDispatchDeferred;
-            DeferredTransitionCount = deferredTransitionCount;
             this.transitionRegions =
                 new ReadOnlyCollection<
                     RegionTransitionMonitorRegionSnapshot>(
@@ -199,23 +191,10 @@ namespace CoCoFlow.Runtime.Modules.Map
                         : new List<
                             RegionTransitionMonitorRegionSnapshot>(
                             transitionRegions));
-            this.temporalRetentionDemands =
-                new ReadOnlyCollection<
-                    RegionDemandRuntimeSnapshot>(
-                    temporalRetentionDemands == null
-                        ? new List<
-                            RegionDemandRuntimeSnapshot>()
-                        : new List<
-                            RegionDemandRuntimeSnapshot>(
-                            temporalRetentionDemands));
         }
 
         internal RegionRuntimeSnapshot Runtime { get; }
-        internal bool TemporalDispatchDeferred { get; }
-        internal int DeferredTransitionCount { get; }
         internal IReadOnlyList<RegionTransitionMonitorRegionSnapshot>
             TransitionRegions => transitionRegions;
-        internal IReadOnlyList<RegionDemandRuntimeSnapshot>
-            TemporalRetentionDemands => temporalRetentionDemands;
     }
 }

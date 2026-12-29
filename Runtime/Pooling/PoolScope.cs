@@ -378,54 +378,6 @@ namespace CoCoFlow.Runtime.Pooling
             TryCompleteClose();
         }
 
-        internal bool TryAdoptTemporal(
-            in PooledHandle handle,
-            out PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            token = default;
-            if (!PoolingMainThreadGuard.IsMainThread)
-            {
-                diagnostic = PoolingErrors.MainThreadRequired();
-                return false;
-            }
-
-            if (State != PoolScopeState.Open ||
-                !ReferenceEquals(handle.Scope, this) ||
-                !entries.TryGetValue(handle.PoolId, out PoolEntry entry))
-            {
-                diagnostic = PoolingErrors.TemporalConflict(
-                    "The handle does not belong to an open Pool Scope.");
-                return false;
-            }
-
-            return entry.TryAdoptTemporal(handle, out token, out diagnostic);
-        }
-
-        internal bool TryGetTemporalEntry(
-            in PoolTemporalToken token,
-            out PoolEntry entry,
-            out CoCoDiagnostic diagnostic)
-        {
-            entry = null;
-            if (!PoolingMainThreadGuard.IsMainThread)
-            {
-                diagnostic = PoolingErrors.MainThreadRequired();
-                return false;
-            }
-
-            if (!ReferenceEquals(token.Scope, this) ||
-                !entries.TryGetValue(token.PoolId, out entry))
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The token does not belong to this Pool Scope.");
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
         private bool TryGetOperationalEntry(
             PoolId poolId,
             out PoolEntry entry,

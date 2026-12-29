@@ -274,22 +274,6 @@ namespace CoCoFlow.Runtime.Modules.Map
         {
             RegionRuntimeSnapshot runtimeSnapshot =
                 CaptureSnapshot();
-            var temporalRetention =
-                new List<RegionDemandRuntimeSnapshot>();
-            for (int index = 0;
-                 index < runtimeSnapshot.Demands.Count;
-                 index++)
-            {
-                RegionDemandRuntimeSnapshot demand =
-                    runtimeSnapshot.Demands[index];
-                if (demand.OwnerId.Value.StartsWith(
-                        "cocoflow.map.temporal.",
-                        StringComparison.Ordinal))
-                {
-                    temporalRetention.Add(demand);
-                }
-            }
-
             var transitionRegions =
                 new List<RegionTransitionMonitorRegionSnapshot>();
             if (transitionRuntime != null)
@@ -300,10 +284,7 @@ namespace CoCoFlow.Runtime.Modules.Map
 
             return new RegionMapMonitorSnapshot(
                 runtimeSnapshot,
-                Runtime.IsTemporalDispatchDeferred,
-                Runtime.DeferredTransitionCount,
-                transitionRegions,
-                temporalRetention);
+                transitionRegions);
         }
 
         public async UniTask<CoCoDiagnostic> ShutdownAsync()
@@ -312,11 +293,6 @@ namespace CoCoFlow.Runtime.Modules.Map
 
             LastDiagnostic = await Runtime.ShutdownAsync();
             return LastDiagnostic;
-        }
-
-        private void LateUpdate()
-        {
-            Runtime?.FlushDeferredTransitionsNoThrow();
         }
 
         private void OnDisable()

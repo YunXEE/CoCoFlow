@@ -44,20 +44,18 @@ namespace CoCoFlow.Editor.Modules.Map
             }
 
             RegionRuntimeSnapshot snapshot = monitor.Runtime;
-            DrawSummary(monitor);
+            DrawSummary(snapshot);
             scroll = EditorGUILayout.BeginScrollView(
                 scroll,
                 GUILayout.MinHeight(180f));
             DrawDemands(snapshot);
-            DrawTemporalRetention(monitor);
             DrawRegions(monitor);
             EditorGUILayout.EndScrollView();
         }
 
         private static void DrawSummary(
-            RegionMapMonitorSnapshot monitor)
+            RegionRuntimeSnapshot snapshot)
         {
-            RegionRuntimeSnapshot snapshot = monitor.Runtime;
             using (new EditorGUILayout.VerticalScope(
                        EditorStyles.helpBox))
             {
@@ -73,15 +71,6 @@ namespace CoCoFlow.Editor.Modules.Map
                     "Demands / Regions",
                     snapshot.Demands.Count + " / " +
                     snapshot.Regions.Count);
-                EditorGUILayout.LabelField(
-                    "Temporal Barrier",
-                    (monitor.TemporalDispatchDeferred
-                        ? "deferred"
-                        : "open") +
-                    " · dirty Regions " +
-                    monitor.DeferredTransitionCount +
-                    " · retention Leases " +
-                    monitor.TemporalRetentionDemands.Count);
                 DrawDiagnostic(
                     "Runtime",
                     snapshot.LastDiagnostic);
@@ -139,45 +128,6 @@ namespace CoCoFlow.Editor.Modules.Map
                         "Demand",
                         demand.Diagnostic);
                 }
-            }
-        }
-
-        private static void DrawTemporalRetention(
-            RegionMapMonitorSnapshot monitor)
-        {
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField(
-                "Temporal Retention (" +
-                monitor.TemporalRetentionDemands.Count +
-                ")",
-                EditorStyles.miniBoldLabel);
-            if (monitor.TemporalRetentionDemands.Count == 0)
-            {
-                EditorGUILayout.LabelField(
-                    "No live Map Temporal retention.",
-                    EditorStyles.miniLabel);
-                return;
-            }
-
-            for (int index = 0;
-                 index <
-                 monitor.TemporalRetentionDemands.Count;
-                 index++)
-            {
-                RegionDemandRuntimeSnapshot demand =
-                    monitor.TemporalRetentionDemands[index];
-                EditorGUILayout.LabelField(
-                    "  " + demand.RegionId.Value,
-                    "lease " +
-                    demand.LeaseSequence +
-                    " · revision " +
-                    demand.Revision.Value +
-                    " · " +
-                    FormatCapabilities(
-                        demand.Capabilities) +
-                    " · " +
-                    FormatCoverage(demand.Coverage),
-                    EditorStyles.wordWrappedMiniLabel);
             }
         }
 
