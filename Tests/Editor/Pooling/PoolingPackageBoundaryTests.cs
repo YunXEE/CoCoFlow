@@ -34,27 +34,28 @@ namespace CoCoFlow.Runtime.Pooling.Tests
         }
 
         [Test]
-        public void TemporalSidecarReferencesPoolingAndStateGraphRuntime()
+        public void MapKeepsPoolingInTheOptionalParticipantAssembly()
         {
             string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
-            AssemblyDefinition definition = ReadAssemblyDefinition(
+            AssemblyDefinition map = ReadAssemblyDefinition(
                 packagePath,
-                "Runtime/Pooling/Temporal/CoCoFlow.Runtime.Pooling.Temporal.asmdef");
+                "Runtime/Modules/Map/CoCoFlow.Runtime.Modules.Map.asmdef");
+            AssemblyDefinition participant = ReadAssemblyDefinition(
+                packagePath,
+                "Runtime/Modules/Map/Pooling/CoCoFlow.Runtime.Modules.Map.Pooling.asmdef");
 
+            CollectionAssert.AreEquivalent(
+                new[] { "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.Content", "UniTask" },
+                map.references);
             CollectionAssert.AreEquivalent(
                 new[]
                 {
                     "CoCoFlow.Runtime.Core",
-                    "CoCoFlow.Runtime.StateGraph.Contracts",
-                    "CoCoFlow.Runtime.StateGraph",
-                    "CoCoFlow.Runtime.Pooling"
+                    "CoCoFlow.Runtime.Modules.Map",
+                    "CoCoFlow.Runtime.Pooling",
+                    "UniTask"
                 },
-                definition.references);
-            Assert.That(
-                definition.references.Any(reference =>
-                    reference.IndexOf("Addressables", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    reference.IndexOf("Content", StringComparison.OrdinalIgnoreCase) >= 0),
-                Is.False);
+                participant.references);
         }
 
         [Test]

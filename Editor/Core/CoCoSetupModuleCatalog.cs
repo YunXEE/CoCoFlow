@@ -119,18 +119,6 @@ namespace CoCoFlow.Editor.Core
                 "Content-backed GameObject pooling using Unity's private pool implementation.",
                 "基于 Content 的 GameObject 对象池，使用 Unity 私有池实现。"),
             new ModuleDefinition(
-                "Pooling (Temporal)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
-                new[]
-                {
-                    "UniTask",
-                    "CoCoFlow.Runtime.Pooling",
-                    "CoCoFlow.Runtime.Pooling.Temporal",
-                    "CoCoFlow.Runtime.StateGraph"
-                },
-                "Optional Host-scoped temporal retention sidecar; not world rollback.",
-                "可选的 Host 作用域时序保留挂件；非世界回滚。"),
-            new ModuleDefinition(
                 "Map (Region Fidelity)",
                 new[] { CoCoFlowUtility.UniTaskDefine },
                 new[]
@@ -153,18 +141,6 @@ namespace CoCoFlow.Editor.Core
                 },
                 "Optional Region participant adapter with committed-node PoolScope ownership.",
                 "可选的 Region 参与者适配器，含已提交节点的 PoolScope 所有权。"),
-            new ModuleDefinition(
-                "Map (Temporal)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
-                new[]
-                {
-                    "UniTask",
-                    "CoCoFlow.Runtime.Modules.Map",
-                    "CoCoFlow.Runtime.StateGraph",
-                    "CoCoFlow.Runtime.Modules.Map.Temporal"
-                },
-                "Map-first availability and retention decorator; it does not replay Map state.",
-                "Map 优先的可用性与保留装饰器；不重放 Map 状态。"),
             new ModuleDefinition(
                 "UI",
                 new[] { CoCoFlowUtility.UniTaskDefine, CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },

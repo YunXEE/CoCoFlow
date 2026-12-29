@@ -1,6 +1,6 @@
 # Content Acquisition and Ownership
 
-> Documentation baseline: `0.4.0` · Updated 2026-08-29
+> Documentation baseline: `0.4.0` · Updated 2026-12-30
 
 Content provides one Unity-facing acquisition and ownership boundary for content whose
 runtime lifetime must be explicit. It does not require every serialized Unity
@@ -113,9 +113,9 @@ normally available in Editor/Development builds and disabled in Release builds.
   stable committed participant node for transient instances inside the Region,
   but that Scope cannot retain, release, or substitute the Scene lease.
 - One prepared Pool Entry owns exactly one Prefab Source `ContentLease` until
-  its idle, rented, pending-destroy, and Temporal-retained physical instances
-  are terminal. Pooling owns those instances and their generation-safe
-  `PooledHandle` values; it does not alter Content's backend release rules.
+  all idle, rented, and pending-destroy instances are terminal. Pooling owns
+  the instances and issues generation-safe `PooledHandle` values. Content
+  controls backend release.
 - Direct and optional Addressables Prefab Sources enter Pooling through the
   same Content request. Pooling never owns a raw Addressables handle.
 - A Pool runtime registers an internal shutdown dependency with its
@@ -140,6 +140,6 @@ Content leases, Unity Objects, backend locators, and handles never enter
 StateFlow Frames, Temporal history, or Persistence documents.
 
 See [Object Pooling and Instance Ownership](ObjectPooling.md) for the instance
-ownership, reset, capacity, Scope-close, and Temporal-retention contracts. See
+ownership, reset, capacity, and Scope-close contracts. See
 [Map Region Fidelity](Module-Map.md) for Region/Chunk demand, cold-start Scene,
 and transactional participant ownership.

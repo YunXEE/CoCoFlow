@@ -1,6 +1,6 @@
 # CoCoFlow Temporal Rewind
 
-> Runtime contract baseline: `0.4.0` · Updated 2026-08-29
+> Runtime contract baseline: `0.4.0` · Updated 2026-12-30
 
 Temporal Rewind is a same-session, single-Actor facility owned by one
 `StateGraphHost`. It records bounded projections of successful Context
@@ -269,102 +269,17 @@ matching recoverable fault and `RequiresWorldCorrection`; unrelated or
 non-recoverable faults remain latched. Stop and a fresh Host instance remain the
 general recovery path.
 
-## Map and Pooling Temporal decorator chain
+## Actor history and resource ownership
 
-The Host can compose optional availability decorators into its one synchronous
-Restore-binding slot:
+Assign the project's restore component directly to the Host's Context Restore
+binding. Preview, Cancel, Confirm, and Correction use that binding to apply
+Actor state.
 
-```text
-Map -> optional Pool -> project restore binding
-```
-
-The Map decorator captures committed Region capability and Coverage. It uses
-that identity for retention and an availability barrier only; it does not put
-Map state into the Temporal ring, restore a fidelity tier, or replay Map
-transitions.
-
-Map holds one internal barrier across Preview, Confirm, and Cancel; an
-independent Correction holds it from Prepare through Finish. Barrier entry is
-atomic and rejects a real transition already in flight, a Map fault, blocked
-cleanup, or an existing deferred flush.
-
-While held, demand Create, Update, and Dispose still advance logical demand,
-revision, and final resolution. They only update a deterministic dirty set:
-Temporal Preview cannot load a Scene, prepare a Pool, Prepare/Commit a
-participant, or retry a Region. If historical presentation is not already
-available through retained committed ownership, the callback fails through the
-existing world-correction contract rather than causing hidden streaming.
-
-Barrier release schedules, but does not synchronously run, transition work.
-`MapHost.LateUpdate` dispatches only the final resolution for each dirty
-Region after the callback stack returns, and nested dependency recomputation is
-coalesced into that same flush. Confirm branch truncation therefore queues
-retention decreases until they cannot invalidate a live decorator chain.
-
-The optional Pool decorator projects whether an adopted
-`TemporalEntityId` is physically present; the Context projection remains
-authoritative for gameplay values.
-
-Each decorator freezes the downstream Restore component at Host attach: whether
-it was configured, its exact `MonoBehaviour` identity, and its interface
-reference. Public mutations and every projection validate frozen identity,
-Unity liveness, Host boundary, and callback reentry before local mutation,
-before the downstream call, and after the call returns. A destroyed, replaced,
-moved, rejecting, throwing, or re-entering downstream cannot silently degrade
-to “not configured” or continue after-restore activation. Once a downstream
-callback has started, failure uses the Host's existing world-correction path;
-CoCoFlow does not fabricate a transactional Unity rollback.
-
-Before startup, StateGraph Host internal introspection follows these frozen
-decorator references and rejects direct or indirect cycles, including
-`Map -> Pool -> Map`. Map and Pool provide the introspection seam independently;
-neither product module gains a reverse dependency on the other.
-
-The identity and storage boundaries stay separate:
-
-- `TemporalEntityId` is a pure StateGraph value.
-- The sidecar keeps a Host-scoped, fixed-capacity presence history aligned with
-  the Host history window.
-- History stores no GameObject, Component, `PooledHandle`, `ContentLease`,
-  backend handle, Transform, or arbitrary domain payload.
-- The same physical GameObject is quarantined while any retained history entry
-  can still project its entity as present. It cannot be rented to another
-  entity during that interval.
-- A successful adoption transfers generation authority from the consumer's
-  handle to `PoolTemporalRuntime`; old handle copies remain stale after Preview,
-  Cancel, Confirm, and Correction.
-- Presentation parent is live-record state. Scene Root is represented
-  explicitly and replayed with `SetParent(null, false)`; a Transform parent must
-  remain live. The most recent parent is refreshed whenever an active entity
-  leaves presentation, and no Transform enters the Temporal ring.
-- Callback ownership follows physical state. Initial `TemporalInactive` has not
-  received Rent and rejects public Despawn; `TemporalActive` owns exactly one
-  matched reverse Return; `TemporalQuarantined` was already reset. Host stop
-  attempts this normal state-aware release before terminal Force Destroy.
-- `IPoolTemporalApply` is a distinct synchronous presentation hook invoked
-  after Context projection. It is not a second Context history or a persistence
-  codec.
-
-Preview changes only projected presence. Cancel/Correction restore the current
-logical-authority projection; Confirm publishes the selected presence into the
-new branch authority. Ring overwrite, discarded branch futures, history clear,
-or Host stop release quarantine only after the last historical reference
-expires.
-
-If an adopted physical instance is externally destroyed or cannot be reset, the
-sidecar records it as unavailable. It does not fabricate a replacement with the
-same historical identity or rewrite Context history. Selections that require
-that entity cannot Confirm until the project repairs or abandons the Host.
-When current authority already requires a projected-only entity absent,
-physical loss is itself the desired result: the same Cancel or Correction can
-finish and return the Host to `Ready`. This tolerance never applies while
-authority or the selected history frame still requires the entity present;
-authority-present loss continues to latch world correction.
-
-These decorators cover one Host's retained Map availability and pooled physical
-identity. They are not a world snapshot and do not roll back Map state, scenes,
-physics, navigation, animation, durable state, or already delivered
-cross-Actor consequences.
+Region streaming follows current demand. A Chunk may unload after its last
+lease ends, and a returned pooled GameObject may be rented again. Restoring
+a frame does not reopen a Scene or renew a rental. A `TemporalEntityId`
+identifies an entity in StateGraph data and grants no authority over a
+physical instance.
 
 ## Explicit non-goals
 
@@ -376,10 +291,6 @@ cross-Actor consequences.
 - production gameplay States and project-owned content;
 - complete cross-module performance certification or Editor visual polish;
 - a global Temporal manager, runtime capacity resizing, or shared history.
-- using Pooling Temporal as multi-Actor or whole-world rollback, durable entity
-  reconstruction, or automatic domain-payload capture;
-- using Map Temporal retention to load during Preview, restore Map state, or
-  replace project demand policy;
 - treating suspended debug stepping as authority-neutral Preview or reverse
   execution.
 
@@ -388,6 +299,6 @@ Context and event delivery rules, and
 [StateGraph Runtime and Host](StateGraphRuntime.md) for normal Tick, lifecycle,
 Operator, and event-publication semantics.
 See [Object Pooling and Instance Ownership](ObjectPooling.md) for pooled
-instance, handle-generation, quarantine, and Scope ownership. See
+instances, rental generations, and Scope ownership. See
 [Map Region Fidelity](Module-Map.md) for Region availability, participant
-transactions, and Map-owned retention.
+transactions, and Scene cleanup.

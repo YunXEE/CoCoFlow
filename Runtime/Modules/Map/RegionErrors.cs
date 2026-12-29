@@ -66,15 +66,6 @@ namespace CoCoFlow.Runtime.Modules.Map
         internal static CoCoDiagnostic SceneContract(string message) =>
             Error(CoCoDiagnosticCode.RegionSceneContractViolation, message);
 
-        internal static CoCoDiagnostic TemporalConflict(string message) =>
-            Error(CoCoDiagnosticCode.RegionTemporalConflict, message);
-
-        internal static CoCoDiagnostic TemporalProjection(string message) =>
-            Error(CoCoDiagnosticCode.RegionTemporalProjectionFailed, message);
-
-        internal static CoCoDiagnostic TemporalCleanup(string message) =>
-            Error(CoCoDiagnosticCode.RegionTemporalCleanupFailed, message);
-
         private static CoCoDiagnostic Error(
             CoCoDiagnosticCode code,
             string message) =>

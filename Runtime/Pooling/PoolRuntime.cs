@@ -200,7 +200,6 @@ namespace CoCoFlow.Runtime.Pooling
                 PooledInstanceState.Internal,
                 0,
                 0,
-                0,
                 CoCoDiagnostic.None);
             diagnostic = CoCoDiagnostic.None;
             return true;
@@ -314,7 +313,6 @@ namespace CoCoFlow.Runtime.Pooling
                 PooledInstanceState.Internal,
                 0,
                 0,
-                0,
                 PoolingErrors.ForcedShutdown());
             PoolScope[] liveScopes = CaptureScopes();
             foreach (PoolScope scope in liveScopes)
@@ -412,9 +410,7 @@ namespace CoCoFlow.Runtime.Pooling
                 PoolScopeSnapshot scopeSnapshot = scope.CaptureSnapshot();
                 foreach (PoolEntrySnapshot entry in scopeSnapshot.Entries)
                 {
-                    if (entry.ActiveCount != 0 ||
-                        entry.TemporalRetainedCount != 0 ||
-                        entry.QuarantineCount != 0)
+                    if (entry.ActiveCount != 0)
                     {
                         return true;
                     }

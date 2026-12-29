@@ -13,6 +13,30 @@ namespace CoCoFlow.Runtime.Modules.Map.Tests
             "Fixtures/WildernessColdStartChunk.unity";
 
         [Test]
+        public void BuiltInCatalogResolvesAttachmentConfigurationsByTypeAndMode()
+        {
+            var catalog = new RegionParticipantCatalog();
+            Assert.IsTrue(RegionBuiltInParticipants.TryRegisterAll(catalog, out var diagnostic),
+                diagnostic.Message);
+
+            Check<RegionAnimatorParticipantConfig>(
+                RegionAnimatorParticipant.TypeId, RegionAnimatorParticipant.ModeId);
+            Check<RegionParticleParticipantConfig>(
+                RegionParticleParticipant.TypeId, RegionParticleParticipant.ModeId);
+            Check<RegionRendererParticipantConfig>(
+                RegionRendererParticipant.TypeId, RegionRendererParticipant.ModeId);
+            Check<RegionBehaviourParticipantConfig>(
+                RegionBehaviourParticipant.TypeId, RegionBehaviourParticipant.ModeId);
+
+            void Check<T>(RegionParticipantTypeId type, RegionParticipantModeId mode)
+            {
+                Assert.IsTrue(catalog.TryGetRegistration(type, mode, out var registration),
+                    typeof(T).Name);
+                Assert.AreEqual(typeof(T), registration.ConfigurationType);
+            }
+        }
+
+        [Test]
         public void ProfileAndTierIdsAreStableValueObjects()
         {
             Assert.IsTrue(

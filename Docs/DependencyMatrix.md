@@ -1,6 +1,6 @@
 # CoCoFlow Dependency Matrix
 
-> Documentation baseline: `0.4.0` · Updated 2026-08-29. The source of truth is
+> Documentation baseline: `0.4.0` · Updated 2026-12-30. The source of truth is
 > `package.json`, asmdef files, and source. This page summarizes the current
 > consumer-facing boundary.
 
@@ -63,9 +63,7 @@ is not a supported way to bypass an asmdef version range.
 | `CoCoFlow.Runtime.Content.Addressables` | `Unity.Addressables`, `Unity.ResourceManager`, `UniTask` | Addressables + UniTask support |
 | `CoCoFlow.Runtime.Modules.Map` | `UniTask` | UniTask support |
 | `CoCoFlow.Runtime.Modules.Map.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Modules.Map.Temporal` | `UniTask` | UniTask support |
 | `CoCoFlow.Runtime.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Pooling.Temporal` | none | UniTask support |
 | `CoCoFlow.Runtime.Modules.UI` | `DOTween.Modules`, `UniTask`, `UniTask.DOTween`, `Unity.TextMeshPro`, `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
 | `CoCoFlow.Runtime.Modules.Input.UI` | `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
 | `CoCoFlow.Runtime.Modules.Localization.UI` | `Unity.Localization`, `Unity.ResourceManager`, `Unity.TextMeshPro` | UniTask + DOTween + UniTask.DOTween support |

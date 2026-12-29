@@ -156,8 +156,6 @@ namespace CoCoFlow.Editor.Pooling
                     "Instances",
                     "active " + entry.ActiveCount +
                     "    idle " + entry.InactiveCount +
-                    "    temporal retained " + entry.TemporalRetainedCount +
-                    "    quarantine " + entry.QuarantineCount +
                     "    destroy pending " + entry.PendingDestroyCount);
                 EditorGUILayout.LabelField(
                     "Retention",
@@ -188,7 +186,7 @@ namespace CoCoFlow.Editor.Pooling
                 "Clear inactive pooled instances?",
                 "Destroy " + entry.InactiveCount + " inactive instance(s) from Pool '" +
                 entry.PoolId.Value + "' in Scope " + scope.ScopeSequence +
-                ". Active and Temporal-retained instances are not touched. " +
+                ". Active instances are not touched. " +
                 "The pool remains Ready and does not auto-prewarm.",
                 "Clear Inactive",
                 "Cancel");
@@ -271,8 +269,7 @@ namespace CoCoFlow.Editor.Pooling
                     "State",
                     record.InstanceState +
                     "    active " + record.ActiveCount +
-                    "    idle " + record.InactiveCount +
-                    "    quarantine " + record.QuarantineCount);
+                    "    idle " + record.InactiveCount);
 
                 if (expandedDiagnosticSequence != record.Sequence)
                 {

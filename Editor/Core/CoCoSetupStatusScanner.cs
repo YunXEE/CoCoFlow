@@ -465,16 +465,12 @@ namespace CoCoFlow.Editor.Core
                 IsAssemblyInstalled("CoCoFlow.Runtime.Content.Addressables");
             status.AssemblyStates["CoCoFlow.Runtime.Pooling"] =
                 IsAssemblyInstalled("CoCoFlow.Runtime.Pooling");
-            status.AssemblyStates["CoCoFlow.Runtime.Pooling.Temporal"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Pooling.Temporal");
             status.AssemblyStates["CoCoFlow.Runtime.StateGraph"] =
                 IsAssemblyInstalled("CoCoFlow.Runtime.StateGraph");
             status.AssemblyStates["CoCoFlow.Runtime.Modules.Map"] =
                 IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Map");
             status.AssemblyStates["CoCoFlow.Runtime.Modules.Map.Pooling"] =
                 IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Map.Pooling");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Map.Temporal"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Map.Temporal");
             status.AssemblyStates["Unity.InputSystem"] = IsAssemblyInstalled("Unity.InputSystem");
             status.AssemblyStates["Unity.Localization"] =
                 IsAssemblyInstalled("Unity.Localization");

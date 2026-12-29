@@ -140,9 +140,6 @@ namespace CoCoFlow.Runtime.Pooling
         LeasedInactive = 2,
         Active = 3,
         Returning = 4,
-        TemporalInactive = 5,
-        TemporalActive = 6,
-        TemporalQuarantined = 7,
         DestroyPending = 8,
         Destroyed = 9
     }
@@ -152,8 +149,6 @@ namespace CoCoFlow.Runtime.Pooling
         ConsumerReturn = 0,
         ActivationFailure = 1,
         ScopeClosing = 2,
-        TemporalDespawn = 3,
-        TemporalRelease = 4,
         ForcedShutdown = 5
     }
 
@@ -164,15 +159,13 @@ namespace CoCoFlow.Runtime.Pooling
             ContentOwnerId ownerId,
             long scopeSequence,
             long instanceSequence,
-            uint generation,
-            bool temporal)
+            uint generation)
         {
             PoolId = poolId;
             OwnerId = ownerId;
             ScopeSequence = scopeSequence;
             InstanceSequence = instanceSequence;
             Generation = generation;
-            IsTemporal = temporal;
         }
 
         public PoolId PoolId { get; }
@@ -180,7 +173,6 @@ namespace CoCoFlow.Runtime.Pooling
         public long ScopeSequence { get; }
         public long InstanceSequence { get; }
         public uint Generation { get; }
-        public bool IsTemporal { get; }
     }
 
     public readonly struct PoolReturnContext
@@ -191,8 +183,7 @@ namespace CoCoFlow.Runtime.Pooling
             long scopeSequence,
             long instanceSequence,
             uint generation,
-            PoolReturnReason reason,
-            bool temporal)
+            PoolReturnReason reason)
         {
             PoolId = poolId;
             OwnerId = ownerId;
@@ -200,7 +191,6 @@ namespace CoCoFlow.Runtime.Pooling
             InstanceSequence = instanceSequence;
             Generation = generation;
             Reason = reason;
-            IsTemporal = temporal;
         }
 
         public PoolId PoolId { get; }
@@ -209,7 +199,6 @@ namespace CoCoFlow.Runtime.Pooling
         public long InstanceSequence { get; }
         public uint Generation { get; }
         public PoolReturnReason Reason { get; }
-        public bool IsTemporal { get; }
     }
 
     public interface IPoolable
