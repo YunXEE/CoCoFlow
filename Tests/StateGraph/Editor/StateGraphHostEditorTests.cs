@@ -118,6 +118,31 @@ namespace CoCoFlow.Tests.StateGraph
             _objects.Clear();
         }
 
+        [Test]
+        public void HostRetainsMainScriptIdentityAndSerializedFieldOrder()
+        {
+            using var serialized = new SerializedObject(CreateHost("Script Identity"));
+            using SerializedProperty property = serialized.FindProperty("m_Script");
+            var script = (MonoScript)property.objectReferenceValue;
+            Assert.That(script.GetClass(), Is.EqualTo(typeof(StateGraphHost)));
+            string path = AssetDatabase.GetAssetPath(script);
+            Assert.That(path, Is.EqualTo("Packages/com.yunxee.cocoflow/Runtime/StateGraph/StateGraphHost.cs"));
+            Assert.That(AssetDatabase.AssetPathToGUID(path), Is.EqualTo("0553ffd170cf4879804acd568ce63a10"));
+
+            var fields = new List<string>();
+            while (property.NextVisible(false))
+            {
+                fields.Add(property.propertyPath);
+            }
+
+            CollectionAssert.AreEqual(new[]
+            {
+                "stateGraphAsset", "driver", "autoStart", "timeScale",
+                "intentSources", "operators", "hostContextBinding", "operatorRecovery",
+                "contextRestoreBinding", "temporalHistoryCapacity", "contextFrameCapacity",
+                "eventOutboxCapacity", "traceCapacity", "eventLaneCapacity"
+            }, fields);
+        }
 
         [Test]
         public void CandidateDiscoveryUsesNearestHostAndDoesNotMutateSerialization()
