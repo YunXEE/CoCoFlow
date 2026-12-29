@@ -68,6 +68,49 @@ namespace CoCoFlow.Tests.StateGraph
             TemporalHostMemoryStateBinding.Reset();
         }
 
+#if UNITY_EDITOR
+        [Test]
+        public void DebugSnapshotAndPayloadDecodeReadHistoryWithoutChangingHost()
+        {
+            TemporalHostTestScenario scenario = Track(
+                TemporalHostTestHarness.Create(historyCapacity: 3, withDurableProjection: true));
+            StateGraphHost host = scenario.Host;
+            Require(host.TryStart(out CoCoDiagnostic start), start);
+            StepWithActorValue(scenario, 10);
+            HostHistoryFrame first = HostHistoryFrame.From(host.CurrentContext);
+            Require(host.TryCapturePersistencePayload(out byte[] payload, out CoCoDiagnostic capture), capture);
+
+            StepWithActorValue(scenario, 20);
+            ContextFrame current = host.CurrentContext;
+            Assert.That(host.TryResume(out CoCoDiagnostic previous), Is.False);
+            Assert.That(previous.IsError, Is.True);
+            Require(host.TryCaptureTemporalDebugSnapshot(out HostHistoryDebugSnapshot snapshot,
+                out CoCoDiagnostic debug), debug);
+            Assert.That(snapshot.Capacity, Is.EqualTo(3));
+            Assert.That(snapshot.Count, Is.EqualTo(2));
+            Assert.That(snapshot.GetFrame(0), Is.EqualTo(HostHistoryFrame.From(current)));
+            Assert.That(snapshot.GetFrame(1), Is.EqualTo(first));
+
+            Require(host.TryDecodePersistenceDebugFrame(payload, out HostHistoryFrame decoded,
+                out CoCoDiagnostic decode), decode);
+            Assert.That(decoded, Is.EqualTo(first));
+            AssertHostUnchanged();
+
+            Array.Resize(ref payload, payload.Length + 1);
+            Assert.That(host.TryDecodePersistenceDebugFrame(payload, out _, out CoCoDiagnostic invalid), Is.False);
+            Assert.That(invalid.IsError, Is.True);
+            AssertHostUnchanged();
+
+            void AssertHostUnchanged()
+            {
+                Assert.That(host.CurrentContext, Is.EqualTo(current));
+                Assert.That(host.TemporalState.Count, Is.EqualTo(2));
+                Assert.That(host.Lifecycle, Is.EqualTo(RuntimeLifecycleState.Running));
+                Assert.That(host.LastDiagnostic, Is.EqualTo(previous));
+            }
+        }
+#endif
+
         [Test]
         public void SaveGameLoadsDurableContextIntoSiblingAndReseedsHistory()
         {
