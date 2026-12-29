@@ -61,7 +61,9 @@ show and hide transitions through UniTask and DOTween. Derived panels can use
 
 `UIWidgetBase` requires a `CanvasGroup`, discovers its owning `UIPanelBase` or
 `UISceneBase`, resets on enable, and exposes a consistent interactable state.
-The package includes button, slider, selector, indicator, and panel examples.
+The package provides button, slider, and selector widgets, plus
+`UIIndicatorBase` for custom indicators. Derive your project's panels from
+`UIPanelBase` and configure the pause panel source on `UIManager`.
 
 `UISceneBase` represents world-space or scene UI that does not participate in
 the panel stack. `UIWidgetContainer` provides deterministic row, column, and
