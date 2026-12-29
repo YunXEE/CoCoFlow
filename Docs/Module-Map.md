@@ -85,8 +85,9 @@ wrappers over mutable backing stores, Unity Objects, runtime authority, tasks,
 and delegates fail compilation. Compilation also validates the strict-superset
 ladder, dependency DAG, stable Region/Chunk/slot identity, required bindings,
 duplicate `ContentId` ownership, and canonical Scene locators. Compiled plans
-are immutable and cached by deterministic input identity; they retain no Unity
-Object or runtime Lease.
+are immutable and retain no Unity Object or runtime Lease. Each call to
+`RegionBindingCompiler.Compile` that succeeds creates a new plan. Compare
+deterministic node and plan fingerprints to detect changes across compilations.
 
 `RegionBinding` binds a compiled Profile to project content.
 `RegionChunkBinding` is its serialized Chunk schema.
