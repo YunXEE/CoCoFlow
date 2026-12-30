@@ -75,9 +75,21 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
+        public void FirstScriptCreatesDefinitionOnlyWhenAssetsHasNoOwner()
+        {
+            bool owned = Array.Exists(Directory.GetFiles("Assets"), path =>
+                path.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase) ||
+                path.EndsWith(".asmref", StringComparison.OrdinalIgnoreCase));
+
+            Assert.IsNull(StateScriptWizard.TryCreate(" Walk "));
+            Assert.AreEqual(StateScriptWizard.BuildScript("Walk"), File.ReadAllText(Script));
+            Assert.AreEqual(!owned, File.Exists(Definition));
+        }
+
+        [Test]
         public void FirstScriptUsesContractsAndNoEngineReferences()
         {
-            Assert.IsNull(StateScriptWizard.TryCreate(" Walk "));
+            Assert.IsNull(WriteScriptAndDefinition());
             Assert.AreEqual(StateScriptWizard.BuildScript("Walk"), File.ReadAllText(Script));
             var assembly = JsonUtility.FromJson<AssemblyDefinition>(File.ReadAllText(Definition));
             Assert.AreEqual("StateGraphScripts", assembly.name);
@@ -115,7 +127,7 @@ namespace CoCoFlow.Tests.StateGraph
             Directory.CreateDirectory(Definition);
             string marker = Definition + "/keep";
             File.WriteAllText(marker, "untouched");
-            StringAssert.Contains(Definition, StateScriptWizard.TryCreate("Walk"));
+            StringAssert.Contains(Definition, WriteScriptAndDefinition());
             Assert.AreEqual("untouched", File.ReadAllText(marker));
             CollectionAssert.AreEquivalent(new[] { Definition }, Entries());
         }
@@ -136,6 +148,13 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.AreEqual("other writer", File.ReadAllText(claimed));
             Assert.AreEqual("other metadata", File.ReadAllText(claimed + ".meta"));
             CollectionAssert.AreEquivalent(new[] { claimed, claimed + ".meta" }, Entries());
+        }
+
+        private string WriteScriptAndDefinition()
+        {
+            // Exercise both writes even when the host already owns the parent directory.
+            File.WriteAllText(root + "/Author.asmdef", "{\"name\":\"Author\"}");
+            return StateScriptWizard.TryWriteFiles(Script, StateScriptWizard.BuildScript("Walk"), Definition);
         }
 
         private string[] Entries() =>
