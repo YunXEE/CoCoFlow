@@ -1,9 +1,8 @@
 using System;
-using CoCoFlow.StateGraph;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>Session-local scheduling for the two opt-in Unity callbacks.</summary>
     internal sealed class HostBatchDriver : IDisposable

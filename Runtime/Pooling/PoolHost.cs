@@ -1,10 +1,10 @@
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoPoolHost")]

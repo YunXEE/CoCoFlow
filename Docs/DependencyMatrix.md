@@ -25,13 +25,19 @@ version is in `[2.9.1,3.0.0)`.
 | Assembly | Direct package/module references | Unity engine reference |
 |---|---|---|
 | `CoCoFlow.Core` | None | No |
-| `CoCoFlow.Runtime.StateGraph` | Core | Yes |
+| `CoCoFlow.Runtime` | Core and the integrations below | Yes |
+| `CoCoFlow.Editor` | Core, Runtime | Editor only |
 
-Use Core for services, diagnostics, logging, events and pure gameplay contracts.
-Add the StateGraph runtime assembly for graph assets, scene
-components, compilation and Unity lifecycle integration. The corresponding
-Editor directories are Core, StateGraph and StateGraphHost. PlayerMetadata stays
-in its own engine-free Editor assembly for isolated Player DLL inspection.
+Reference `CoCoFlow.Core` for pure gameplay. Add `CoCoFlow.Runtime` for
+components and scene assets. A script that consumes both must reference
+both assemblies, even when their types share a namespace. Keep editor
+tools in editor-only assemblies and reference `CoCoFlow.Editor` there.
+
+Update asmdefs that refer to removed assemblies, including GUID references.
+The three surviving definitions retain the GUIDs of the former Runtime.Core,
+Runtime.StateGraph and Editor.StateGraph definitions respectively.
+Recompile consumers and check saved type names and graph layouts before
+saving any migrated assets. This change provides no forwarding aliases.
 
 ## Required integrations
 
@@ -47,26 +53,14 @@ The CoCoFlow Utility panel can inspect these packages/assemblies and reconcile
 the manual support defines for the active build target. Missing assemblies may
 prevent the panel itself from compiling. Resolve missing dependencies first.
 
-## Runtime module matrix
+## Runtime integrations
 
-All modules are included in a full installation. The last column lists the integrations each
-module needs, including those used through its dependencies.
-
-| Runtime assembly | External assembly references | Required integrations |
-|---|---|---|
-| `CoCoFlow.Runtime.Modules.Locomotion` | none | none |
-| `CoCoFlow.Runtime.Camera` | `Unity.Cinemachine`, `Unity.InputSystem` | none |
-| `CoCoFlow.Runtime.Modules.Input` | `Unity.InputSystem` | none |
-| `CoCoFlow.Runtime.Modules.Persistence` | none | none |
-| `CoCoFlow.Runtime.Modules.Localization` | `Unity.Localization` | none |
-| `CoCoFlow.Runtime.Content` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Content.Addressables` | `Unity.Addressables`, `Unity.ResourceManager`, `UniTask` | Addressables + UniTask support |
-| `CoCoFlow.Runtime.Modules.Map` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Modules.Map.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Modules.UI` | `DOTween.Modules`, `UniTask`, `UniTask.DOTween`, `Unity.TextMeshPro`, `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
-| `CoCoFlow.Runtime.Modules.Input.UI` | `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
-| `CoCoFlow.Runtime.Modules.Localization.UI` | `Unity.Localization`, `Unity.ResourceManager`, `Unity.TextMeshPro` | UniTask + DOTween + UniTask.DOTween support |
+`CoCoFlow.Runtime` references `CoCoFlow.Core`, `Unity.Cinemachine`,
+`Unity.InputSystem`, `Unity.Addressables`, `Unity.ResourceManager`,
+`Unity.Localization`, `Unity.TextMeshPro`, `UniTask`, `DOTween.Modules` and
+`UniTask.DOTween`. DOTween and Newtonsoft.Json also contribute precompiled
+DLLs. All modules compile together. Addressables handles stay in Content's
+backend, and Pooling participates in Map through its explicit participant.
 
 Editor and test assemblies are intentionally omitted from this consumer matrix.
 Their exact references remain enforced by asmdef import and package boundary

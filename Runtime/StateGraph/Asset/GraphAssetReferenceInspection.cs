@@ -1,8 +1,7 @@
 using System;
-using CoCoFlow.StateGraph;
 using System.Collections.Generic;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存一次托管引用检查的指纹、位置与诊断。</summary>
     internal sealed class GraphAssetReferenceInspection

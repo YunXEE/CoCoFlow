@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using UnityEngine;
 using Cysharp.Threading.Tasks;
 using CoCoFlow.Core;
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Input;
 using UnityEngine.InputSystem;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     public enum UILayer
     {

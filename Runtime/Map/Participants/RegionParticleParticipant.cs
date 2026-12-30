@@ -4,7 +4,7 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     public enum RegionParticleAction
     {

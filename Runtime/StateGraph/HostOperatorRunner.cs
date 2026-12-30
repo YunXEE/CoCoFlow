@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // 按 Inspector 的次序调用获得全部所需资源的 Operator，并核对每个回调的结果与实际写入。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>执行场景 Operator，在回调期间授权 Outcome 与事件写入。</summary>
     internal sealed class HostOperatorRunner : IOperatorOutcomeSink, IDisposable

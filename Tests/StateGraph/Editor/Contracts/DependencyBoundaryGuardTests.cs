@@ -95,7 +95,7 @@ namespace CoCoFlow.Tests.StateGraph
         [Test]
         public void RuleCoreRejectsRuntimeAsmdefReferencingEditorAssembly()
         {
-            string runtimeToEditor = CreateAsmdefJson(references: "\"CoCoFlow.Editor.Core\"", constraints: "", versionDefines: "");
+            string runtimeToEditor = CreateAsmdefJson(references: "\"CoCoFlow.Editor\"", constraints: "", versionDefines: "");
             List<string> errors = DependencyAsmdefRules.CollectViolations(
                 DependencyAsmdefRules.Parse(runtimeToEditor, "Runtime/X/Y.asmdef"),
                 null);
@@ -106,7 +106,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void RuleCoreRejectsRawAddressablesReferenceInUiOrMapModule()
         {
             string rawAddressables = CreateAsmdefJson(
-                name: "CoCoFlow.Runtime.Modules.UI",
+                name: "CoCoFlow.UI",
                 references: "\"Unity.Addressables\"",
                 constraints: "",
                 versionDefines: "");
@@ -120,7 +120,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void RuleCoreRejectsAddressablesVersionGateOnResourceManager()
         {
             string transitiveWithTriple = CreateAsmdefJson(
-                name: "CoCoFlow.Runtime.Modules.Localization.UI",
+                name: "CoCoFlow.Localization",
                 references: "\"Unity.ResourceManager\"",
                 constraints: "",
                 versionDefines: "{\"name\":\"com.unity.addressables\",\"expression\":\"[2.9.1,3.0.0)\",\"define\":\"COCOFLOW_ADDRESSABLES_2_9_OR_NEWER\"}");
@@ -496,8 +496,8 @@ namespace CoCoFlow.Tests.StateGraph
                         errors.Add(info.RelativePath + ": package assembly references test/sample assembly " + reference + ".");
                 }
 
-                if (info.Name != null &&
-                    (info.Name.Contains("Modules.UI") || info.Name.Contains("Modules.Map")) &&
+                if ((info.RelativePath.StartsWith("Runtime/UI/", StringComparison.Ordinal) ||
+                     info.RelativePath.StartsWith("Runtime/Map/", StringComparison.Ordinal)) &&
                     (info.References.Contains("Unity.Addressables") || info.References.Contains("Unity.ResourceManager")))
                 {
                     errors.Add(info.RelativePath + ": UI/Map module carries a raw Addressables reference (must go through Content.Addressables).");

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-namespace CoCoFlow.Runtime.Modules.UI.Widgets
+namespace CoCoFlow.UI
 {
     public sealed class UIWidgetSlider : UIWidgetBase
     {

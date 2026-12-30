@@ -10,9 +10,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
 #endif
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Context
+namespace CoCoFlow.Persistence
 {
-    using StateGraphHost = global::CoCoFlow.Runtime.StateGraph.StateGraphHost;
+    using StateGraphHost = global::CoCoFlow.StateGraph.StateGraphHost;
 
     internal enum PersistenceContextOperationResult
     {

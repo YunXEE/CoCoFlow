@@ -1,9 +1,8 @@
 using System;
-using CoCoFlow.StateGraph;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存图编辑器的视口与状态节点位置。</summary>
     [Serializable]

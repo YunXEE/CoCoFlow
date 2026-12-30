@@ -1,8 +1,7 @@
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存当前运行会话的项目 Provider，供各 Host 启动时读取。</summary>
     public static class HostProjectBindings

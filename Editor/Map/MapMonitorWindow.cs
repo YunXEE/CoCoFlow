@@ -1,9 +1,9 @@
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     [MovedFrom(true, sourceClassName: "CoCoMapMonitorWindow")]
     internal sealed class MapMonitorWindow :

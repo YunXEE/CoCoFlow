@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CoCoFlow.Pooling;
 using NUnit.Framework;
 using UnityEditor.PackageManager;
 using UnityEngine;
@@ -10,52 +11,36 @@ namespace CoCoFlow.Runtime.Pooling.Tests
     public sealed class PoolingPackageBoundaryTests
     {
         [Test]
-        public void BasePoolingReferencesOnlyContentCoreAndUniTask()
+        public void PoolingUsesContentWithoutDirectAddressablesOrGameplayDependencies()
         {
             string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
-            AssemblyDefinition definition = ReadAssemblyDefinition(
-                packagePath,
-                "Runtime/Pooling/CoCoFlow.Runtime.Pooling.asmdef");
-
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    "CoCoFlow.Core",
-                    "CoCoFlow.Runtime.Content",
-                    "UniTask"
-                },
-                definition.references);
-            Assert.That(
-                definition.references.Any(reference =>
-                    reference.IndexOf("Addressables", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    reference.IndexOf("StateGraphHost", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    reference.IndexOf("Modules", StringComparison.OrdinalIgnoreCase) >= 0),
-                Is.False);
+            AssemblyDefinition definition = ReadAssemblyDefinition(packagePath, "Runtime/CoCoFlow.Runtime.asmdef");
+            CollectionAssert.Contains(definition.references, "UniTask");
+            CollectionAssert.Contains(definition.references, "CoCoFlow.Core");
+            string root = Path.Combine(packagePath, "Runtime/Pooling");
+            var files = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories);
+            Assert.That(files, Is.Not.Empty);
+            foreach (string file in files)
+            {
+                string source = File.ReadAllText(file);
+                StringAssert.DoesNotContain("UnityEngine.AddressableAssets", source, file);
+                StringAssert.DoesNotContain("UnityEngine.ResourceManagement", source, file);
+                StringAssert.DoesNotMatch(@"\bCoCoFlow\.(?!Core\b|Content\b|Pooling\b)\w+", source, file);
+            }
         }
 
         [Test]
-        public void MapKeepsPoolingInTheOptionalParticipantAssembly()
+        public void MapKeepsPoolingInTheOptionalParticipantFolder()
         {
             string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
-            AssemblyDefinition map = ReadAssemblyDefinition(
-                packagePath,
-                "Runtime/Map/CoCoFlow.Runtime.Modules.Map.asmdef");
-            AssemblyDefinition participant = ReadAssemblyDefinition(
-                packagePath,
-                "Runtime/Map/Pooling/CoCoFlow.Runtime.Modules.Map.Pooling.asmdef");
-
-            CollectionAssert.AreEquivalent(
-                new[] { "CoCoFlow.Core", "CoCoFlow.Runtime.Content", "UniTask" },
-                map.references);
-            CollectionAssert.AreEquivalent(
-                new[]
-                {
-                    "CoCoFlow.Core",
-                    "CoCoFlow.Runtime.Modules.Map",
-                    "CoCoFlow.Runtime.Pooling",
-                    "UniTask"
-                },
-                participant.references);
+            string root = Path.Combine(packagePath, "Runtime/Map");
+            string pooling = Path.GetFullPath(Path.Combine(root, "Pooling"));
+            StringAssert.Contains("CoCoFlow.Pooling", File.ReadAllText(Path.Combine(pooling, "PoolRegionParticipant.cs")));
+            foreach (string file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
+            {
+                if (Path.GetDirectoryName(Path.GetFullPath(file)) != pooling)
+                    StringAssert.DoesNotContain("CoCoFlow.Pooling", File.ReadAllText(file), file);
+            }
         }
 
         [Test]
@@ -87,7 +72,7 @@ namespace CoCoFlow.Runtime.Pooling.Tests
 
                 string source = File.ReadAllText(file);
                 StringAssert.DoesNotContain(
-                    "CoCoFlow.Runtime.Pooling",
+                    "CoCoFlow.Pooling",
                     source,
                     file);
             }

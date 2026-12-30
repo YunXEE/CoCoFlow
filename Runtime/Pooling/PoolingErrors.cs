@@ -1,6 +1,6 @@
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     internal static class PoolingErrors
     {

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     public sealed class RegionDemandScope : IDisposable
     {

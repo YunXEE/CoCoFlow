@@ -3,14 +3,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionTransitionRuntimeTests
     {

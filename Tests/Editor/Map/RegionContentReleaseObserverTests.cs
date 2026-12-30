@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Threading;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionContentReleaseObserverTests
     {

@@ -7,7 +7,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     internal static class PersistenceContainerCodec
     {

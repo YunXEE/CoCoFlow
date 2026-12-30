@@ -1,6 +1,6 @@
 using System;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Core
+namespace CoCoFlow.Persistence
 {
     [Serializable]
     public sealed class PersistenceSaveSlotMetadata

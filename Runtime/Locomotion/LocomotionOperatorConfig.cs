@@ -1,7 +1,6 @@
-using CoCoFlow.Runtime.Modules.Locomotion;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Locomotion
+namespace CoCoFlow.Locomotion
 {
     /// <summary>
     /// Authored locomotion configuration (CL serialized fields, verbatim).

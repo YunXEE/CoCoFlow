@@ -2,7 +2,7 @@
     "name": "CoCoFlow.Tests.Editor.Content",
     "rootNamespace": "CoCoFlow.Runtime.Content.Tests",
     "references": [
-        "CoCoFlow.Runtime.Content",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
         "UniTask"
     ],

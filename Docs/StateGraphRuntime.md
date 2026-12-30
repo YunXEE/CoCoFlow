@@ -32,7 +32,7 @@ objects are ordinary C# objects, not components or extra Inspector assets.
 
 ### Migrating a 0.4.10 scene
 
-The Unity component is `CoCoFlow.Runtime.StateGraph.StateGraphHost`. Its script
+The Unity component is `CoCoFlow.StateGraph.StateGraphHost`. Its script
 and the `StateGraphAsset` script retain their original Unity GUIDs. The
 0.4.12 contracts remove old type and field aliases. Recompile, check Logic
 identities and source order, and rebind `actorContextBinding` as `hostContextBinding`.

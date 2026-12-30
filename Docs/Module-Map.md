@@ -254,7 +254,7 @@ final `BuildPlayerOptions.scenes`, including explicit scripted builds and Build
 Profiles. Addressables Scenes are resolved by their backend and do not need to
 appear in the Player scene list.
 
-The base Map assembly supplies Content, GameObject, Collider, Renderer,
+The default Map catalog supplies Content, GameObject, Collider, Renderer,
 Animator, Particle, and Behaviour participants. A project can register its own
 participant and mode implementations without receiving Content release
 authority.
@@ -273,7 +273,7 @@ Scene asset path; otherwise the complete Binding compilation fails.
 `DefaultRegionCatalogProvider` contains only the seven base participants.
 Pool integration is opt-in: a project catalog provider explicitly calls
 `RegionBuiltInPoolCatalog.TryRegister(catalog, poolBinding, out diagnostic)`
-from `CoCoFlow.Runtime.Modules.Map.Pooling`, where `poolBinding` owns the
+from `CoCoFlow.Map`, where `poolBinding` owns the
 project-specific `PoolRuntime`, candidate-Scope, Profile lookup, and committed
 Scope publication seams.
 

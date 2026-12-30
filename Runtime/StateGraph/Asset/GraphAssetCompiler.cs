@@ -1,9 +1,8 @@
 using System.Threading;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 using System;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>在主线程冻结图资产配置，按内容指纹复用编译结果。</summary>
     internal sealed class GraphAssetCompiler

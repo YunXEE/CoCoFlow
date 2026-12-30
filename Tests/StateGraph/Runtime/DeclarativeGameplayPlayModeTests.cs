@@ -5,11 +5,8 @@ using System.Linq;
 using System.Reflection;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Camera;
 using CoCoFlow.Camera;
 using CoCoFlow.Locomotion;
-using CoCoFlow.Runtime.Modules.Locomotion;
 using CoCoFlow.Tests.GameplayBinding;
 using NUnit.Framework;
 using Unity.Cinemachine;
@@ -238,7 +235,10 @@ namespace CoCoFlow.Tests.StateGraph
             var locomotion = typeof(LocomotionOperator).Assembly;
             var explicitCamera = HostBindingProvider.Build(new[]
                 { gameplay, damage, locomotion, typeof(CameraOperator).Assembly });
-            var discovered = HostBindingProvider.Build(new[] { gameplay, damage, locomotion });
+            var discovered = HostBindingProvider.Build(new[] { gameplay, damage });
+            Assert.That(HostBindingProvider.IsProjectAssembly("CoCoFlow.Gameplay"), Is.True);
+            Assert.That(HostBindingProvider.IsProjectAssembly(locomotion.GetName().Name), Is.False);
+            Assert.That(locomotion, Is.SameAs(typeof(CameraOperator).Assembly));
 
             Assert.AreEqual(explicitCamera.Catalog.Fingerprint, discovered.Catalog.Fingerprint);
         }

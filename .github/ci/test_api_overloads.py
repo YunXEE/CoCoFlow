@@ -19,7 +19,7 @@ class OverloadTests(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
         self.sources = overloads.inventory(overloads.ROOT)
-        self.name = "CoCoFlow.Runtime.Pooling"
+        self.name = "CoCoFlow.Runtime"
         self.dll = b"analyzer"
         self.tool = overloads.config()
         self.inputs = dict(sha="sha", tree="tree", unity="6000.3", assemblies={})

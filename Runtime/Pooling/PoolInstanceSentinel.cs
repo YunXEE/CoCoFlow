@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     [DisallowMultipleComponent]
     internal sealed class PoolInstanceSentinel : MonoBehaviour

@@ -2,9 +2,9 @@
 using System.Reflection;
 using UnityEditor;
 using UnityEngine;
-using CoCoFlow.Runtime.Modules.UI;
+using CoCoFlow.UI;
 
-namespace CoCoFlow.Editor.Modules.UI
+namespace CoCoFlow.Editor.UI
 {
     public class UIStateMonitor : EditorWindow
     {

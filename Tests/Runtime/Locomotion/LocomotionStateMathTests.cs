@@ -2,7 +2,6 @@ using System;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
 using CoCoFlow.Locomotion;
-using CoCoFlow.Runtime.Modules.Locomotion;
 using NUnit.Framework;
 using UnityEngine;
 

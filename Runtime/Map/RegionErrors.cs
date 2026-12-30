@@ -1,6 +1,6 @@
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     internal static class RegionErrors
     {

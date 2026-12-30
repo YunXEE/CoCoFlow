@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     [Serializable]
     public sealed class RegionParticipantSlotBinding

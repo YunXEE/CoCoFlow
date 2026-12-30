@@ -1,7 +1,7 @@
 using System;
 using UnityEngine.Pool;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     internal sealed class UnityObjectPoolAdapter : IDisposable
     {

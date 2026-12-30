@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using CoCoFlow.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
 
 namespace CoCoFlow.Editor.StateGraph
 {

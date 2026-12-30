@@ -13,12 +13,7 @@ import api_overloads
 import check_stateflow_api
 
 HERE = Path(__file__).resolve().parent
-MODULES = {
-    "Shared": ("CoCoFlow.Core",),
-    "Camera": ("CoCoFlow.Runtime.Camera",),
-    "Core": ("CoCoFlow.Editor.Core",),
-    "StateGraph": ("CoCoFlow.Runtime.StateGraph", "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata"),
-}
+MODULES = {"Shared": ("CoCoFlow.Core", "CoCoFlow.Runtime", "CoCoFlow.Editor")}
 
 
 def git(*args):

@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.Camera;
 using Unity.Cinemachine;
 using UnityEngine;
 
 // CameraDirector 按优先级从可用机位中选出当前虚拟相机，同分时后注册的机位优先。CinemachineBrain 负责最终出画。
 // CameraOperator 通过它应用机位请求、记录输出相机的位姿，并在读档时恢复机位和调度状态。
-namespace CoCoFlow.Runtime.Camera
+namespace CoCoFlow.Camera
 {
     public sealed class CameraDirector : MonoBehaviour, ICameraDirector
     {

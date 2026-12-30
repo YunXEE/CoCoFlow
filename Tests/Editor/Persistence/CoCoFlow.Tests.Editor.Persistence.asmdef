@@ -2,8 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.Persistence",
     "rootNamespace": "CoCoFlow.Tests.Editor.Persistence",
     "references": [
-        "CoCoFlow.Runtime.Modules.Persistence",
-        "CoCoFlow.Editor.Modules.Persistence",
+        "CoCoFlow.Runtime",
+        "CoCoFlow.Editor",
         "CoCoFlow.Tests.Runtime.Persistence"
     ],
     "includePlatforms": ["Editor"],

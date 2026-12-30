@@ -1,7 +1,5 @@
-using CoCoFlow.Runtime.Modules.Persistence.Container;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Core
+namespace CoCoFlow.Persistence
 {
     public static class PersistenceSession
     {

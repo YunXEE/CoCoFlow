@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>在发布实例前准备图、接线、事务和历史，并在失败时释放已取得的资源。</summary>
     internal sealed class HostStartup

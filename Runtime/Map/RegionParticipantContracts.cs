@@ -4,7 +4,7 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     public enum RegionParticipantCleanupReason
     {
@@ -55,7 +55,7 @@ namespace CoCoFlow.Runtime.Modules.Map
 
     internal interface IRegionContentMonitorSource
     {
-        CoCoFlow.Runtime.Content.ContentId ContentId { get; }
+        CoCoFlow.Content.ContentId ContentId { get; }
         long ContentScopeSequence { get; }
         long ContentLeaseSequence { get; }
     }

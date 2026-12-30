@@ -1,4 +1,3 @@
-using CoCoFlow.Input;
 using System;
 using System.Collections.Generic;
 using CoCoFlow.StateGraph;
@@ -6,11 +5,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(
-    "CoCoFlow.Tests.Runtime.Input")]
-
 // 输入系统的回调在此收集动作变化。InputIntent 按游标读取并为每次成功步进保留变更顺序。
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     /// <summary>收集 Input System 的动作变化与当前值，供玩法组件及 Host 按各自游标读取。</summary>
     [DefaultExecutionOrder(-100)]

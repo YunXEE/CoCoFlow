@@ -1,10 +1,9 @@
 using System.IO;
-using CoCoFlow.Runtime.Modules.Persistence;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
+using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Persistence
+namespace CoCoFlow.Editor.Persistence
 {
     public sealed class PersistenceSaveEditor : EditorWindow
     {

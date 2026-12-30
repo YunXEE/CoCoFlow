@@ -433,27 +433,10 @@ namespace CoCoFlow.Editor.Core
             status.AssemblyStates["UniTask.DOTween"] = IsAssemblyInstalled("UniTask.DOTween");
             status.AssemblyStates[CoCoFlowUtility.CinemachineAssemblyName] = status.CinemachineInstalled;
             status.AssemblyStates["Unity.Addressables"] = status.AddressablesInstalled;
-            status.AssemblyStates["CoCoFlow.Runtime.Content"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Content");
-            status.AssemblyStates["CoCoFlow.Runtime.Content.Addressables"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Content.Addressables");
-            status.AssemblyStates["CoCoFlow.Runtime.Pooling"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Pooling");
-            status.AssemblyStates["CoCoFlow.Runtime.StateGraph"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.StateGraph");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Map"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Map");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Map.Pooling"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Map.Pooling");
+            status.AssemblyStates["CoCoFlow.Runtime"] = IsAssemblyInstalled("CoCoFlow.Runtime");
             status.AssemblyStates["Unity.InputSystem"] = IsAssemblyInstalled("Unity.InputSystem");
             status.AssemblyStates["Unity.Localization"] =
                 IsAssemblyInstalled("Unity.Localization");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Input.UI"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Input.UI");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Localization"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Localization");
-            status.AssemblyStates["CoCoFlow.Runtime.Modules.Localization.UI"] =
-                IsAssemblyInstalled("CoCoFlow.Runtime.Modules.Localization.UI");
             status.AssemblyStates["Unity.Mathematics"] = IsAssemblyInstalled("Unity.Mathematics");
             status.AssemblyStates["Unity.TextMeshPro"] = IsAssemblyInstalled("Unity.TextMeshPro");
             status.AssemblyStates["DOTween"] = status.DotweenInstalled;

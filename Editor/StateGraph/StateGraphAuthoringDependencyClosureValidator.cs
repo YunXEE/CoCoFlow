@@ -20,13 +20,12 @@ namespace CoCoFlow.Editor.StateGraph
 
         private static readonly string[] ForbiddenExactAssemblies =
         {
-            "CoCoFlow.Runtime.StateGraph"
+            "CoCoFlow.Runtime",
+            "CoCoFlow.Editor"
         };
 
         private static readonly string[] ForbiddenAssemblyPrefixes =
         {
-            "CoCoFlow.Editor",
-            "CoCoFlow.Runtime.Modules",
             "UnityEditor",
             "UnityEngine",
             "Unity."

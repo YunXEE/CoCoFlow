@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Editor.Core;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;

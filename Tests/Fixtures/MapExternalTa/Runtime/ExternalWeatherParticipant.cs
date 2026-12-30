@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using CoCoFlow.Core;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 

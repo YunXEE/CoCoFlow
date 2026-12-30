@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     internal static class PersistenceDataTypeRegistry
     {

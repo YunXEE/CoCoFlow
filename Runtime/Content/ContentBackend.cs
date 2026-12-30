@@ -3,7 +3,7 @@ using System.Threading;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     public readonly struct ContentBackendRequest
     {

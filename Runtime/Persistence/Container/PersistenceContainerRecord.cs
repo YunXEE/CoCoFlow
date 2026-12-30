@@ -2,7 +2,7 @@ using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     [Serializable]
     public sealed class PersistenceContainerRecord

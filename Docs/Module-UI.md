@@ -70,8 +70,8 @@ the panel stack. `UIWidgetContainer` provides deterministic row, column, and
 grid placement plus an Editor preview; its Dynamic mode reserves layout slots
 but does not create a virtualized data source.
 
-Localization UI and Input prompt integrations live in separate
-assemblies. They extend the widget surface without changing panel navigation or
+Localization UI and Input prompts ship in `CoCoFlow.Runtime`.
+They extend the widget surface without changing panel navigation or
 ownership.
 
 ## Efficiency boundaries

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     [Serializable, JsonConverter(typeof(PersistenceContainerSectionJsonConverter))]
     public sealed class PersistenceContainerSection

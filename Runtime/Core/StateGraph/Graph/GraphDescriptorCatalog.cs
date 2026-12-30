@@ -1211,16 +1211,15 @@ namespace CoCoFlow.StateGraph
     {
         private static readonly string[] ForbiddenExactNames =
         {
-            "CoCoFlow.Runtime.StateGraph"
+            "CoCoFlow.Runtime",
+            "CoCoFlow.Editor"
         };
 
         private static readonly string[] ForbiddenPrefixes =
         {
             "Unity.",
             "UnityEngine",
-            "UnityEditor",
-            "CoCoFlow.Editor",
-            "CoCoFlow.Runtime.Modules"
+            "UnityEditor"
         };
 
         public static bool TryValidate(Type[] types, out CoCoDiagnostic diagnostic)

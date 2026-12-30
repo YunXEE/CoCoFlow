@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CoCoFlow.Runtime.Modules.Persistence;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
+using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Persistence
+namespace CoCoFlow.Editor.Persistence
 {
     [CustomEditor(typeof(PersistenceContainerHost))]
     public sealed class PersistenceContainerHostEditor : UnityEditor.Editor

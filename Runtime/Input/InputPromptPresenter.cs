@@ -1,9 +1,9 @@
-using CoCoFlow.Runtime.Modules.Localization.UI;
+using CoCoFlow.Localization;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-namespace CoCoFlow.Runtime.Modules.Input.UI
+namespace CoCoFlow.Input
 {
     [DisallowMultipleComponent]
     public sealed class InputPromptPresenter : MonoBehaviour

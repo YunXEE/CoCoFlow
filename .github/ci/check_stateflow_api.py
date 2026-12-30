@@ -42,7 +42,7 @@ DENIED = (
     ("default(ContextFrameArena).TryPrepare(default, default, out _, out _)", "CS1061", "TryPrepare"),
     ("default(FinalizedContextCommit).CommitNoFailUnchecked()", "CS1061", "CommitNoFailUnchecked"),
 )
-HOST_REFERENCES = ("CoCoFlow.Core", "CoCoFlow.Runtime.StateGraph")
+HOST_REFERENCES = ("CoCoFlow.Core", "CoCoFlow.Runtime")
 GAME_REFERENCES = ("CoCoFlow.Core",)
 
 
@@ -57,7 +57,7 @@ def check_sources(package):
     for folder in ("State", "Graph", "Instance", "Temporal"):
         if not (runtime / "Core/StateGraph" / folder).is_dir() or (runtime / "StateGraph" / folder).exists():
             raise ValueError(f"Expected Core/StateGraph/{folder}")
-    for folder, namespace in (("Core/StateGraph", "CoCoFlow.StateGraph"), ("StateGraph", "CoCoFlow.Runtime.StateGraph")):
+    for folder, namespace in (("Core/StateGraph", "CoCoFlow.StateGraph"), ("StateGraph", "CoCoFlow.StateGraph")):
         for path in (runtime / folder).rglob("*.cs"):
             declared = re.findall(r"^\s*namespace\s+([\w.]+)", path.read_text(encoding="utf-8-sig"), re.M)
             if any(name != namespace for name in declared):
@@ -73,7 +73,7 @@ def probes():
     for symbol in ("CameraIntentData", "CameraOperationSection"):
         yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Runtime.Camera.Contracts.{symbol})", "CS0234", "Runtime"
         yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Camera.{symbol})", "CS0234", symbol
-    imports = "using CoCoFlow.StateGraph;\nusing CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Input;"
+    imports = "using CoCoFlow.StateGraph;\nusing CoCoFlow.Input;"
     for expr, code, symbol in DENIED:
         yield CONSUMER, imports, expr, code, symbol
     direct = "must directly inherit IOperation<Continuous> or IOperation<Discrete>"

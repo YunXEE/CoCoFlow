@@ -3,7 +3,7 @@
     "rootNamespace": "CoCoFlow.Fixtures.ExternalMapTa",
     "references": [
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Modules.Map",
+        "CoCoFlow.Runtime",
         "UniTask"
     ],
     "includePlatforms": [],

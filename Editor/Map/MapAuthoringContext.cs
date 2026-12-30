@@ -1,10 +1,10 @@
 using System;
 using CoCoFlow.Core;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     /// <summary>
     /// Explicit Editor-only provider seam used by authoring and Player build validation.

@@ -2,9 +2,8 @@
     "name": "CoCoFlow.Tests.Runtime.Persistence",
     "rootNamespace": "CoCoFlow.Tests.Runtime.Persistence",
     "references": [
-        "CoCoFlow.Runtime.Modules.Persistence",
-        "CoCoFlow.Core",
-        "CoCoFlow.Runtime.StateGraph"
+        "CoCoFlow.Runtime",
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

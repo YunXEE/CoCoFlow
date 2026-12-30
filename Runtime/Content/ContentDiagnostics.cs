@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     public enum ContentEntryState
     {

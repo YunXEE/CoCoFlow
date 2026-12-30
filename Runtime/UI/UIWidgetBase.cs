@@ -1,6 +1,6 @@
 ﻿using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     [RequireComponent(typeof(CanvasGroup))]
     public abstract class UIWidgetBase : MonoBehaviour

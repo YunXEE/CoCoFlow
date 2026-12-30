@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     public readonly struct RegionCompiledSceneReference :
         IEquatable<RegionCompiledSceneReference>

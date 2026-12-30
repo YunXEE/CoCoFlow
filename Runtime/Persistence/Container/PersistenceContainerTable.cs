@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     internal sealed class PersistenceContainerTable
     {

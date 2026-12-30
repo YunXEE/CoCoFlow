@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     public enum ContentKind
     {

@@ -73,8 +73,8 @@ and an optional glyph. `InputGlyphCatalog` resolves an exact device layout
 first and then compatible base layouts. When no glyph exists, presentation
 falls back to the binding display string.
 
-`InputPromptPresenter` lives in the Input UI assembly and renders that
-snapshot; prompt presentation does not become gameplay authority.
+`CoCoFlow.Input.InputPromptPresenter` in `CoCoFlow.Runtime` renders that
+snapshot. The presenter owns no gameplay decisions.
 
 ## Boundaries
 

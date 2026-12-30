@@ -3,7 +3,7 @@
     "rootNamespace": "CoCoFlow.Tests.Editor.Input",
     "references": [
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Modules.Input",
+        "CoCoFlow.Runtime",
         "Unity.InputSystem"
     ],
     "includePlatforms": [

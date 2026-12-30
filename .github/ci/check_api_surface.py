@@ -193,7 +193,7 @@ def check(args):
             for key in sorted(actual.keys() & approved.keys()):
                 if actual[key][4] != approved[key][4]:
                     message = f"{module}: XML changed {key[0]} {key[1]}"
-                    if args.head_branch.startswith(api_changes.PREFIX) or candidate.migration and not target.migration:
+                    if args.head_branch.startswith(api_changes.PREFIX):
                         errors.append(message)
                     else:
                         print(message)

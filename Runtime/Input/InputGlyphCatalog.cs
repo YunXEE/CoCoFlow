@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     [CreateAssetMenu(
         fileName = "InputGlyphCatalog",

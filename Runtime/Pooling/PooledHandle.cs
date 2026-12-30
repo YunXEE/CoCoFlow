@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     public readonly struct PooledHandle :
         IDisposable,
