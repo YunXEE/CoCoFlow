@@ -67,7 +67,7 @@ class OverloadTests(unittest.TestCase):
 
     def test_inventory_uses_asmref_not_just_directory_name(self):
         contracts = self.sources["CoCoFlow.Runtime.StateGraph.Contracts"]
-        self.assertTrue(any(path.startswith("Runtime/StateGraph/Instance/") for path in contracts))
+        self.assertTrue(any(path.startswith("Runtime/StateGraph/Contracts/Instance/") for path in contracts))
         self.assertIn("Runtime/Pooling/PoolScope.cs", self.sources[self.name])
         for folder in ("Runtime", "Editor"):
             path = self.root / folder / "Test.asmdef"
