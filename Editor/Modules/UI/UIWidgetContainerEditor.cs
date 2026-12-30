@@ -19,15 +19,15 @@ namespace CoCoFlow.Editor.Modules.UI
 
         private void OnEnable()
         {
-            modeProp = serializedObject.FindProperty("_mode");
-            placeholderCountProp = serializedObject.FindProperty("_placeholderCount");
-            managedItemsProp = serializedObject.FindProperty("_managedItems");
-            layoutTypeProp = serializedObject.FindProperty("_layoutType");
-            anchorProp = serializedObject.FindProperty("_anchor");
-            spacingProp = serializedObject.FindProperty("_spacing");
-            cellSizeProp = serializedObject.FindProperty("_cellSize");
-            gridColumnsProp = serializedObject.FindProperty("_gridColumns");
-            showPreviewProp = serializedObject.FindProperty("_showPreview");
+            modeProp = serializedObject.FindProperty("mode");
+            placeholderCountProp = serializedObject.FindProperty("placeholderCount");
+            managedItemsProp = serializedObject.FindProperty("managedItems");
+            layoutTypeProp = serializedObject.FindProperty("layoutType");
+            anchorProp = serializedObject.FindProperty("anchor");
+            spacingProp = serializedObject.FindProperty("spacing");
+            cellSizeProp = serializedObject.FindProperty("cellSize");
+            gridColumnsProp = serializedObject.FindProperty("gridColumns");
+            showPreviewProp = serializedObject.FindProperty("showPreview");
         }
 
         public override void OnInspectorGUI()
