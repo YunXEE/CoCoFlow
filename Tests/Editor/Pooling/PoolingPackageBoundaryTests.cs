@@ -59,21 +59,11 @@ namespace CoCoFlow.Runtime.Pooling.Tests
         }
 
         [Test]
-        public void PackageDoesNotDeclareAddressablesAsRequiredDependency()
+        public void PackageRequiresAddressablesEvenForDirectContent()
         {
-            string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
-            string packageJson = File.ReadAllText(Path.Combine(packagePath, "package.json"));
-            var manifest = JsonUtility.FromJson<PackageManifest>(packageJson);
-
-            Assert.That(manifest, Is.Not.Null);
-            Assert.That(
-                manifest.dependencies == null ||
-                manifest.dependencies.All(dependency =>
-                    dependency.IndexOf(
-                        "com.unity.addressables",
-                        StringComparison.OrdinalIgnoreCase) < 0),
-                Is.True);
-            StringAssert.DoesNotContain("\"com.unity.addressables\"", packageJson);
+            var package = PackageInfo.FindForAssembly(typeof(PoolId).Assembly);
+            var dependency = package.dependencies.Single(item => item.name == "com.unity.addressables");
+            Assert.That(dependency.version, Is.EqualTo("2.9.1"));
         }
 
         [Test]
@@ -120,12 +110,6 @@ namespace CoCoFlow.Runtime.Pooling.Tests
         private sealed class AssemblyDefinition
         {
             public string[] references;
-        }
-
-        [Serializable]
-        private sealed class PackageManifest
-        {
-            public string[] dependencies;
         }
     }
 }

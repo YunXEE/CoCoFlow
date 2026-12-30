@@ -80,8 +80,8 @@ https://github.com/YunXEE/CoCoFlow.git#v0.4.12
 }
 ```
 
-通过 **CoCoFlow > Utility Panel**（CoCoFlow Utility 窗口）检查可选集成依赖和项目设置。
-部分集成程序集只有在外部包和对应 support define 存在时才会编译，详见
+导入 CoCoFlow 0.4.13 前，先安装 UniTask、DOTween 及其 Modules，启用 `DOTWEEN` 和 `UNITASK_DOTWEEN_SUPPORT`。
+即使只使用 Direct，UPM 也会安装 uGUI 和 Addressables。编译后可用 **CoCoFlow > Utility Panel** 检查依赖。版本要求见
 [依赖矩阵](Docs/DependencyMatrix.md)。
 
 ## 文档

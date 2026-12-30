@@ -259,7 +259,7 @@ Animator, Particle, and Behaviour participants. A project can register its own
 participant and mode implementations without receiving Content release
 authority.
 
-Addressables installation only supplies Content's optional loading backend.
+Addressables is required for installation. Map accesses it through Content.
 Map intentionally does not guess an address-to-Scene mapping. A project using
 Addressable Region bindings must provide an
 `IRegionAddressableSceneResolver` component on `MapHost` for Player/runtime

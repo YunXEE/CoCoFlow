@@ -55,44 +55,18 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
 
-        [Test]
-        public void RuleCoreRejectsWrongUniTaskVersionDefinesTriple()
+        [TestCase("COCOFLOW_UNITASK_SUPPORT")]
+        [TestCase("COCOFLOW_DOTWEEN_SUPPORT")]
+        [TestCase("DOTWEEN")]
+        [TestCase("UNITASK_DOTWEEN_SUPPORT")]
+        [TestCase("COCOFLOW_ADDRESSABLES_2_9_OR_NEWER")]
+        [TestCase("UNITY_INCLUDE_TESTS || !COCOFLOW_UNITASK_SUPPORT")]
+        public void RuleCoreRejectsModuleGates(string constraint)
         {
-            string wrongPackage = CreateAsmdefJson(
-                references: "\"UniTask\"",
-                constraints: "\"COCOFLOW_UNITASK_SUPPORT\"",
-                versionDefines: "{\"name\":\"com.cysharp.unitask.typo\",\"expression\":\"[2.5.11,3.0.0)\",\"define\":\"COCOFLOW_UNITASK_SUPPORT\"}");
-            List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(wrongPackage, "Runtime/X/Y.asmdef"),
-                null);
-            Assert.IsNotEmpty(errors);
-            Assert.IsTrue(errors.Any(e => e.Contains("com.cysharp.unitask")), "Wrong package name must be rejected.");
-        }
-
-        [Test]
-        public void RuleCoreRejectsWrongUniTaskRange()
-        {
-            string wrongRange = CreateAsmdefJson(
-                references: "\"UniTask\"",
-                constraints: "\"COCOFLOW_UNITASK_SUPPORT\"",
-                versionDefines: "{\"name\":\"com.cysharp.unitask\",\"expression\":\"[0.0.1,9.0.0)\",\"define\":\"COCOFLOW_UNITASK_SUPPORT\"}");
-            List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(wrongRange, "Runtime/X/Y.asmdef"),
-                null);
-            Assert.IsTrue(errors.Any(e => e.Contains("[2.5.11,3.0.0)")), "Wrong expression range must be rejected.");
-        }
-
-        [Test]
-        public void RuleCoreRejectsWrongUniTaskDefineName()
-        {
-            string wrongDefine = CreateAsmdefJson(
-                references: "\"UniTask\"",
-                constraints: "\"COCOFLOW_UNITASK_SUPPORT\"",
-                versionDefines: "{\"name\":\"com.cysharp.unitask\",\"expression\":\"[2.5.11,3.0.0)\",\"define\":\"COCOFLOW_UNITASK_WRONG\"}");
-            List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(wrongDefine, "Runtime/X/Y.asmdef"),
-                null);
-            Assert.IsTrue(errors.Any(e => e.Contains("COCOFLOW_UNITASK_SUPPORT")), "Wrong define name must be rejected.");
+            string json = CreateAsmdefJson(references: "\"UniTask\"", constraints: $"\"{constraint}\"", versionDefines: "");
+            var errors = DependencyAsmdefRules.CollectViolations(
+                DependencyAsmdefRules.Parse(json, "Runtime/X/Y.asmdef"), null);
+            Assert.IsTrue(errors.Any(e => e.Contains("module gate")));
         }
 
         [Test]
@@ -111,14 +85,11 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void RuleCoreRejectsUniTaskReferenceWithoutConstraintOrVersionDefines()
+        public void RuleCoreAcceptsUnconditionalUniTaskReference()
         {
             string bare = CreateAsmdefJson(references: "\"UniTask\"", constraints: "", versionDefines: "");
-            List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(bare, "Runtime/X/Y.asmdef"),
-                null);
-            Assert.IsTrue(errors.Any(e => e.Contains("COCOFLOW_UNITASK_SUPPORT")), "UniTask reference without the constraint must be rejected.");
-            Assert.IsTrue(errors.Any(e => e.Contains("[2.5.11,3.0.0)")), "UniTask reference without versionDefines must be rejected.");
+            Assert.IsEmpty(DependencyAsmdefRules.CollectViolations(
+                DependencyAsmdefRules.Parse(bare, "Runtime/X/Y.asmdef"), null));
         }
 
         [Test]
@@ -146,7 +117,7 @@ namespace CoCoFlow.Tests.StateGraph
         }
 
         [Test]
-        public void RuleCoreRejectsBackendTripleOnTransitiveResourceManagerReference()
+        public void RuleCoreRejectsAddressablesVersionGateOnResourceManager()
         {
             string transitiveWithTriple = CreateAsmdefJson(
                 name: "CoCoFlow.Runtime.Modules.Localization.UI",
@@ -156,7 +127,7 @@ namespace CoCoFlow.Tests.StateGraph
             List<string> errors = DependencyAsmdefRules.CollectViolations(
                 DependencyAsmdefRules.Parse(transitiveWithTriple, "Runtime/Localization/UI/Y.asmdef"),
                 null);
-            Assert.IsTrue(errors.Any(e => e.Contains("transitive")), "Transitive ResourceManager references must not masquerade as optional-backend version locks.");
+            Assert.IsTrue(errors.Any(e => e.Contains("COCOFLOW_ADDRESSABLES_2_9_OR_NEWER")));
         }
 
         [Test]
@@ -183,16 +154,20 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(errors.Any(e => e.Contains("explicitly")), "Explicit testrunner references on test asmdefs must be rejected.");
         }
 
-        [Test]
-        public void RuleCoreRejectsAddressablesHardDependencyInPackageJson()
+        [TestCase("com.unity.addressables", null)]
+        [TestCase("com.unity.addressables", "1.25.0")]
+        [TestCase("com.unity.ugui", null)]
+        [TestCase("com.unity.ugui", "1.0.0")]
+        [TestCase("com.cysharp.unitask", "2.5.11")]
+        public void RuleCoreRejectsInvalidPackageDependencies(string name, string version)
         {
-            var pkg = new DependencyAsmdefRules.PackageJsonInfo
-            {
-                RawText = "{\"dependencies\":{\"com.unity.addressables\":\"2.9.1\"}}",
-                Dependencies = new Dictionary<string, string> { { "com.unity.addressables", "2.9.1" } },
-            };
-            List<string> errors = DependencyAsmdefRules.CollectPackageJsonViolations(pkg);
-            Assert.IsTrue(errors.Any(e => e.Contains("com.unity.addressables")), "package.json must not hard-depend on Addressables.");
+            var pkg = new DependencyAsmdefRules.PackageJsonInfo();
+            pkg.Dependencies["com.unity.addressables"] = "2.9.1";
+            pkg.Dependencies["com.unity.ugui"] = "2.0.0";
+            if (version == null) pkg.Dependencies.Remove(name);
+            else pkg.Dependencies[name] = version;
+            var errors = DependencyAsmdefRules.CollectPackageJsonViolations(pkg);
+            Assert.IsTrue(errors.Any(e => e.Contains(name)));
         }
 
         private static string CreateAsmdefJson(string references, string constraints, string versionDefines, string name = "X")
@@ -366,16 +341,8 @@ namespace CoCoFlow.Tests.StateGraph
 
     internal static class DependencyAsmdefRules
     {
-        internal const string UniTaskAssembly = "UniTask";
-        internal const string UniTaskDefine = "COCOFLOW_UNITASK_SUPPORT";
         internal const string UniTaskPackage = "com.cysharp.unitask";
-        internal const string UniTaskRange = "[2.5.11,3.0.0)";
-
-        internal const string DotweenDefine = "COCOFLOW_DOTWEEN_SUPPORT";
-
-        internal const string AddressablesDefine = "COCOFLOW_ADDRESSABLES_2_9_OR_NEWER";
         internal const string AddressablesPackage = "com.unity.addressables";
-        internal const string AddressablesRange = "[2.9.1,3.0.0)";
 
         internal sealed class AsmdefInfo
         {
@@ -390,7 +357,6 @@ namespace CoCoFlow.Tests.StateGraph
 
         internal sealed class PackageJsonInfo
         {
-            internal string RawText = string.Empty;
             internal Dictionary<string, string> Dependencies = new Dictionary<string, string>();
         }
 
@@ -467,8 +433,7 @@ namespace CoCoFlow.Tests.StateGraph
             if (!File.Exists(path))
                 return result;
 
-            result.RawText = File.ReadAllText(path);
-            var root = MiniJson.Parse(result.RawText) as Dictionary<string, object>;
+            var root = MiniJson.Parse(File.ReadAllText(path)) as Dictionary<string, object>;
             if (root != null && root.TryGetValue("dependencies", out object deps) && deps is Dictionary<string, object> dict)
             {
                 foreach (KeyValuePair<string, object> pair in dict)
@@ -488,39 +453,19 @@ namespace CoCoFlow.Tests.StateGraph
                     errors.Add(info.RelativePath + ": duplicate versionDefines entries for define " + group.Key + ".");
             }
 
-            if (info.References.Contains(UniTaskAssembly))
+            foreach (string constraint in info.DefineConstraints)
             {
-                if (!info.DefineConstraints.Contains(UniTaskDefine))
-                    errors.Add(info.RelativePath + ": references UniTask without defineConstraint " + UniTaskDefine + ".");
-
-                if (!HasExactTriple(info, UniTaskPackage, UniTaskRange, UniTaskDefine))
-                    errors.Add(info.RelativePath + ": references UniTask without exact versionDefines triple (" +
-                               UniTaskPackage + " / " + UniTaskRange + " / " + UniTaskDefine + ").");
+                if (constraint.Split(new[] { ' ', '|', '!' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Any(symbol => symbol.StartsWith("COCOFLOW_", StringComparison.Ordinal) ||
+                                   symbol == "DOTWEEN" || symbol == "UNITASK_DOTWEEN_SUPPORT"))
+                    errors.Add(info.RelativePath + ": unexpected module gate " + constraint);
             }
-
-            if (info.References.Contains("Unity.Addressables") || info.References.Contains("Unity.ResourceManager"))
+            foreach (var entry in info.VersionDefines)
             {
-                bool isOptionalAddressablesBackend =
-                    info.RelativePath.Contains("Content/Addressables/", StringComparison.Ordinal) ||
-                    info.RelativePath.Contains("Map/Addressables/", StringComparison.Ordinal) ||
-                    (info.Name != null && info.Name.Contains("Content.Addressables"));
-
-                if (isOptionalAddressablesBackend)
-                {
-                    if (!HasExactTriple(info, AddressablesPackage, AddressablesRange, AddressablesDefine))
-                        errors.Add(info.RelativePath + ": optional Addressables backend without exact versionDefines triple (" +
-                                   AddressablesPackage + " / " + AddressablesRange + " / " + AddressablesDefine + ").");
-                }
-                else if (HasAnyTripleFor(info, AddressablesDefine))
-                {
-                    errors.Add(info.RelativePath + ": transitive Addressables/ResourceManager reference must not carry the optional-backend versionDefines triple (existence is guaranteed by hard dependencies).");
-                }
-            }
-
-            if (info.References.Contains("DOTween") || info.References.Contains("DOTween.Modules"))
-            {
-                if (!info.DefineConstraints.Contains(DotweenDefine))
-                    errors.Add(info.RelativePath + ": references DOTween without defineConstraint " + DotweenDefine + ".");
+                var symbol = entry["define"];
+                if (entry["name"] == UniTaskPackage || entry["name"] == AddressablesPackage ||
+                    symbol?.StartsWith("COCOFLOW_", StringComparison.Ordinal) == true)
+                    errors.Add(info.RelativePath + ": unexpected version define " + symbol);
             }
 
             string zone = ZoneOf(info.RelativePath);
@@ -565,25 +510,13 @@ namespace CoCoFlow.Tests.StateGraph
         internal static List<string> CollectPackageJsonViolations(PackageJsonInfo packageJson)
         {
             var errors = new List<string>();
-            if (packageJson.Dependencies.ContainsKey(AddressablesPackage))
-                errors.Add("package.json hard-depends on " + AddressablesPackage + " (frozen contract: optional only).");
+            if (packageJson.Dependencies.GetValueOrDefault(AddressablesPackage) != "2.9.1")
+                errors.Add("package.json must declare " + AddressablesPackage + " 2.9.1.");
+            if (packageJson.Dependencies.GetValueOrDefault("com.unity.ugui") != "2.0.0")
+                errors.Add("package.json must declare com.unity.ugui 2.0.0.");
             if (packageJson.Dependencies.ContainsKey(UniTaskPackage))
-                errors.Add("package.json hard-depends on " + UniTaskPackage + " (optional only).");
+                errors.Add("Install " + UniTaskPackage + " before importing CoCoFlow.");
             return errors;
-        }
-
-        private static bool HasExactTriple(AsmdefInfo info, string package, string range, string define)
-        {
-            int matches = info.VersionDefines.Count(v =>
-                v.GetValueOrDefault("name") == package &&
-                v.GetValueOrDefault("expression") == range &&
-                v.GetValueOrDefault("define") == define);
-            return matches == 1;
-        }
-
-        private static bool HasAnyTripleFor(AsmdefInfo info, string define)
-        {
-            return info.VersionDefines.Any(v => v.GetValueOrDefault("define") == define);
         }
 
         private static string GetStringLength(Dictionary<string, object> root, string key)

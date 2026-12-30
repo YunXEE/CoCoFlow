@@ -14,10 +14,7 @@ namespace CoCoFlow.Tests.Editor.Core
         {
             ModuleView module = FindModule("Pooling");
 
-            Assert.That(module.RequiredSupportDefines, Is.EqualTo(new[]
-            {
-                "COCOFLOW_UNITASK_SUPPORT"
-            }));
+            Assert.That(module.RequiredSupportDefines, Is.Empty);
             Assert.That(module.RequiredAssemblies, Does.Contain("UniTask"));
             Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime.Content"));
             Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime.Pooling"));
@@ -33,7 +30,7 @@ namespace CoCoFlow.Tests.Editor.Core
             ModuleView map = FindModule("Map (Region Fidelity)");
             ModuleView pooling = FindModule("Map (Pooling)");
 
-            Assert.That(map.RequiredSupportDefines, Is.EqualTo(new[] { "COCOFLOW_UNITASK_SUPPORT" }));
+            Assert.That(map.RequiredSupportDefines, Is.Empty);
             Assert.That(pooling.RequiredSupportDefines, Is.EqualTo(map.RequiredSupportDefines));
             CollectionAssert.AreEquivalent(
                 new[] { "UniTask", "CoCoFlow.Runtime.Content", "CoCoFlow.Runtime.Modules.Map" },
@@ -63,8 +60,7 @@ namespace CoCoFlow.Tests.Editor.Core
 
             string[] uiDefines =
             {
-                "COCOFLOW_UNITASK_SUPPORT",
-                "COCOFLOW_DOTWEEN_SUPPORT",
+                "DOTWEEN",
                 "UNITASK_DOTWEEN_SUPPORT"
             };
             ModuleView localizationUi = FindModule("Localization (UI)");
@@ -88,23 +84,23 @@ namespace CoCoFlow.Tests.Editor.Core
         }
 
         [TestCase(false, false, false, false, "")]
-        [TestCase(false, true, false, false, "COCOFLOW_DOTWEEN_SUPPORT")]
-        [TestCase(false, true, true, false, "COCOFLOW_DOTWEEN_SUPPORT")]
-        [TestCase(true, false, false, false, "COCOFLOW_UNITASK_SUPPORT")]
-        [TestCase(true, false, true, true, "COCOFLOW_UNITASK_SUPPORT")]
+        [TestCase(false, true, false, false, "DOTWEEN")]
+        [TestCase(false, true, true, false, "DOTWEEN")]
+        [TestCase(true, false, false, false, "")]
+        [TestCase(true, false, true, true, "")]
         [TestCase(
             true,
             true,
             true,
             false,
-            "COCOFLOW_UNITASK_SUPPORT;COCOFLOW_DOTWEEN_SUPPORT")]
+            "DOTWEEN")]
         [TestCase(
             true,
             true,
             true,
             true,
-            "COCOFLOW_UNITASK_SUPPORT;COCOFLOW_DOTWEEN_SUPPORT;UNITASK_DOTWEEN_SUPPORT")]
-        public void SupportDefinesRequireTheirExactOptionalDependencies(
+            "DOTWEEN;UNITASK_DOTWEEN_SUPPORT")]
+        public void SupportDefinesRequireTheirThirdPartyDependencies(
             bool uniTaskAvailable,
             bool dotweenAvailable,
             bool dotweenModulesAvailable,

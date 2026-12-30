@@ -9,13 +9,15 @@
 | Package | Version | Primary consumer |
 |---|---:|---|
 | `com.unity.inputsystem` | `1.18.0` | Input, Camera, UI |
-| `com.unity.localization` | `1.5.9` | Localization and optional Localization UI |
+| `com.unity.localization` | `1.5.9` | Localization and Localization UI |
+| `com.unity.addressables` | `2.9.1` | Content Addressables backend |
+| `com.unity.ugui` | `2.0.0` | UI and TextMeshPro |
 | `com.unity.cinemachine` | `3.1.6` | Camera |
 | `com.unity.mathematics` | `1.3.3` | No direct package consumer; resolved transitively via Cinemachine → Splines |
 | `com.unity.nuget.newtonsoft-json` | `3.2.2` | Persistence and Container commands |
 
-Unity Localization resolves Addressables transitively. CoCoFlow's optional
-Addressables Content backend compiles only when the resolved Addressables
+UPM installs Addressables even for Direct-only projects. Both backends compile.
+Choose a backend per resource and ensure the resolved Addressables
 version is in `[2.9.1,3.0.0)`.
 
 ## Core Engine assembly boundary
@@ -33,24 +35,26 @@ components, compilation and Unity lifecycle integration. The corresponding
 Editor directories are Core, StateGraph and StateGraphHost. PlayerMetadata stays
 in its own engine-free Editor assembly for isolated Player DLL inspection.
 
-## Optional integrations
+## Required integrations
 
 UniTask and DOTween are not entries in `package.json`.
 
-| Integration | Compile gate | Current Runtime consumers |
+| Integration | Setup before importing CoCoFlow | Current Runtime consumers |
 |---|---|---|
-| UniTask `[2.5.11,3.0.0)` | `COCOFLOW_UNITASK_SUPPORT` from asmdef `versionDefines` | Content, Map, Pooling, UI |
-| Addressables `[2.9.1,3.0.0)` | `COCOFLOW_ADDRESSABLES_2_9_OR_NEWER` plus UniTask support | Content Addressables backend |
-| DOTween unitypackage | `COCOFLOW_DOTWEEN_SUPPORT` plus `DOTween.Modules` assembly | UI and optional UI extensions |
-| UniTask.DOTween | `UNITASK_DOTWEEN_SUPPORT` plus UniTask/DOTween gates | UI and optional UI extensions |
+| UniTask `[2.5.11,3.0.0)` | Use `https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.11` in UPM | Content, Map, Pooling, UI |
+| DOTween | Import DOTween `1.3.045`, generate `DOTween.Modules` and enable `DOTWEEN` | UI and UI extensions |
+| UniTask.DOTween | Enable `UNITASK_DOTWEEN_SUPPORT` on each target and verify the integration assembly | UI and UI extensions |
 
 The CoCoFlow Utility panel can inspect these packages/assemblies and reconcile
-the manual support defines for the active build target. A stale manual define
-is not a supported way to bypass an asmdef version range.
+the manual support defines for the active build target. Missing assemblies may
+prevent the panel itself from compiling. Resolve missing dependencies first.
 
 ## Runtime module matrix
 
-| Runtime assembly | External assembly references | Compile constraints |
+All modules are included in a full installation. The last column lists the integrations each
+module needs, including those used through its dependencies.
+
+| Runtime assembly | External assembly references | Required integrations |
 |---|---|---|
 | `CoCoFlow.Runtime.Locomotion.Contracts` | none | none |
 | `CoCoFlow.Runtime.Modules.Locomotion` | none | none |

@@ -17,17 +17,8 @@
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "UNITY_INCLUDE_TESTS",
-        "COCOFLOW_UNITASK_SUPPORT",
-        "COCOFLOW_DOTWEEN_SUPPORT",
-        "UNITASK_DOTWEEN_SUPPORT"
+        "UNITY_INCLUDE_TESTS"
     ],
-    "versionDefines": [
-        {
-            "name": "com.cysharp.unitask",
-            "expression": "[2.5.11,3.0.0)",
-            "define": "COCOFLOW_UNITASK_SUPPORT"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

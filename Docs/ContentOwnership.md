@@ -55,11 +55,9 @@ The Direct backend is always registered by the Host:
   handle correlation API, so exact ownership is only guaranteed when Content is
   the sole authority for that path during its serialized load.
 
-The Addressables backend is an optional conditional assembly. It keeps raw
+The Addressables backend compiles alongside Direct. It keeps raw
 Addressables handles private and presents the same request/result/lease model as
-Direct. The package manifest does not force Addressables into Direct-only
-projects; the CoCoFlow Utility panel provides an explicit optional installation
-action.
+Direct. All projects install Addressables through the package manifest.
 The supported package range is `[2.9.1,3.0.0)`.
 
 ## Concurrency and failure
@@ -116,7 +114,7 @@ normally available in Editor/Development builds and disabled in Release builds.
   all idle, rented, and pending-destroy instances are terminal. Pooling owns
   the instances and issues generation-safe `PooledHandle` values. Content
   controls backend release.
-- Direct and optional Addressables Prefab Sources enter Pooling through the
+- Direct and Addressables Prefab Sources enter Pooling through the
   same Content request. Pooling never owns a raw Addressables handle.
 - A Pool runtime registers an internal shutdown dependency with its
   `ContentRuntime`. Content shutdown begins and awaits Pool's physical-instance

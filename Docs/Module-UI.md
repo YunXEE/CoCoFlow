@@ -70,7 +70,7 @@ the panel stack. `UIWidgetContainer` provides deterministic row, column, and
 grid placement plus an Editor preview; its Dynamic mode reserves layout slots
 but does not create a virtualized data source.
 
-Localization UI and Input prompt integrations live in separate optional
+Localization UI and Input prompt integrations live in separate
 assemblies. They extend the widget surface without changing panel navigation or
 ownership.
 
@@ -92,9 +92,9 @@ inserted into UI.
 
 ## Dependencies and boundaries
 
-The UI assembly is enabled only when its UniTask and DOTween support defines
-are present. It also integrates with Content, Input System, and TextMeshPro.
-Raw Addressables handles are not exposed by UI; optional Addressables sources
+UI requires UniTask, DOTween.Modules and UniTask.DOTween at import time.
+It also integrates with Content, Input System, and TextMeshPro.
+Content owns the raw Addressables handles. Addressables sources
 enter through `ContentReference`.
 
 “Mature” applies to the existing Runtime API and documented behavior. It does

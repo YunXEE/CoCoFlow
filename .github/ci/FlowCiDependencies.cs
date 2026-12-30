@@ -71,8 +71,19 @@ namespace CoCoFlow.CI
                     Is.True, "Required package was not resolved: " + name);
             foreach (string define in required.defines)
                 CollectionAssert.Contains(defines.Split(';'), define, "Missing support define: " + define);
-            CollectionAssert.DoesNotContain(defines.Split(';'), "COCOFLOW_UNITASK_SUPPORT",
-                "UPM UniTask must use versionDefines, not a copied manual define.");
+            foreach (string obsolete in new[] { "COCOFLOW_UNITASK_SUPPORT", "COCOFLOW_DOTWEEN_SUPPORT",
+                         "COCOFLOW_ADDRESSABLES_2_9_OR_NEWER" })
+                CollectionAssert.DoesNotContain(defines.Split(';'), obsolete);
+            foreach (var (name, minimum) in new[]
+                     {
+                         ("com.cysharp.unitask", new Version(2, 5, 11)),
+                         ("com.unity.addressables", new Version(2, 9, 1))
+                     })
+            {
+                string resolved = packages.Single(package => package.name == name).version;
+                Assert.That(Version.TryParse(resolved, out var version), Is.True, name + " " + resolved);
+                Assert.That(version, Is.GreaterThanOrEqualTo(minimum).And.LessThan(new Version(3, 0, 0)), name);
+            }
             Type dotween = Type.GetType("DG.Tweening.DOTween, DOTween");
             Assert.IsNotNull(dotween, "DOTween's runtime DLL must be available.");
             Assert.That(dotween.GetField("Version")?.GetValue(null),
