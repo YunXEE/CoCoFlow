@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.Map;
 using UnityEditor;
 using UnityEngine;

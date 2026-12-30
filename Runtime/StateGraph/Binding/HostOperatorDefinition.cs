@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 // 项目 Operator 在此声明消费的操作、可写结果。标准 Provider 把声明登记进图目录并绑定到 Host。
 namespace CoCoFlow.Runtime.StateGraph

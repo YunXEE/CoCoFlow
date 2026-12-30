@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.StateGraph

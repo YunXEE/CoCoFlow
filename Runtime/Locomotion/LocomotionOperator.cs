@@ -1,7 +1,8 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Locomotion.Contracts;
+using CoCoFlow.Locomotion;
 using UnityEngine;
 
 // Host 调用移动 Operator，把本步移动合同作用到角色控制器，并把可恢复的角色状态提交到 Context。

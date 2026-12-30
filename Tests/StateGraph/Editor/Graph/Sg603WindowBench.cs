@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
 using NUnit.Framework;
 using UnityEditor.UIElements;

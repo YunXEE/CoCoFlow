@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.Map;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;

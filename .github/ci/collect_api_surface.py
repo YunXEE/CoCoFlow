@@ -14,12 +14,10 @@ import check_stateflow_api
 
 HERE = Path(__file__).resolve().parent
 MODULES = {
-    "Camera": ("CoCoFlow.Runtime.Camera.Contracts", "CoCoFlow.Runtime.Camera"),
-    "Core": ("CoCoFlow.Runtime.Core", "CoCoFlow.Editor.Core"),
-    "StateGraph": (
-        "CoCoFlow.Runtime.StateGraph.Contracts", "CoCoFlow.Runtime.StateGraph",
-        "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata",
-    ),
+    "Shared": ("CoCoFlow.Core",),
+    "Camera": ("CoCoFlow.Runtime.Camera",),
+    "Core": ("CoCoFlow.Editor.Core",),
+    "StateGraph": ("CoCoFlow.Runtime.StateGraph", "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata"),
 }
 
 

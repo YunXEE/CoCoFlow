@@ -3,8 +3,7 @@
     "references": [
         "Unity.Mathematics",
         "CoCoFlow.Tests.GameplayBinding.Contracts",
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.StateGraph"
     ],
     "autoReferenced": false,

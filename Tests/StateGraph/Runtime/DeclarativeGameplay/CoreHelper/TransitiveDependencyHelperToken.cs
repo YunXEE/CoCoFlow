@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 namespace CoCoFlow.Tests.StateGraphTransitiveDependencyHelper
 {
     public readonly struct TransitiveDependencyHelperToken

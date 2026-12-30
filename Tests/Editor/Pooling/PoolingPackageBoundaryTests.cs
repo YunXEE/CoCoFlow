@@ -20,7 +20,7 @@ namespace CoCoFlow.Runtime.Pooling.Tests
             CollectionAssert.AreEquivalent(
                 new[]
                 {
-                    "CoCoFlow.Runtime.Core",
+                    "CoCoFlow.Core",
                     "CoCoFlow.Runtime.Content",
                     "UniTask"
                 },
@@ -45,12 +45,12 @@ namespace CoCoFlow.Runtime.Pooling.Tests
                 "Runtime/Map/Pooling/CoCoFlow.Runtime.Modules.Map.Pooling.asmdef");
 
             CollectionAssert.AreEquivalent(
-                new[] { "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.Content", "UniTask" },
+                new[] { "CoCoFlow.Core", "CoCoFlow.Runtime.Content", "UniTask" },
                 map.references);
             CollectionAssert.AreEquivalent(
                 new[]
                 {
-                    "CoCoFlow.Runtime.Core",
+                    "CoCoFlow.Core",
                     "CoCoFlow.Runtime.Modules.Map",
                     "CoCoFlow.Runtime.Pooling",
                     "UniTask"

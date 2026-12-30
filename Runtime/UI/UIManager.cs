@@ -4,7 +4,7 @@ using System.Threading;
 using CoCoFlow.Runtime.Content;
 using UnityEngine;
 using Cysharp.Threading.Tasks;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.Input;
 using UnityEngine.InputSystem;
 

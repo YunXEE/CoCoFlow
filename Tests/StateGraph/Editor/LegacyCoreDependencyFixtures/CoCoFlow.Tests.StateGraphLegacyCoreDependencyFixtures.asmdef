@@ -2,8 +2,7 @@
     "name": "CoCoFlow.Tests.StateGraphLegacyCoreDependencyFixtures",
     "rootNamespace": "CoCoFlow.Tests.StateGraphLegacyCoreDependencyFixtures",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [
         "Editor"

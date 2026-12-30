@@ -1,5 +1,5 @@
 ﻿using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
 namespace CoCoFlow.Editor.Core
 {

@@ -22,7 +22,7 @@ Intent 和 Operation 绑定现在可由接口自动生成。部分旧存档可�
 
 | 模块 | 状态 | 准确说明 |
 |---|---|---|
-| Core Engine | **成熟** | Core、StateGraph.Contracts 和 StateGraph；0.4 原生核心。 |
+| Core Engine | **成熟** | 纯玩法引用 CoCoFlow.Core，场景组件由 Unity 加载。 |
 | Camera | **成熟** | 起源于 0.3.9，当前 Rig、priority、mode API 可稳定使用。 |
 | Persistence | **成熟** | 起源于 0.3.9，现已支持 schema v2、Container 与 StateGraph ContextFrame 持久化。 |
 | UI | **成熟** | 起源于 0.3.9，Panel、Widget、Input、Content ownership API 可用且稳定，但不是高效能 UI 框架。 |

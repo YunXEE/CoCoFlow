@@ -1,5 +1,6 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
 
 namespace CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures

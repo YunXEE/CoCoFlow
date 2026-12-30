@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.Input;
 using NUnit.Framework;
 using UnityEngine;
@@ -38,6 +38,7 @@ namespace CoCoFlow.Tests.Runtime.Input
             };
             foreach (string retiredTypeName in retiredCoreInputTypes)
             {
+                Assert.IsNull(coreAssembly.GetType($"CoCoFlow.Core.{retiredTypeName}"), retiredTypeName);
                 Assert.IsNull(coreAssembly.GetType(
                     $"CoCoFlow.Runtime.Core.{retiredTypeName}"),
                     retiredTypeName);

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;

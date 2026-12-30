@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Editor.StateGraph;
 using NUnit.Framework;
 using UnityEditor.Compilation;
@@ -15,10 +15,10 @@ namespace CoCoFlow.Tests.StateGraph
         #region Public API
 
         [Test]
-        public void UnityLocomotionContractSystemReferencesAreAccepted()
+        public void UnityCoreSystemReferencesAreAccepted()
         {
             var assembly = CompilationPipeline.GetAssemblies(AssembliesType.Player)
-                .Single(item => item.name == "CoCoFlow.Runtime.Locomotion.Contracts");
+                .Single(item => item.name == "CoCoFlow.Core");
             var nodes = Capture(assembly);
             Assert.IsEmpty(nodes[0].PrecompiledReferences,
                 "Unity's own BCL reference packs must not be treated as custom DLLs.");
@@ -29,7 +29,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void ProjectDllWithBundledBclNameStillFailsClosed(string name)
         {
             var assembly = new UnityEditor.Compilation.Assembly(
-                "CoCoFlow.Runtime.Locomotion.Contracts", string.Empty,
+                "CoCoFlow.Tests.StateGraphTransitiveDependencyHelper", string.Empty,
                 Array.Empty<string>(), Array.Empty<string>(), Array.Empty<UnityEditor.Compilation.Assembly>(),
                 new[] { Path.Combine(Path.GetTempPath(), "CoCoFlow-ProjectDll", name + ".dll") }, default);
             var nodes = Capture(assembly);

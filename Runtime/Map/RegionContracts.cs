@@ -671,7 +671,7 @@ namespace CoCoFlow.Runtime.Modules.Map
         internal RegionReadinessResult(
             RegionDemandRevision revision,
             RegionReadinessStatus status,
-            CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic)
+            CoCoFlow.Core.CoCoDiagnostic diagnostic)
         {
             Revision = revision;
             Status = status;
@@ -680,7 +680,7 @@ namespace CoCoFlow.Runtime.Modules.Map
 
         public RegionDemandRevision Revision { get; }
         public RegionReadinessStatus Status { get; }
-        public CoCoFlow.Runtime.Core.CoCoDiagnostic Diagnostic { get; }
+        public CoCoFlow.Core.CoCoDiagnostic Diagnostic { get; }
         public bool IsReady => Status == RegionReadinessStatus.Ready;
     }
 

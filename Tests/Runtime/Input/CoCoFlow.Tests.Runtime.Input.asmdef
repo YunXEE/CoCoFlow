@@ -5,7 +5,7 @@
         "CoCoFlow.Runtime.Modules.Input",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
-        "CoCoFlow.Runtime.Core"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

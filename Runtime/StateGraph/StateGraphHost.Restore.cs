@@ -1,5 +1,6 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 namespace CoCoFlow.Runtime.StateGraph
 {

@@ -1,9 +1,10 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 #if UNITY_EDITOR
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Locomotion.Contracts;
+using CoCoFlow.Locomotion;
 using CoCoFlow.Runtime.Modules.Locomotion;
 using CoCoFlow.Runtime.Modules.Persistence;
 using CoCoFlow.Runtime.Modules.Persistence.Core;

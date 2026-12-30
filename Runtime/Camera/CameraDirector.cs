@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Camera.Contracts;
+using CoCoFlow.Core;
+using CoCoFlow.Camera;
 using Unity.Cinemachine;
 using UnityEngine;
 

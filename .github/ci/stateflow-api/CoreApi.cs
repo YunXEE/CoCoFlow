@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
 // 只引用 Core，保证普通脚本无需访问模块实现或内部日志输出端。
 namespace CoCoFlow.CI

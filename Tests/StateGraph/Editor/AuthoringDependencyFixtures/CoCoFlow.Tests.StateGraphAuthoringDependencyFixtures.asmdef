@@ -2,8 +2,7 @@
     "name": "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
     "rootNamespace": "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.StateGraph"
     ],
     "includePlatforms": [

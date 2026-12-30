@@ -1,7 +1,7 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;

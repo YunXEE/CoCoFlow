@@ -2,8 +2,7 @@
     "name": "CoCoFlow.Runtime.Modules.Persistence",
     "rootNamespace": "CoCoFlow.Runtime.Modules.Persistence",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.StateGraph"
     ],
     "includePlatforms": [],

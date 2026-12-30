@@ -15,8 +15,8 @@ features.
    qualified names, assembly references by name and stored type strings.
    Script and assembly GUIDs are unchanged. Verify scene and prefab bindings
    before saving. Keep existing numeric rig and camera mappings.
-2. State code still references the engine-free `CoCoFlow.Runtime.Camera.Contracts`
-   assembly under `Runtime/Camera/Contracts`. Replace `CameraIntentData` with
+2. State code references the engine-free `CoCoFlow.Core`
+   assembly with camera contracts in `Runtime/Core/Camera`. Replace `CameraIntentData` with
    `CameraIntentContract` in source interfaces, generic arguments, `[Intent]`
    properties and explicit `out` parameters. Keep `CameraOperation`.
 3. Recompile all consumers. The package provides no old-name aliases. Standard
@@ -143,12 +143,12 @@ RigIds and Rig references are unique, as are CameraIds and ModeIds within each R
 Do not use list indices or Unity InstanceIDs as persistent identifiers. Zero is a
 valid explicitly configured ID. Rig/Vcam registration remains owned by Director.
 
-Author Logic references `CoCoFlow.Runtime.Camera.Contracts`, an engine-free
+Author Logic references `CoCoFlow.Core`, an engine-free
 assembly; MonoBehaviour sources and operators remain in the Camera module.
 
 ```csharp
-using CoCoFlow.Runtime.Camera.Contracts;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Camera;
+using CoCoFlow.StateGraph;
 
 [Intent] public CameraIntentContract Camera { get; set; }
 [Operation] public CameraOperation CameraControl { get; set; }

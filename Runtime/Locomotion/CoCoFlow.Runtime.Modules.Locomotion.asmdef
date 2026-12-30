@@ -2,9 +2,7 @@
     "name": "CoCoFlow.Runtime.Modules.Locomotion",
     "rootNamespace": "CoCoFlow.Runtime.Modules.Locomotion",
     "references": [
-        "CoCoFlow.Runtime.Locomotion.Contracts",
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.StateGraph"
     ],
     "includePlatforms": [],

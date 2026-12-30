@@ -112,26 +112,41 @@ class ApiContractTests(unittest.TestCase):
         root = changes.HERE.parents[1]
         camera = root / "Runtime/Camera"
         component = "CoCoFlow.Runtime.Camera"
-        contracts = component + ".Contracts"
-        self.assertEqual((contracts, component), api.MODULES["Camera"])
+        contracts = "CoCoFlow.Core"
+        self.assertIn(contracts, api.MODULES["Shared"])
         self.assertFalse((root / "Runtime/Modules/Camera").exists())
         self.assertFalse((root / "Runtime/Modules/Camera.meta").exists())
-        for directory, assembly in ((camera, component), (camera / "Contracts", contracts)):
-            data = json.loads((directory / (assembly + ".asmdef")).read_text())
+        for assembly, folder, expected_namespace in ((component, camera, component),
+                                                      (contracts, root / "Runtime/Core", "CoCoFlow.Camera")):
+            data = json.loads((folder / (assembly + ".asmdef")).read_text())
             self.assertEqual(assembly, data["name"])
             self.assertEqual(assembly, data["rootNamespace"])
             self.assertEqual(assembly == contracts, data["noEngineReferences"])
             if assembly == contracts:
-                self.assertEqual(["CoCoFlow.Runtime.StateGraph.Contracts"], data["references"])
-            for source in directory.glob("*.cs"):
-                self.assertIn("namespace " + assembly + "\n", source.read_text(encoding="utf-8"))
+                self.assertEqual([], data["references"])
+                folder = folder / "Camera"
+            else:
+                self.assertIn(contracts, data["references"])
+            for source in folder.glob("*.cs"):
+                self.assertIn("namespace " + expected_namespace + "\n", source.read_text(encoding="utf-8"))
         for name in ("CameraAimCoupler", "CameraDirector", "CameraIntent", "CameraOperator", "CameraRig", "ICameraDirector"):
             self.assertTrue((camera / (name + ".cs")).is_file(), name)
         for folder in ("Runtime/Camera", "StateGraph/Runtime"):
             definition, = (root / "Tests" / folder).glob("*.asmdef")
             references = json.loads(definition.read_text())["references"]
-            self.assertTrue({component, contracts, "CoCoFlow.Runtime.StateGraph.Contracts"} <= set(references))
+            self.assertTrue({component, contracts} <= set(references))
             self.assertNotIn("CoCoFlow.Runtime.Modules.Camera", references)
+
+
+    def test_collector_matches_each_required_assembly_after_migration(self):
+        approved = changes.checkout()
+        names = {name: {"module": group} for group, assemblies in api.MODULES.items() for name in assemblies}
+        sources = api.api_overloads.inventory(changes.HERE.parents[1])
+        api.check_coverage(approved, {"assemblies": names}, sources)
+        for name in list(names):
+            with patch.dict(names), self.assertRaisesRegex(ValueError, name):
+                del names[name]
+                api.check_coverage(approved, {"assemblies": names}, sources)
 
 
 class SurfaceTests(unittest.TestCase):
@@ -139,6 +154,18 @@ class SurfaceTests(unittest.TestCase):
     host = "CoCoFlow.Runtime.StateGraph"
 
     def setUp(self):
+        legacy = {
+            "Camera": ("CoCoFlow.Runtime.Camera.Contracts", "CoCoFlow.Runtime.Camera"),
+            "Core": ("CoCoFlow.Runtime.Core", "CoCoFlow.Editor.Core"),
+            "StateGraph": ("CoCoFlow.Runtime.StateGraph.Contracts", "CoCoFlow.Runtime.StateGraph",
+                           "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata"),
+        }
+        mapping = patch.object(api, "MODULES", legacy)
+        mapping.start()
+        self.addCleanup(mapping.stop)
+        inventory = patch.object(api.api_overloads, "inventory", return_value={a: {} for v in legacy.values() for a in v})
+        inventory.start()
+        self.addCleanup(inventory.stop)
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
@@ -279,7 +306,7 @@ class SurfaceTests(unittest.TestCase):
         original = json.loads((self.args.inputs / (self.core + ".json")).read_bytes())
         for symbol, before, after in (("CoCoEventAgent", "base=System.Object", "base=Service"),
                                       ("PoolScopeClosing", "85", "86"),
-                                      ("CoCoDiagnostic", "System.IEquatable<CoCoFlow.Runtime.Core.CoCoDiagnostic>", "")):
+                                      ("CoCoDiagnostic", "System.IEquatable<CoCoFlow.Core.CoCoDiagnostic>", "")):
             entries = [dict(row) for row in original]
             entry, = [row for row in entries if row["Id"].endswith("." + symbol)]
             entry["Signature"] = entry["Signature"].replace(before, after)

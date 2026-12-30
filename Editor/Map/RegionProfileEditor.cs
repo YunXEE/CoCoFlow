@@ -456,7 +456,7 @@ namespace CoCoFlow.Editor.Modules.Map
         }
 
         private static MessageType DiagnosticMessageType(
-            CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic)
+            CoCoFlow.Core.CoCoDiagnostic diagnostic)
         {
             return diagnostic.IsError
                 ? MessageType.Error

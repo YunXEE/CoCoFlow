@@ -1,6 +1,5 @@
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
 using UnityEngine;
 
 namespace CoCoFlow.Tests.GameplayBinding
