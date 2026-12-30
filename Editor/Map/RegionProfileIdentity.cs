@@ -1,8 +1,8 @@
 using System;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using UnityEditor;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     [InitializeOnLoad]
     internal sealed class RegionProfileIdentity : AssetPostprocessor

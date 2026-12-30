@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Editor.PlayerMetadata;
 using CoCoFlow.Tests.StateGraphPlayerMetadataFixtures;
@@ -131,6 +131,7 @@ namespace CoCoFlow.Tests.StateGraph
         [Test]
         public void UnityLinkerDirectoryScanReadsExactAssemblyBytes()
         {
+            Assert.That(typeof(PlayerOperationMetadataScanner).Assembly.GetName().Name, Is.EqualTo("CoCoFlow.Editor"));
             UnityEditor.Compilation.Assembly[] editorAssemblies =
                 CompilationPipeline.GetAssemblies(AssembliesType.Editor);
             UnityEditor.Compilation.Assembly sectionAssembly = Array.Find(

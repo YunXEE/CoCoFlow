@@ -1,7 +1,7 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存调试快照中一个活动节点的身份。</summary>
     internal readonly struct HostDebugActiveState

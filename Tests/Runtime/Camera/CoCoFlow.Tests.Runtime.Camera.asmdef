@@ -2,14 +2,11 @@
     "name": "CoCoFlow.Tests.Runtime.Camera",
     "rootNamespace": "CoCoFlow.Tests.Runtime.Camera",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.Camera",
-        "CoCoFlow.Runtime.Camera.Contracts",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Runtime",
+        "CoCoFlow.Core",
         "Unity.Cinemachine",
         "Unity.InputSystem",
-        "Unity.InputSystem.TestFramework",
-        "CoCoFlow.Runtime.Modules.Input"
+        "Unity.InputSystem.TestFramework"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

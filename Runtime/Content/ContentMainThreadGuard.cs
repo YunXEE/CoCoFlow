@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     internal static class ContentMainThreadGuard
     {

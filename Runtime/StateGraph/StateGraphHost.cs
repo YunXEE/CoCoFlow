@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>选择由 Update、FixedUpdate 或显式调用推进此宿主。</summary>

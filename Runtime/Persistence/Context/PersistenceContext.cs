@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 #if UNITY_EDITOR
@@ -10,9 +10,9 @@ using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
 #endif
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Context
+namespace CoCoFlow.Persistence
 {
-    using StateGraphHost = global::CoCoFlow.Runtime.StateGraph.StateGraphHost;
+    using StateGraphHost = global::CoCoFlow.StateGraph.StateGraphHost;
 
     internal enum PersistenceContextOperationResult
     {

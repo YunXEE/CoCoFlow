@@ -1,6 +1,6 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Pooling
+namespace CoCoFlow.Pooling
 {
     public enum PoolOperationStatus
     {

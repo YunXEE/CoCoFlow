@@ -228,8 +228,9 @@ descriptors. The Host creates Logic, Memory and Reducer instances and discovers
 
 Descriptor logic, Freezers, and token implementations must live in
 `noEngineReferences` author assemblies whose complete dependency closure is
-engine-independent. It may depend on the BCL, Core, StateGraph and pure
-gameplay helpers. Host, Editor, Unity and engine-facing modules are forbidden. Runtime registration retains its direct-reference
+engine-independent. Use the BCL, `CoCoFlow.Core`, approved math types and pure
+gameplay helpers. References to `CoCoFlow.Runtime`, `CoCoFlow.Editor` and engine
+assemblies are forbidden. Runtime registration retains its direct-reference
 guard as a fast boundary check. Editor Analyze and the Player build preflight
 then walk the complete resolved assembly dependency graph from every registered
 Logic, Config, Schema, Memory, Freezer, Intent, Reducer, Factory,

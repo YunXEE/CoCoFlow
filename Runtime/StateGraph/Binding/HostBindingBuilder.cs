@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
 // Host 启动前用本构建器把已编译图所需的来源、Operator 与 Context 编解码器接入运行实例。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>将图编译所需的项目绑定、场景来源与 Context 编解码器接入某个 Host。</summary>
     internal sealed class HostBindingBuilder

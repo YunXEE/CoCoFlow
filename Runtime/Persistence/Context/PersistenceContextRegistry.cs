@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Context
+namespace CoCoFlow.Persistence
 {
     public static class PersistenceContextRegistry
     {

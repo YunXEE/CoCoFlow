@@ -1,17 +1,14 @@
 # StateFlow 程序集与 API 边界
 
-状态、图合同和场景组件共用 C# 命名空间 `CoCoFlow.Runtime.StateGraph`。asmdef 按实际使用的类型引用。
+纯玩法通过 `CoCoFlow.Core` 使用 `CoCoFlow.StateGraph` 等命名空间。场景组件另引 Unity 侧程序集。
 
 | 程序集 | 包路径 | 用途 |
 | --- | --- | --- |
-| CoCoFlow.Runtime.Core | Runtime/Core | 服务、事件、日志与诊断 |
-| CoCoFlow.Runtime.StateGraph.Contracts | Runtime/StateGraph/Contracts | 纯 C# State、Intent、Operation 和只读帧 |
-| CoCoFlow.Runtime.Input.Contracts | Runtime/Input/Contracts | 输入动作、原始记录与一次采样的值 |
-| CoCoFlow.Runtime.Camera.Contracts | Runtime/Camera/Contracts | 无引擎依赖的输出位姿、离散机位请求和存档快照 |
-| CoCoFlow.Runtime.Camera | Runtime/Camera | 场景组件、机位调度和 Cinemachine 对接 |
-| CoCoFlow.Runtime.StateGraph | Runtime/StateGraph | Unity 图资产、Host、来源及 Operator 绑定 |
+| CoCoFlow.Core | Runtime/Core | 服务、事件、日志、诊断及 StateGraph、Input、Camera、Locomotion 纯类型 |
+| CoCoFlow.Runtime | Runtime | Unity 图资产、Host、组件、相机、移动与 Operator 绑定 |
+| CoCoFlow.Editor | Editor | 编辑器工具和隔离域中的 Player 元数据扫描 |
 
-0.4.10 原纯程序集的 GUID 随 Contracts 保留，原 Host 程序集的 GUID 随 Unity 侧保留。按程序集名引用的项目需要更新 asmdef 并重编译。原先导入 `CoCoFlow.Runtime.StateGraphHost` 的场景代码现在导入 `CoCoFlow.Runtime.StateGraph`。
+三个程序集分别沿用原 Runtime.Core、Runtime.StateGraph、Editor.StateGraph 定义的 GUID。更新使用方的程序集引用和命名空间后重新编译。
 
 StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认值或最近一次成功提交的值。Host 在一次手动步进中协调图、Operator 和提交。纯图编译器、资产编译器、时钟和帧提交入口均由框架调用。
 
@@ -48,13 +45,13 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 
 [Camera 玩法样例](CameraApi.cs) 读取 `CameraIntentContract` 的六个值，写齐 `CameraOperation` 的五项属性，再向快照追加和读取机位。同一玩法程序集逐项引用 `CameraIntentData` 和 `CameraOperationSection` 时，每次只允许对应名称的 CS0234。
 
-玩法编译只增加 Camera 纯契约引用。组件签名和 XML 由 Unity 编译产物核对，场景绑定由 Camera 和 Host 联合测试覆盖。
+玩法编译通过 `CoCoFlow.Core` 引用纯相机契约。组件签名和 XML 由 Unity 编译产物核对，场景绑定由 Camera 和 Host 联合测试覆盖。
 
-[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。`python3 .github/ci/check_stateflow_api.py` 由 `CI Static / gate` 执行并定位失效的调用。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为缺模式、继承其他操作接口、伪造标记和双模式报告 COCOOP001。旧模式特性由编译器按位置或参数拒绝。其 Unity 引用 shim 只用于编译检查。
+[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。Windows Editor 和 Mono 作业在采集 API 时使用候选 DLL 编译三个消费者，静态 API 作业核对输入和每项结果。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为缺模式、继承其他操作接口、伪造标记和双模式报告 COCOOP001。旧模式特性由编译器按位置或参数拒绝。只有 Host 消费者采用本次 Unity 编译实际解析的引擎引用。
 
-Unity 的 `DeclarativeGameplayPlayModeTests` 驱动标准 Host，其独立的玩法测试程序集位于 `Tests/StateGraph/Runtime/DeclarativeGameplay`。`StandardBindingPlayModeTests` 继续覆盖完整玩家路径和包内 Operator。完整 EditMode 与 PlayMode 由版本分支的 Unity CI 执行。
+Unity 的 `DeclarativeGameplayPlayModeTests` 驱动标准 Host，其独立的玩法测试程序集位于 `Tests/StateGraph/Runtime/DeclarativeGameplay`。`StandardBindingPlayModeTests` 继续覆盖完整玩家路径和包内 Operator。开发分支的 Unity CI 执行完整 EditMode 与 PlayMode。
 
-Operation 视图及组件绑定的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/StateGraph/Contracts`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
+Operation 视图及组件绑定的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/Core/StateGraph`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
 
 ## Umbra 升级清单
 

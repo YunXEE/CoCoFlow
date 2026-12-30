@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     [CustomEditor(typeof(RegionProfile))]
     internal sealed class RegionProfileEditor : UnityEditor.Editor
@@ -456,7 +456,7 @@ namespace CoCoFlow.Editor.Modules.Map
         }
 
         private static MessageType DiagnosticMessageType(
-            CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic)
+            CoCoFlow.Core.CoCoDiagnostic diagnostic)
         {
             return diagnostic.IsError
                 ? MessageType.Error

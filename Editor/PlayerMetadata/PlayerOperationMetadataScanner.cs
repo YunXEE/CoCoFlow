@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 // Player 构建前扫描玩法类型和已生成的 Operation 视图，提供链接器所需的保留条目。
 namespace CoCoFlow.Editor.PlayerMetadata

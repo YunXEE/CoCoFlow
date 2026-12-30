@@ -1,9 +1,8 @@
-using CoCoFlow.Runtime.Input.Contracts;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // Unity Host 在步进前通过此来源读取 InputReader 的快照，成功提交后才确认采样游标。
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     /// <summary>将绑定的 InputReader 接入 Host 的采样与提交游标。</summary>
     [DisallowMultipleComponent]

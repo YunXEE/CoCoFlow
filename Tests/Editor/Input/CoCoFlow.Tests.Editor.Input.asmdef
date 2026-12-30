@@ -2,8 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.Input",
     "rootNamespace": "CoCoFlow.Tests.Editor.Input",
     "references": [
-        "CoCoFlow.Runtime.Input.Contracts",
-        "CoCoFlow.Runtime.Modules.Input",
+        "CoCoFlow.Core",
+        "CoCoFlow.Runtime",
         "Unity.InputSystem"
     ],
     "includePlatforms": [

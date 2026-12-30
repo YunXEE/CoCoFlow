@@ -1,6 +1,6 @@
 using System;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Tests.StateGraphTransitiveDependencyHelper;
 
 namespace CoCoFlow.Tests.StateGraphTransitiveDependencyAuthor

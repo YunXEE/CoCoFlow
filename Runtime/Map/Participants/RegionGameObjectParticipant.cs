@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     [Serializable]
     public sealed class RegionGameObjectParticipantConfig :

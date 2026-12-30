@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using CoCoFlow.Content;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -126,8 +128,17 @@ namespace CoCoFlow.Runtime.Content.Tests
             string[] references = assembly.GetReferencedAssemblies()
                 .Select(reference => reference.Name)
                 .ToArray();
-            CollectionAssert.DoesNotContain(references, "Unity.Addressables");
-            CollectionAssert.DoesNotContain(references, "Unity.ResourceManager");
+            CollectionAssert.Contains(references, "Unity.Addressables");
+            CollectionAssert.Contains(references, "Unity.ResourceManager");
+            string root = Path.GetFullPath(UnityEditor.PackageManager.PackageInfo.FindForAssembly(assembly).resolvedPath);
+            foreach (string folder in new[] { "Content", "UI", "Map" })
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "Runtime", folder), "*.cs", SearchOption.AllDirectories))
+            {
+                if (file == Path.Combine(root, "Runtime", "Content", "Addressables", "AddressablesContentBackend.cs")) continue;
+                string source = File.ReadAllText(file);
+                StringAssert.DoesNotContain("UnityEngine.AddressableAssets", source, file);
+                StringAssert.DoesNotContain("UnityEngine.ResourceManagement", source, file);
+            }
         }
 
         private static void AssertNoAddressablesHandle(Type type, string location)

@@ -176,3 +176,88 @@ class ChangeTests(unittest.TestCase):
                 changes.release(self.base, self.removed, BASE, "1" * 40, VERSION)
         with self.assertRaisesRegex(ValueError, "empty target list"):
             changes.Snapshot({**self.base.tables, "Camera": b""}, {})
+
+
+class MigrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original = changes.at("bc01e6310d1204dc4bf953f312543855aeb4779e")
+        cls.plan = changes.checkout().manifests[changes.P011]
+        cls.registered = changes.Snapshot(cls.original.tables, {**cls.original.manifests, changes.P011: cls.plan})
+        cls.core = changes.migrate(cls.registered, "C")
+        cls.final = changes.migrate(cls.core, "D")
+
+    def test_layer_routes_and_exact_coverage(self):
+        stages = (self.original, self.original, self.registered, self.core, self.final)
+        for index, head in enumerate(changes.LAYERS):
+            for base in (changes.INTEGRATION, *changes.LAYERS, DEV):
+                args = SimpleNamespace(base_branch=base, head_branch=head)
+                if base == changes.INTEGRATION or index and base == changes.LAYERS[index - 1]:
+                    changes.verify(args, *stages[index:index + 2])
+                else:
+                    with self.assertRaises(ValueError):
+                        changes.verify(args, *stages[index:index + 2])
+        for state, count in zip(stages[2:], (8, 6, 3)):
+            self.assertEqual(2288, len(state.rows))
+            self.assertEqual(count, len({key[1] for key in state.rows}))
+        rows = list(zip(*(s.lines.values() for s in stages[2:])))
+        self.assertEqual(2105, sum(b != c for b, c, d in rows))
+        self.assertEqual(238, sum(c != d for b, c, d in rows))
+        self.assertEqual(55, sum(b != c and c != d for b, c, d in rows))
+        self.assertNotIn(b"CoCoFlow.Runtime.", b"".join(self.final.tables.values()))
+
+    def test_wrong_order_stale_registration_and_replay(self):
+        for step, before, after in (("B", self.registered, self.registered), ("B", self.original, self.core),
+                                    ("C", self.original, self.core), ("C", self.core, self.final),
+                                    ("D", self.registered, self.final), ("D", self.final, self.final)):
+            with self.assertRaises(ValueError):
+                changes.layer(before, after, step)
+        with self.assertRaisesRegex(ValueError, "unexpected branch"):
+            changes.verify(SimpleNamespace(base_branch=DEV, head_branch=changes.PREFIX + "copy"),
+                           self.original, self.registered)
+        with self.assertRaisesRegex(ValueError, "route"):
+            changes.task(self.original, self.registered, TASK, VERSION)
+
+    def test_forged_mapping_mutated_baselines_and_collision(self):
+        for field in (b"CoCoFlow.Core", b"InputReader", b'"from"', b"P011"):
+            with self.assertRaisesRegex(ValueError, "registration"):
+                changes.Snapshot(self.original.tables, {changes.P011: self.plan.replace(field, b"wrong")})
+        with self.assertRaises(ValueError):
+            changes.layer(self.registered, changes.Snapshot(self.core.tables, {changes.P011: self.plan}), "C")
+        data = self.core.tables["Camera"]
+        first, rest = data.split(b"\n", 1)
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            changes.Snapshot({**self.core.tables, "Camera": first + b"\n" + data}, self.core.manifests)
+        for bad in (rest, data.replace(b"<summary>", b"<summary>edited", 1), data.replace(b'["', b'[ "', 1)):
+            candidate = changes.Snapshot({**self.core.tables, "Camera": bad}, self.core.manifests)
+            with self.assertRaises(ValueError):
+                changes.layer(self.registered, candidate, "C")
+
+    def test_integration_and_nested_release_replay(self):
+        start, end = "a" * 40, "d" * 40
+        args = SimpleNamespace(base_branch=DEV, head_branch=changes.INTEGRATION, base=start, head=end)
+        refs = {start: self.original, "b" * 40: self.registered, "c" * 40: self.core, end: self.final}
+        chain = "\n".join(list(refs)[1:]).encode()
+        merged = "e" * 40
+        history = f"{merged}\n{start}".encode()
+        parents = f"{start} {end}".encode()
+        refs[merged] = self.final
+        with patch.object(changes, "at", side_effect=refs.__getitem__), patch.object(changes, "git_bytes") as git:
+            git.side_effect = [chain, start.encode()]
+            changes.verify(args, self.original, self.final)
+            git.side_effect = [history, parents, chain, start.encode()]
+            changes.release(self.original, self.final, start, merged, VERSION)
+            git.assert_any_call("rev-list", "--first-parent", "--reverse", end, "^" + start)
+            git.side_effect = [chain, start.encode()]
+            with patch.dict(refs, {start: self.registered}), self.assertRaisesRegex(ValueError, "stale"):
+                changes.verify(args, self.original, self.final)
+            for path in (end, "b" * 40 + "\n" + end, chain.decode() + "\n" + "b" * 40 + "\n" + end):
+                git.side_effect = [path.encode(), start.encode()]
+                with self.assertRaises(ValueError):
+                    changes.verify(args, self.original, self.final)
+            git.side_effect = [history, start.encode()]
+            with self.assertRaisesRegex(ValueError, "merge"):
+                changes.release(self.original, self.final, start, merged, VERSION)
+            git.side_effect = [history, parents, chain, start.encode()]
+            with patch.dict(refs, {merged: self.core}), self.assertRaisesRegex(ValueError, "differs"):
+                changes.release(self.original, self.core, start, merged, VERSION)

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     internal sealed class RegionProfileCompiler
     {

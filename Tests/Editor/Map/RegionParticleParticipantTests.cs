@@ -1,13 +1,13 @@
 using System.Collections;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionParticleParticipantTests
     {

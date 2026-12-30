@@ -33,9 +33,8 @@ ContentReference
   Duplicate, stale, and cross-Scope returns produce diagnostics and leave
   the current rental unchanged.
 
-Direct and optional Addressables sources use the same Content path. Pooling
-never stores an Addressables handle and does not add Addressables to
-`package.json`.
+Direct and Addressables sources use the same Content path. CoCoFlow installs
+Addressables for both. Pooling never stores an Addressables handle.
 
 ## Explicit composition
 

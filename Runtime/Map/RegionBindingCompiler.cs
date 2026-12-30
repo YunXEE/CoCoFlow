@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     public interface IRegionAddressableSceneResolver
     {

@@ -223,9 +223,7 @@ namespace CoCoFlow.Editor.Core
         #region Build Target Defines
 
         /// <summary>
-        /// D-02 define 状态机执行（目标集 = active target，D-18）：
-        /// UPM 形态 ⇒ 清理遗留手工 UniTask define + versionDefines 唯一权威；
-        /// blocked 版本 ⇒ 无 fallback 显式 ERROR；assembly-only ⇒ 手动 define 允许。
+        /// 仅为当前目标配置第三方集成宏。UPM 安装仍清理旧的手工 UniTask 宏。
         /// </summary>
         public static void ApplyAvailableSupportDefines(
             bool uniTaskInstallSucceeded,
@@ -239,45 +237,36 @@ namespace CoCoFlow.Editor.Core
                 !string.IsNullOrEmpty(unitaskDependency),
                 assemblyAvailable);
             var compatibility = CoCoUniTaskVersionPolicy.Evaluate(unitaskDependency);
+            if (compatibility == CoCoUniTaskVersionCompatibility.Unknown && form == CoCoUniTaskInstallForm.UpmRegistered)
+            {
+                var resolved = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages()
+                    .FirstOrDefault(p => p.name == CoCoFlowUtility.UniTaskPackageName);
+                compatibility = CoCoUniTaskVersionPolicy.Evaluate(resolved?.version);
+            }
             bool uniTaskUsable;
 
             if (form == CoCoUniTaskInstallForm.UpmRegistered)
             {
-                // UPM 形态：无论版本是否兼容，都必须移除遗留全局 define，
-                // 防止其旁路 versionDefines 的版本边界；失败 = 显式 partial/error。
-                RemoveDefinesFromActiveTarget(CoCoFlowUtility.UniTaskDefine, log);
+                RemoveDefinesFromActiveTarget(CoCoFlowUtility.LegacyUniTaskDefine, log);
 
                 if (compatibility == CoCoUniTaskVersionCompatibility.BelowMinimum ||
                     compatibility == CoCoUniTaskVersionCompatibility.AtOrAboveMaximum)
                 {
                     log.Add(
                         "ERROR: UniTask UPM version is outside " + CoCoFlowUtility.UniTaskSupportedRange +
-                        " (" + unitaskDependency + "). UniTask-linked assemblies stay disabled;" +
-                        " assembly-only fallback is not allowed.",
+                        " (" + unitaskDependency + "). Correct the version before enabling integration.",
                         "错误：UniTask UPM 版本超出 " + CoCoFlowUtility.UniTaskSupportedRange +
-                        "（" + unitaskDependency + "）。UniTask 关联程序集保持禁用；" +
-                        "不允许 assembly-only 回退。");
+                        "（" + unitaskDependency + "）。请先修正依赖版本。");
                     uniTaskUsable = false;
                 }
                 else
                 {
-                    log.Add(
-                        "UniTask support define is managed automatically by asmdef versionDefines " +
-                        CoCoFlowUtility.UniTaskSupportedRange + ".",
-                        "UniTask support define 由 asmdef versionDefines " +
-                        CoCoFlowUtility.UniTaskSupportedRange + " 自动管理。");
                     uniTaskUsable = true;
                 }
             }
             else
             {
                 uniTaskUsable = form == CoCoUniTaskInstallForm.AssemblyOnly;
-                if (uniTaskUsable)
-                {
-                    log.Add(
-                        "UniTask detected as assembly-only (unitypackage). Manual support define is required and allowed.",
-                        "UniTask 检测为 assembly-only（unitypackage）。需要且允许手动 support define。");
-                }
             }
 
             string[] defines = CoCoFlowUtility.SelectAvailableSupportDefines(
@@ -285,12 +274,6 @@ namespace CoCoFlow.Editor.Core
                 CoCoSetupStatusScanner.IsDotweenInstalled(),
                 CoCoSetupStatusScanner.IsAssemblyInstalled("DOTween.Modules"),
                 CoCoSetupStatusScanner.IsAssemblyInstalled("UniTask.DOTween"));
-
-            if (form == CoCoUniTaskInstallForm.UpmRegistered)
-            {
-                // UniTask define 已由 versionDefines 管理，不进入手动集合。
-                defines = defines.Where(define => define != CoCoFlowUtility.UniTaskDefine).ToArray();
-            }
 
             if (defines.Length == 0)
             {
@@ -350,9 +333,9 @@ namespace CoCoFlow.Editor.Core
                 PlayerSettings.SetScriptingDefineSymbols(namedTarget, updated);
                 log.Add(
                     "Removed stale manual define " + defineToRemove + " from active build target " +
-                    namedTarget.TargetName + "; versionDefines is now the single authority.",
+                    namedTarget.TargetName + ".",
                     "已从 active 构建目标 " + namedTarget.TargetName + " 移除遗留手工宏 " + defineToRemove +
-                    "；versionDefines 现为唯一权威。");
+                    "。");
             }
             catch (Exception)
             {

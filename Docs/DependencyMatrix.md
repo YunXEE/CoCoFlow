@@ -9,64 +9,58 @@
 | Package | Version | Primary consumer |
 |---|---:|---|
 | `com.unity.inputsystem` | `1.18.0` | Input, Camera, UI |
-| `com.unity.localization` | `1.5.9` | Localization and optional Localization UI |
+| `com.unity.localization` | `1.5.9` | Localization and Localization UI |
+| `com.unity.addressables` | `2.9.1` | Content Addressables backend |
+| `com.unity.ugui` | `2.0.0` | UI and TextMeshPro |
 | `com.unity.cinemachine` | `3.1.6` | Camera |
 | `com.unity.mathematics` | `1.3.3` | No direct package consumer; resolved transitively via Cinemachine → Splines |
 | `com.unity.nuget.newtonsoft-json` | `3.2.2` | Persistence and Container commands |
 
-Unity Localization resolves Addressables transitively. CoCoFlow's optional
-Addressables Content backend compiles only when the resolved Addressables
+UPM installs Addressables even for Direct-only projects. Both backends compile.
+Choose a backend per resource and ensure the resolved Addressables
 version is in `[2.9.1,3.0.0)`.
 
 ## Core Engine assembly boundary
 
 | Assembly | Direct package/module references | Unity engine reference |
 |---|---|---|
-| `CoCoFlow.Runtime.Core` | None | No |
-| `CoCoFlow.Runtime.StateGraph.Contracts` | Core | No |
-| `CoCoFlow.Runtime.Input.Contracts` | None | No |
-| `CoCoFlow.Runtime.StateGraph` | Core, StateGraph.Contracts | Yes |
+| `CoCoFlow.Core` | None | No |
+| `CoCoFlow.Runtime` | Core and the integrations below | Yes |
+| `CoCoFlow.Editor` | Core, Runtime | Editor only |
 
-Use Core for services, diagnostics, logging and the event bus. Add StateGraph.Contracts for
-gameplay logic and frame contracts. Add StateGraph for graph assets, scene
-components, compilation and Unity lifecycle integration. The corresponding
-Editor directories are Core, StateGraph and StateGraphHost. PlayerMetadata stays
-in its own engine-free Editor assembly for isolated Player DLL inspection.
+Reference `CoCoFlow.Core` for pure gameplay. Add `CoCoFlow.Runtime` for
+components and scene assets. A script that consumes both must reference
+both assemblies, even when their types share a namespace. Keep editor
+tools in editor-only assemblies and reference `CoCoFlow.Editor` there.
 
-## Optional integrations
+Update asmdefs that refer to removed assemblies, including GUID references.
+The three surviving definitions retain the GUIDs of the former Runtime.Core,
+Runtime.StateGraph and Editor.StateGraph definitions respectively.
+Recompile consumers and check saved type names and graph layouts before
+saving any migrated assets. This change provides no forwarding aliases.
+
+## Required integrations
 
 UniTask and DOTween are not entries in `package.json`.
 
-| Integration | Compile gate | Current Runtime consumers |
+| Integration | Setup before importing CoCoFlow | Current Runtime consumers |
 |---|---|---|
-| UniTask `[2.5.11,3.0.0)` | `COCOFLOW_UNITASK_SUPPORT` from asmdef `versionDefines` | Content, Map, Pooling, UI |
-| Addressables `[2.9.1,3.0.0)` | `COCOFLOW_ADDRESSABLES_2_9_OR_NEWER` plus UniTask support | Content Addressables backend |
-| DOTween unitypackage | `COCOFLOW_DOTWEEN_SUPPORT` plus `DOTween.Modules` assembly | UI and optional UI extensions |
-| UniTask.DOTween | `UNITASK_DOTWEEN_SUPPORT` plus UniTask/DOTween gates | UI and optional UI extensions |
+| UniTask `[2.5.11,3.0.0)` | Use `https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask#2.5.11` in UPM | Content, Map, Pooling, UI |
+| DOTween | Import DOTween `1.3.045`, generate `DOTween.Modules` and enable `DOTWEEN` | UI and UI extensions |
+| UniTask.DOTween | Enable `UNITASK_DOTWEEN_SUPPORT` on each target and verify the integration assembly | UI and UI extensions |
 
 The CoCoFlow Utility panel can inspect these packages/assemblies and reconcile
-the manual support defines for the active build target. A stale manual define
-is not a supported way to bypass an asmdef version range.
+the manual support defines for the active build target. Missing assemblies may
+prevent the panel itself from compiling. Resolve missing dependencies first.
 
-## Runtime module matrix
+## Runtime integrations
 
-| Runtime assembly | External assembly references | Compile constraints |
-|---|---|---|
-| `CoCoFlow.Runtime.Locomotion.Contracts` | none | none |
-| `CoCoFlow.Runtime.Modules.Locomotion` | none | none |
-| `CoCoFlow.Runtime.Camera.Contracts` | none | none |
-| `CoCoFlow.Runtime.Camera` | `Unity.Cinemachine`, `Unity.InputSystem` | none |
-| `CoCoFlow.Runtime.Modules.Input` | `Unity.InputSystem` | none |
-| `CoCoFlow.Runtime.Modules.Persistence` | none | none |
-| `CoCoFlow.Runtime.Modules.Localization` | `Unity.Localization` | none |
-| `CoCoFlow.Runtime.Content` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Content.Addressables` | `Unity.Addressables`, `Unity.ResourceManager`, `UniTask` | Addressables + UniTask support |
-| `CoCoFlow.Runtime.Modules.Map` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Modules.Map.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Pooling` | `UniTask` | UniTask support |
-| `CoCoFlow.Runtime.Modules.UI` | `DOTween.Modules`, `UniTask`, `UniTask.DOTween`, `Unity.TextMeshPro`, `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
-| `CoCoFlow.Runtime.Modules.Input.UI` | `Unity.InputSystem` | UniTask + DOTween + UniTask.DOTween support |
-| `CoCoFlow.Runtime.Modules.Localization.UI` | `Unity.Localization`, `Unity.ResourceManager`, `Unity.TextMeshPro` | UniTask + DOTween + UniTask.DOTween support |
+`CoCoFlow.Runtime` references `CoCoFlow.Core`, `Unity.Cinemachine`,
+`Unity.InputSystem`, `Unity.Addressables`, `Unity.ResourceManager`,
+`Unity.Localization`, `Unity.TextMeshPro`, `UniTask`, `DOTween.Modules` and
+`UniTask.DOTween`. DOTween and Newtonsoft.Json also contribute precompiled
+DLLs. All modules compile together. Addressables handles stay in Content's
+backend, and Pooling participates in Map through its explicit participant.
 
 Editor and test assemblies are intentionally omitted from this consumer matrix.
 Their exact references remain enforced by asmdef import and package boundary

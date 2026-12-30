@@ -151,8 +151,8 @@ Correcting a normal Tick fault requires enabled recovery for every bound Operato
 Scene recovery uses the components configured on the Host.
 
 Locomotion sources now live under `Runtime/Locomotion`. Its pure C#
-contracts remain in the separate `CoCoFlow.Runtime.Locomotion.Contracts` assembly,
-in `Runtime/Locomotion/Contracts/LocomotionContract.cs`; existing type names remain unchanged.
+contracts live in `Runtime/Core/Locomotion`. Reference `CoCoFlow.Core` and
+import `CoCoFlow.Locomotion` for those types.
 
 ## StateLogic properties
 

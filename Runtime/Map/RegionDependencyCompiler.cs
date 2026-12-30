@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     internal static class RegionDependencyCompiler
     {
@@ -534,7 +534,7 @@ namespace CoCoFlow.Runtime.Modules.Map
                 diagnosticsByResult,
             int resultIndex,
             string path,
-            CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic)
+            CoCoFlow.Core.CoCoDiagnostic diagnostic)
         {
             if (!diagnosticsByResult.TryGetValue(
                     resultIndex,
@@ -568,7 +568,7 @@ namespace CoCoFlow.Runtime.Modules.Map
         private static void AddError(
             IList<RegionCompileDiagnostic> diagnostics,
             string path,
-            CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic) =>
+            CoCoFlow.Core.CoCoDiagnostic diagnostic) =>
             diagnostics.Add(
                 new RegionCompileDiagnostic(
                     path,

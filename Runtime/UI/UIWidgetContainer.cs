@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     public enum UIWidgetContainerLayout { Column, Row, Grid }
     public enum UIWidgetContainerMode { Static, Dynamic }

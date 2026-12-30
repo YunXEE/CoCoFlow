@@ -2,9 +2,8 @@
     "name": "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
     "rootNamespace": "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
-        "CoCoFlow.Runtime.StateGraph"
+        "CoCoFlow.Core",
+        "CoCoFlow.Runtime"
     ],
     "includePlatforms": [
         "Editor"

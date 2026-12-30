@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -8,7 +8,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     /// <summary>
     /// Optional Addressables adapter. Addressables operation handles remain owned by

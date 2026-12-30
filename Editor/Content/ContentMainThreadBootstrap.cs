@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using UnityEditor;
 
 namespace CoCoFlow.Editor.Content

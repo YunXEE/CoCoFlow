@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     // One session owns the four lanes. Only the main thread assigns work or changes membership.
     internal sealed class HostBatchWorkers : IDisposable

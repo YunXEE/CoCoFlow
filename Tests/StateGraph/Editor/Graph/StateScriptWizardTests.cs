@@ -96,9 +96,7 @@ namespace CoCoFlow.Tests.StateGraph
             Assert.IsTrue(assembly.noEngineReferences);
             CollectionAssert.AreEquivalent(new[]
             {
-                "CoCoFlow.Runtime.Core",
-                "CoCoFlow.Runtime.StateGraph.Contracts",
-                "CoCoFlow.Runtime.Locomotion.Contracts"
+                "CoCoFlow.Core"
             }, assembly.references);
         }
 

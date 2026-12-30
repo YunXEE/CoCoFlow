@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.StateGraph

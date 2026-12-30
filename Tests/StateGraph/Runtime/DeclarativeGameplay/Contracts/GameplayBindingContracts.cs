@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Unity.Mathematics;
 using CoCoFlow.Tests.StateGraphTransitiveDependencyHelper;
-using CoCoFlow.Runtime.Camera.Contracts;
-using CoCoFlow.Runtime.Locomotion.Contracts;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Camera;
+using CoCoFlow.Locomotion;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 // 为 Host 联合测试提供独立的玩法声明。EnemyLogic 处理战斗输入和事件，CameraProbeLogic 读取相机位姿并按需请求切镜和移动。
 namespace CoCoFlow.Tests.GameplayBinding

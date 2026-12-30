@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Context
+namespace CoCoFlow.Persistence
 {
     [Serializable]
     public struct PersistenceVector3Data

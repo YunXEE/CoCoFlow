@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, call, patch
 
 import cocoflow_ci as ci
+import api_changes
 import prepare_unity_host as host
 import release_receipt as receipts
 
@@ -16,6 +17,18 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ScopeAndReleaseTests(unittest.TestCase):
+    def test_p011_layers_keep_the_editor_gate(self):
+        integration = api_changes.INTEGRATION
+        layers = api_changes.LAYERS
+        for i, branch in enumerate(layers):
+            for base, stack in [(integration, ""), (layers[i-1] if i else integration, integration)]:
+                plan = ci.validation_plan("pull_request", api_changes.route(base, branch, stack))
+                self.assertTrue(plan["editor"] and plan["api"] and not plan["release"])
+        self.assertEqual("experiment", api_changes.route("experiment", "topic", ""))
+        self.assertEqual("master", api_changes.route("master", "dev/0.4.13", ""))
+        with self.assertRaises(ValueError):
+            api_changes.route(layers[1], layers[2], "dev/0.4.13")
+
     def test_pr_routes(self):
         for target in ("dev/0.4.8", "dev/0.5.0"):
             plan = ci.validation_plan("pull_request", target)

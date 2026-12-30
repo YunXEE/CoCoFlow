@@ -10,13 +10,12 @@ features.
 
 ## Migrating to 0.4.12
 
-1. Components moved from `Runtime/Modules/Camera` to `Runtime/Camera`. Change
-   `CoCoFlow.Runtime.Modules.Camera` to `CoCoFlow.Runtime.Camera` in imports,
-   qualified names, assembly references by name and stored type strings.
-   Script and assembly GUIDs are unchanged. Verify scene and prefab bindings
-   before saving. Keep existing numeric rig and camera mappings.
-2. State code still references the engine-free `CoCoFlow.Runtime.Camera.Contracts`
-   assembly under `Runtime/Camera/Contracts`. Replace `CameraIntentData` with
+1. Use `CoCoFlow.Camera` for both components and pure contracts. Scene
+   components require `CoCoFlow.Runtime`. Update assembly references and
+   stored type strings. Script GUIDs are unchanged. Verify scene and prefab
+   bindings before saving and keep the existing numeric rig and camera mappings.
+2. State code references the engine-free `CoCoFlow.Core`
+   assembly with camera contracts in `Runtime/Core/Camera`. Replace `CameraIntentData` with
    `CameraIntentContract` in source interfaces, generic arguments, `[Intent]`
    properties and explicit `out` parameters. Keep `CameraOperation`.
 3. Recompile all consumers. The package provides no old-name aliases. Standard
@@ -143,12 +142,12 @@ RigIds and Rig references are unique, as are CameraIds and ModeIds within each R
 Do not use list indices or Unity InstanceIDs as persistent identifiers. Zero is a
 valid explicitly configured ID. Rig/Vcam registration remains owned by Director.
 
-Author Logic references `CoCoFlow.Runtime.Camera.Contracts`, an engine-free
-assembly; MonoBehaviour sources and operators remain in the Camera module.
+State logic references `CoCoFlow.Core`. Camera components and operators
+require `CoCoFlow.Runtime`. Both use the `CoCoFlow.Camera` namespace.
 
 ```csharp
-using CoCoFlow.Runtime.Camera.Contracts;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Camera;
+using CoCoFlow.StateGraph;
 
 [Intent] public CameraIntentContract Camera { get; set; }
 [Operation] public CameraOperation CameraControl { get; set; }

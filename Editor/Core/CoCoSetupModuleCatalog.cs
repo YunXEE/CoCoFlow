@@ -51,39 +51,35 @@ namespace CoCoFlow.Editor.Core
                 "Input System 运行时模块。"),
             new ModuleDefinition(
                 "Input Prompt (UI)",
-                new[] { CoCoFlowUtility.UniTaskDefine, CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
+                new[] { CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
                 new[]
                 {
                     "Unity.InputSystem",
-                    "CoCoFlow.Runtime.Modules.Input",
-                    "CoCoFlow.Runtime.Modules.Input.UI",
-                    "CoCoFlow.Runtime.Modules.Localization.UI",
-                    "CoCoFlow.Runtime.Modules.UI"
+                    "CoCoFlow.Runtime"
                 },
-                "Optional UI V2 binding display, device glyph, and localized prompt presentation.",
-                "可选的 UI V2 绑定显示、设备图标与本地化提示呈现。"),
+                "UI V2 binding display, device glyph, and localized prompt presentation.",
+                "UI V2 绑定显示、设备图标与本地化提示呈现。"),
             new ModuleDefinition(
                 "Localization",
                 new string[0],
                 new[]
                 {
                     "Unity.Localization",
-                    "CoCoFlow.Runtime.Modules.Localization"
+                    "CoCoFlow.Runtime"
                 },
                 "Official Unity Localization core integration and diagnostics.",
                 "官方 Unity Localization 核心集成与诊断。"),
             new ModuleDefinition(
                 "Localization (UI)",
-                new[] { CoCoFlowUtility.UniTaskDefine, CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
+                new[] { CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
                 new[]
                 {
                     "Unity.Localization",
                     "Unity.TextMeshPro",
-                    "CoCoFlow.Runtime.Modules.Localization.UI",
-                    "CoCoFlow.Runtime.Modules.UI"
+                    "CoCoFlow.Runtime"
                 },
-                "Optional UI V2 localized text Widget.",
-                "可选的 UI V2 本地化文本 Widget。"),
+                "UI V2 localized text Widget.",
+                "UI V2 本地化文本 Widget。"),
             new ModuleDefinition(
                 "Camera",
                 new string[0],
@@ -92,59 +88,55 @@ namespace CoCoFlow.Editor.Core
                 "Cinemachine 运行时模块。"),
             new ModuleDefinition(
                 "Content (Direct)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
+                new string[0],
                 new[] { "UniTask" },
                 "Direct Asset, Prefab Source, and additive Scene ownership.",
                 "直连 Asset、Prefab Source 与附加 Scene 所有权。"),
             new ModuleDefinition(
                 "Content (Addressables)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
+                new string[0],
                 new[]
                 {
                     "UniTask",
                     "Unity.Addressables",
-                    "CoCoFlow.Runtime.Content.Addressables"
+                    "CoCoFlow.Runtime"
                 },
-                "Optional Addressables backend; enabled by assembly version detection.",
-                "可选 Addressables 后端；按程序集版本检测启用。"),
+                "Addressables is required even when using only Direct content.",
+                "仅使用 Direct 内容时也需要安装 Addressables。"),
             new ModuleDefinition(
                 "Pooling",
-                new[] { CoCoFlowUtility.UniTaskDefine },
+                new string[0],
                 new[]
                 {
                     "UniTask",
-                    "CoCoFlow.Runtime.Content",
-                    "CoCoFlow.Runtime.Pooling"
+                    "CoCoFlow.Runtime"
                 },
                 "Content-backed GameObject pooling using Unity's private pool implementation.",
                 "基于 Content 的 GameObject 对象池，使用 Unity 私有池实现。"),
             new ModuleDefinition(
                 "Map (Region Fidelity)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
+                new string[0],
                 new[]
                 {
                     "UniTask",
-                    "CoCoFlow.Runtime.Content",
-                    "CoCoFlow.Runtime.Modules.Map"
+                    "CoCoFlow.Runtime"
                 },
                 "Compiled Region Profiles, scoped Demand Leases, per-Chunk fidelity, and transactional participants.",
                 "编译版 Region Profile、作用域 Demand Lease、逐 Chunk 保真度与事务参与者。"),
             new ModuleDefinition(
                 "Map (Pooling)",
-                new[] { CoCoFlowUtility.UniTaskDefine },
+                new string[0],
                 new[]
                 {
                     "UniTask",
-                    "CoCoFlow.Runtime.Modules.Map",
-                    "CoCoFlow.Runtime.Pooling",
-                    "CoCoFlow.Runtime.Modules.Map.Pooling"
+                    "CoCoFlow.Runtime"
                 },
                 "Optional Region participant adapter with committed-node PoolScope ownership.",
                 "可选的 Region 参与者适配器，含已提交节点的 PoolScope 所有权。"),
             new ModuleDefinition(
                 "UI",
-                new[] { CoCoFlowUtility.UniTaskDefine, CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
-                new[] { "UniTask", "DOTween.Modules", "UniTask.DOTween", "Unity.TextMeshPro", "CoCoFlow.Runtime.Content" },
+                new[] { CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine },
+                new[] { "UniTask", "DOTween.Modules", "UniTask.DOTween", "Unity.TextMeshPro", "CoCoFlow.Runtime" },
                 "DOTween animated UI module.",
                 "基于 DOTween 动画的 UI 模块。")
         };

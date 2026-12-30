@@ -1,6 +1,6 @@
 using System;
 
-namespace CoCoFlow.Runtime.Modules.Localization
+namespace CoCoFlow.Localization
 {
     public enum LocalizationDiagnosticCode
     {

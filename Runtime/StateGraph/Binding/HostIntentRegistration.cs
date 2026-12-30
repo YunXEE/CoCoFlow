@@ -1,9 +1,9 @@
 using System;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>将一个 Intent 注册到图目录并为实例创建来源绑定。</summary>

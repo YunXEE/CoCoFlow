@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEngine;
@@ -14,20 +14,18 @@ namespace CoCoFlow.Editor.StateGraph
     {
         private static readonly string[] AllowedFrameworkAssemblies =
         {
-            "CoCoFlow.Runtime.Core",
-            "Unity.Mathematics",
-            "CoCoFlow.Runtime.StateGraph.Contracts"
+            "CoCoFlow.Core",
+            "Unity.Mathematics"
         };
 
         private static readonly string[] ForbiddenExactAssemblies =
         {
-            "CoCoFlow.Runtime.StateGraph"
+            "CoCoFlow.Runtime",
+            "CoCoFlow.Editor"
         };
 
         private static readonly string[] ForbiddenAssemblyPrefixes =
         {
-            "CoCoFlow.Editor",
-            "CoCoFlow.Runtime.Modules",
             "UnityEditor",
             "UnityEngine",
             "Unity."

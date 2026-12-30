@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;

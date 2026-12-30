@@ -4,7 +4,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionContractTests
     {
@@ -170,9 +170,9 @@ namespace CoCoFlow.Runtime.Modules.Map.Tests
                 Assert.IsFalse(anchor.TryValidateColdStart(
                     anchor.RegionId,
                     anchor.ChunkId,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic));
+                    out CoCoFlow.Core.CoCoDiagnostic diagnostic));
                 Assert.AreEqual(
-                    CoCoFlow.Runtime.Core.CoCoDiagnosticCode
+                    CoCoFlow.Core.CoCoDiagnosticCode
                         .RegionSceneContractViolation,
                     diagnostic.Code);
                 StringAssert.Contains(

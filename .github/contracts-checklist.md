@@ -6,6 +6,14 @@ Z/Y 发布分级与新 CI 启用条件见 [CI 文档](ci/README.md) 和项目 AG
 任务只核对实际触及的契约；Windows Editor 编译/EditMode/PlayMode 结果不扩展为
 Player、IL2CPP、裁剪或其他平台通过。以下冻结契约保留原始含义和历史验收状态。
 
+## 0.4.13 P011 · 完整安装
+
+以下条目替代 Pre8、Pre9 中按可选依赖裁剪模块、按缺包组合验收和 Direct 项目无需 Addressables 的约定。
+
+- [ ] 包声明 Addressables 2.9.1 与 uGUI 2.0.0。只用 Direct 的项目也安装两者。
+- [ ] 导入前配齐 UniTask、DOTween、DOTween.Modules 和 UniTask.DOTween。保留 `DOTWEEN` 和 `UNITASK_DOTWEEN_SUPPORT`，模块不再按支持宏裁剪。
+- [ ] 完整安装后运行 Direct、Addressables、UI、Map 和 Pooling 用例。原始资源句柄仅由 Content 后端持有，UI、Map 和 Pooling 继续通过 Content 使用资源。
+
 ## 0.4.12 P003 · Operation 与数据契约
 
 以下条目替代历史章节中的图事件声明、适配器、批次读取、旧模式特性及非托管字段限制。

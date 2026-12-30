@@ -1,8 +1,8 @@
 ﻿using UnityEditor;
 
-namespace CoCoFlow.Editor.Modules.UI.Widgets
+namespace CoCoFlow.Editor.UI
 {
-    [CustomEditor(typeof(Runtime.Modules.UI.Widgets.UIWidgetButton))]
+    [CustomEditor(typeof(CoCoFlow.UI.UIWidgetButton))]
     public class UIWidgetButtonEditor : UnityEditor.Editor
     {
         public override void OnInspectorGUI()
@@ -15,11 +15,11 @@ namespace CoCoFlow.Editor.Modules.UI.Widgets
             int currentType = actionTypeProp.enumValueIndex;
 
             // 根据不同的动作类型切换显示具体的配置项
-            if (currentType == (int)Runtime.Modules.UI.Widgets.UIButtonActionType.OpenPanel)
+            if (currentType == (int)CoCoFlow.UI.UIButtonActionType.OpenPanel)
             {
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("targetPanelSource"));
             }
-            else if (currentType == (int)Runtime.Modules.UI.Widgets.UIButtonActionType.CustomGameLogic)
+            else if (currentType == (int)CoCoFlow.UI.UIButtonActionType.CustomGameLogic)
             {
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("onCustomClick"));
             }

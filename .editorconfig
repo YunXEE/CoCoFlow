@@ -22,3 +22,12 @@ resharper_check_namespace_highlighting = none
 
 [Tests/StateGraph/Editor/{State,Graph,Contracts}/*.cs]
 resharper_check_namespace_highlighting = none
+
+[Runtime/Core/{Base,Event,Camera,Input,Locomotion,StateGraph,StateGraph/Graph,StateGraph/Instance,StateGraph/State,StateGraph/Temporal}/*.cs]
+resharper_check_namespace_highlighting = none
+
+[Runtime/{Camera,Content,Content/Addressables,Input,Localization,Locomotion,Map,Map/Pooling,Map/Participants,Persistence,Persistence/Container,Persistence/Context,Persistence/Core,Pooling,StateGraph,UI,UI/Widgets}/*.cs]
+resharper_check_namespace_highlighting = none
+
+[Editor/UI/Widgets/*.cs]
+resharper_check_namespace_highlighting = none

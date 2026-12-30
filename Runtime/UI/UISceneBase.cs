@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     /// <summary>
     /// 世界 3D UI 容器基类（不参与 Stack 栈管理）。

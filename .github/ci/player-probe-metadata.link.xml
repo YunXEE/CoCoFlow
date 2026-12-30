@@ -1,17 +1,13 @@
 <linker>
   <!-- Diagnostic host only: retain the observed reflection dependencies so a
        second run can distinguish metadata stripping from later AOT failures. -->
-  <assembly fullname="CoCoFlow.Runtime.Modules.Locomotion">
-    <type fullname="CoCoFlow.Runtime.Modules.Locomotion.LocomotionSectionRegistrar" preserve="all" />
+  <assembly fullname="CoCoFlow.Runtime">
+    <type fullname="CoCoFlow.Locomotion.LocomotionOperator" preserve="all" />
+    <type fullname="CoCoFlow.Persistence.PersistenceContainerSectionJsonConverter" preserve="all" />
   </assembly>
-  <assembly fullname="CoCoFlow.Runtime.Modules.Persistence">
-    <type fullname="CoCoFlow.Runtime.Modules.Persistence.Container.PersistenceContainerSectionJsonConverter" preserve="all" />
-  </assembly>
-  <assembly fullname="CoCoFlow.Runtime.Locomotion.Contracts">
-    <type fullname="CoCoFlow.Runtime.Locomotion.Contracts.ILocomotionOperation" preserve="all" />
-  </assembly>
-  <assembly fullname="CoCoFlow.Runtime.Camera.Contracts">
-    <type fullname="CoCoFlow.Runtime.Camera.Contracts.CameraOperation" preserve="all" />
+  <assembly fullname="CoCoFlow.Core">
+    <type fullname="CoCoFlow.Locomotion.ILocomotionOperation" preserve="all" />
+    <type fullname="CoCoFlow.Camera.CameraOperation" preserve="all" />
   </assembly>
   <assembly fullname="CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures">
     <type fullname="CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures.IOperatorCommitPrimarySection" preserve="all" />

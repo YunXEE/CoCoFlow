@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 namespace CoCoFlow.Editor.StateGraph

@@ -1,10 +1,10 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // 此样例模拟引用 Unity 程序集的项目组件，编译 Host 生命周期、Operator 和事件接口的真实调用。
@@ -131,6 +131,8 @@ namespace CoCoFlow.CI
     internal static class RequiredApi
     {
         private delegate bool HostStep(double deltaTime, out CoCoDiagnostic diagnostic);
+
+        internal static void BindInput(InputIntent source, InputReader reader) => source.SetReader(reader);
 
         internal static void HostLifecycle(StateGraphHost host)
         {

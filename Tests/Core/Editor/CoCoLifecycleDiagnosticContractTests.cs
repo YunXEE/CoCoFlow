@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.Editor.Core

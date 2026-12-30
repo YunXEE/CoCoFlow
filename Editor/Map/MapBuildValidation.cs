@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Xml;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Content;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -14,7 +14,7 @@ using UnityEditor.UnityLinker;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     internal static class MapBuildValidation
     {
@@ -577,7 +577,7 @@ namespace CoCoFlow.Editor.Modules.Map
                 if (!anchors[0].TryValidateColdStart(
                         regionId,
                         chunk.ChunkId,
-                        out CoCoFlow.Runtime.Core.CoCoDiagnostic
+                        out CoCoFlow.Core.CoCoDiagnostic
                             diagnostic))
                 {
                     messages.Add(

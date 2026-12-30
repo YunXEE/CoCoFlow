@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     internal static class PersistenceDataTypeValidator
     {

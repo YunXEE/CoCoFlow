@@ -1,11 +1,11 @@
 using System;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Core;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     [CustomEditor(typeof(MapHost))]
     internal sealed class MapHostEditor :

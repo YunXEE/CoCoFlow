@@ -22,7 +22,7 @@ Intent 和 Operation 绑定现在可由接口自动生成。部分旧存档可�
 
 | 模块 | 状态 | 准确说明 |
 |---|---|---|
-| Core Engine | **成熟** | Core、StateGraph.Contracts 和 StateGraph；0.4 原生核心。 |
+| Core Engine | **成熟** | 纯玩法引用 CoCoFlow.Core，场景组件由 Unity 加载。 |
 | Camera | **成熟** | 起源于 0.3.9，当前 Rig、priority、mode API 可稳定使用。 |
 | Persistence | **成熟** | 起源于 0.3.9，现已支持 schema v2、Container 与 StateGraph ContextFrame 持久化。 |
 | UI | **成熟** | 起源于 0.3.9，Panel、Widget、Input、Content ownership API 可用且稳定，但不是高效能 UI 框架。 |
@@ -80,8 +80,8 @@ https://github.com/YunXEE/CoCoFlow.git#v0.4.12
 }
 ```
 
-通过 **CoCoFlow > Utility Panel**（CoCoFlow Utility 窗口）检查可选集成依赖和项目设置。
-部分集成程序集只有在外部包和对应 support define 存在时才会编译，详见
+导入 CoCoFlow 0.4.13 前，先安装 UniTask、DOTween 及其 Modules，启用 `DOTWEEN` 和 `UNITASK_DOTWEEN_SUPPORT`。
+即使只使用 Direct，UPM 也会安装 uGUI 和 Addressables。编译后可用 **CoCoFlow > Utility Panel** 检查依赖。版本要求见
 [依赖矩阵](Docs/DependencyMatrix.md)。
 
 ## 文档

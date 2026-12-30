@@ -1,8 +1,8 @@
 using System;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     [AddComponentMenu("")]
     [DisallowMultipleComponent]

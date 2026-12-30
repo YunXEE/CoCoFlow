@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
 // 候选提交从这里采集图与场景状态；场景组件只取得本次回调的写入权限。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>验证场景所有者及写入权限，在同一份候选 Context 上采集或准备恢复。</summary>
     internal sealed class HostContextCapture :

@@ -3,8 +3,8 @@
     "rootNamespace": "CoCoFlow.Tests.Runtime.Map.PublicSdk",
     "references": [
         "CoCoFlow.Fixtures.ExternalMapTa",
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.Modules.Map",
+        "CoCoFlow.Core",
+        "CoCoFlow.Runtime",
         "UniTask"
     ],
     "includePlatforms": [],
@@ -17,15 +17,8 @@
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "COCOFLOW_UNITASK_SUPPORT",
         "UNITY_INCLUDE_TESTS"
     ],
-    "versionDefines": [
-        {
-            "name": "com.cysharp.unitask",
-            "expression": "[2.5.11,3.0.0)",
-            "define": "COCOFLOW_UNITASK_SUPPORT"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

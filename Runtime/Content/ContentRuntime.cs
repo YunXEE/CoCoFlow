@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     internal interface IContentRuntimeShutdownParticipant
     {

@@ -4,7 +4,7 @@ using System.Globalization;
 using UnityEngine;
 
 // 图资产保存这些层、节点和转换记录。快照构建器读取稳定标识、窗口、优先级及托管配置。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>将图元素的稳定标识拆成 Unity 能保存的两段数值。</summary>

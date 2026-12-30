@@ -1,0 +1,50 @@
+{
+  "version": "0.4.13", "task": "P011", "operation": "migrate",
+  "assemblies": {
+    "CoCoFlow.Core": [
+      "CoCoFlow.Runtime.Camera.Contracts",
+      "CoCoFlow.Runtime.Core",
+      "CoCoFlow.Runtime.Input.Contracts",
+      "CoCoFlow.Runtime.Locomotion.Contracts",
+      "CoCoFlow.Runtime.StateGraph.Contracts"
+    ],
+    "CoCoFlow.Runtime": [
+      "CoCoFlow.Runtime.Camera",
+      "CoCoFlow.Runtime.Content", "CoCoFlow.Runtime.Content.Addressables",
+      "CoCoFlow.Runtime.Modules.Input", "CoCoFlow.Runtime.Modules.Input.UI",
+      "CoCoFlow.Runtime.Modules.Localization", "CoCoFlow.Runtime.Modules.Localization.UI",
+      "CoCoFlow.Runtime.Modules.Locomotion",
+      "CoCoFlow.Runtime.Modules.Map", "CoCoFlow.Runtime.Modules.Map.Pooling",
+      "CoCoFlow.Runtime.Modules.Persistence",
+      "CoCoFlow.Runtime.Modules.UI",
+      "CoCoFlow.Runtime.Pooling",
+      "CoCoFlow.Runtime.StateGraph"
+    ],
+    "CoCoFlow.Editor": [
+      "CoCoFlow.Editor.Content", "CoCoFlow.Editor.Core",
+      "CoCoFlow.Editor.Modules.Map", "CoCoFlow.Editor.Modules.Persistence",
+      "CoCoFlow.Editor.Modules.UI",
+      "CoCoFlow.Editor.PlayerMetadata",
+      "CoCoFlow.Editor.Pooling",
+      "CoCoFlow.Editor.StateGraph"
+    ]
+  },
+  "C": {
+    "from": "28b6e328bc630671d783b9e9113aff799e4360cb7c7dcd9089150268c198a251",
+    "extraTypes": [
+      "CoCoFlow.Runtime.StateGraph.IContextMaterializedReadSource",
+      "CoCoFlow.Runtime.StateGraph.IFrozenArrayValue",
+      "CoCoFlow.Runtime.StateGraph.IOperationWriteTarget"
+    ],
+    "to": "992c57cf4d361bd4180b418168a3f3bda5351cc3ea94a12b1f9c19e52f19cbca"
+  },
+  "D": {
+    "from": "992c57cf4d361bd4180b418168a3f3bda5351cc3ea94a12b1f9c19e52f19cbca",
+    "extraTypes": [
+      "CoCoFlow.Runtime.Modules.Input.InputReader",
+      "CoCoFlow.Runtime.StateGraph.IHostBindingProvider",
+      "CoCoFlow.Runtime.StateGraph.IStandardIntentRegistration"
+    ],
+    "to": "a4f8ddee1869a48463ba735fb5d0603f2e951ca9abd896566640652b5ad756f0"
+  }
+}

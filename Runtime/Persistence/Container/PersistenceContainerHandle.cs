@@ -1,6 +1,6 @@
 using System;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Container
+namespace CoCoFlow.Persistence
 {
     /// <summary>A fixed type/ID key; resolve Value again after loading a save.</summary>
     public readonly struct PersistenceContainerHandle<T> where T : struct

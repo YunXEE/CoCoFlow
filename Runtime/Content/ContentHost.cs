@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoContentHost")]

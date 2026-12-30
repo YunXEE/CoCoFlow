@@ -1,8 +1,8 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>在场景加载前后发现项目状态并安装绑定，保留先行显式安装的 Provider。</summary>
     internal static class HostBindingBootstrap
@@ -40,18 +40,8 @@ namespace CoCoFlow.Runtime.StateGraph
                          AppDomain.CurrentDomain.GetAssemblies())
                 {
                     string name = assembly.GetName().Name ?? string.Empty;
-                    if (name.StartsWith("CoCoFlow.", StringComparison.Ordinal) ||
-                        name.StartsWith("Unity", StringComparison.Ordinal) ||
-                        name.StartsWith("System", StringComparison.Ordinal) ||
-                        name.StartsWith("mscorlib", StringComparison.Ordinal) ||
-                        name.StartsWith("netstandard", StringComparison.Ordinal) ||
-                        name.StartsWith("Mono", StringComparison.Ordinal) ||
-                        name.StartsWith("com.unity", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    assemblies.Add(assembly);
+                    if (HostBindingProvider.IsProjectAssembly(name))
+                        assemblies.Add(assembly);
                 }
 
                 if (!HostBindingProvider.HasStateDeclarations(assemblies)) return;

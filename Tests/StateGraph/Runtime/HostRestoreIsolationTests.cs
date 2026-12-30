@@ -1,10 +1,10 @@
 using System;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures;
 using NUnit.Framework;
 using UnityEngine;
-using HostComponent = CoCoFlow.Runtime.StateGraph.StateGraphHost;
+using HostComponent = CoCoFlow.StateGraph.StateGraphHost;
 
 namespace CoCoFlow.Tests.StateGraph
 {

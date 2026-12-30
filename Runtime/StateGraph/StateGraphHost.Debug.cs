@@ -1,7 +1,7 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     public sealed partial class StateGraphHost
     {

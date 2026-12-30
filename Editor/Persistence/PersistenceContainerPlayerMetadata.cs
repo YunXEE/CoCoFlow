@@ -3,17 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Xml.Linq;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
+using CoCoFlow.Persistence;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEditor.Compilation;
 using UnityEditor.UnityLinker;
 
-[assembly: InternalsVisibleTo("CoCoFlow.Tests.Editor.Persistence")]
-
-namespace CoCoFlow.Editor.Modules.Persistence
+namespace CoCoFlow.Editor.Persistence
 {
     /// <summary>Preserves only the marked Player data types and their field dependencies.</summary>
     internal static class PersistenceContainerPlayerMetadata

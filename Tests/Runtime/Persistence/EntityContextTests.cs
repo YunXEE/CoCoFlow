@@ -1,6 +1,6 @@
 using System.Reflection;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
+using CoCoFlow.StateGraph;
+using CoCoFlow.Persistence;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -12,6 +12,8 @@ namespace CoCoFlow.Tests.Runtime.Persistence
         public void RetiredEntityTypesAreAbsent()
         {
             var assembly = typeof(StateGraphHost).Assembly;
+            foreach (var name in new[] { "EntityContext", "EntityIdentity", "LifecycleContext", "EntityLifecycleState" })
+                Assert.IsNull(assembly.GetType("CoCoFlow.StateGraph." + name));
             Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.EntityContext"));
             Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.EntityIdentity"));
             Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.LifecycleContext"));

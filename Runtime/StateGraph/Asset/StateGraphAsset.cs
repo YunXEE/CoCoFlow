@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存 Unity 可序列化的层、状态、出边和图身份，多个宿主可以共享该资产。</summary>
     [CreateAssetMenu(fileName = "StateGraph", menuName = "CoCoFlow/State Graph")]

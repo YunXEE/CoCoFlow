@@ -5,6 +5,8 @@
   "description": "A Unity 6 State Flow and layered HFSM framework with declarative StateLogic, per-state Config and Memory, typed State mailboxes, transactional Context commits, delayed event publication, and shared input and camera integration.",
   "unity": "6000.0",
   "dependencies": {
+    "com.unity.addressables": "2.9.1",
+    "com.unity.ugui": "2.0.0",
     "com.unity.inputsystem": "1.18.0",
     "com.unity.localization": "1.5.9",
     "com.unity.cinemachine": "3.1.6",

@@ -111,27 +111,43 @@ class ApiContractTests(unittest.TestCase):
     def test_camera_assembly_boundaries(self):
         root = changes.HERE.parents[1]
         camera = root / "Runtime/Camera"
-        component = "CoCoFlow.Runtime.Camera"
-        contracts = component + ".Contracts"
-        self.assertEqual((contracts, component), api.MODULES["Camera"])
+        component = "CoCoFlow.Runtime"
+        contracts = "CoCoFlow.Core"
+        self.assertIn(contracts, api.MODULES["Shared"])
         self.assertFalse((root / "Runtime/Modules/Camera").exists())
         self.assertFalse((root / "Runtime/Modules/Camera.meta").exists())
-        for directory, assembly in ((camera, component), (camera / "Contracts", contracts)):
-            data = json.loads((directory / (assembly + ".asmdef")).read_text())
+        for assembly, folder, expected_namespace in ((component, root / "Runtime", "CoCoFlow.Camera"),
+                                                      (contracts, root / "Runtime/Core", "CoCoFlow.Camera")):
+            data = json.loads((folder / (assembly + ".asmdef")).read_text())
             self.assertEqual(assembly, data["name"])
             self.assertEqual(assembly, data["rootNamespace"])
             self.assertEqual(assembly == contracts, data["noEngineReferences"])
             if assembly == contracts:
-                self.assertEqual(["CoCoFlow.Runtime.StateGraph.Contracts"], data["references"])
-            for source in directory.glob("*.cs"):
-                self.assertIn("namespace " + assembly + "\n", source.read_text(encoding="utf-8"))
+                self.assertEqual([], data["references"])
+                folder = folder / "Camera"
+            else:
+                self.assertIn(contracts, data["references"])
+                folder = camera
+            for source in folder.glob("*.cs"):
+                self.assertIn("namespace " + expected_namespace + "\n", source.read_text(encoding="utf-8"))
         for name in ("CameraAimCoupler", "CameraDirector", "CameraIntent", "CameraOperator", "CameraRig", "ICameraDirector"):
             self.assertTrue((camera / (name + ".cs")).is_file(), name)
         for folder in ("Runtime/Camera", "StateGraph/Runtime"):
             definition, = (root / "Tests" / folder).glob("*.asmdef")
             references = json.loads(definition.read_text())["references"]
-            self.assertTrue({component, contracts, "CoCoFlow.Runtime.StateGraph.Contracts"} <= set(references))
+            self.assertTrue({component, contracts} <= set(references))
             self.assertNotIn("CoCoFlow.Runtime.Modules.Camera", references)
+
+
+    def test_collector_matches_each_required_assembly_after_migration(self):
+        approved = changes.checkout()
+        names = {name: {"module": group} for group, assemblies in api.MODULES.items() for name in assemblies}
+        sources = api.api_overloads.inventory(changes.HERE.parents[1])
+        api.check_coverage(approved, {"assemblies": names}, sources)
+        for name in list(names):
+            with patch.dict(names), self.assertRaisesRegex(ValueError, name):
+                del names[name]
+                api.check_coverage(approved, {"assemblies": names}, sources)
 
 
 class SurfaceTests(unittest.TestCase):
@@ -139,6 +155,18 @@ class SurfaceTests(unittest.TestCase):
     host = "CoCoFlow.Runtime.StateGraph"
 
     def setUp(self):
+        legacy = {
+            "Camera": ("CoCoFlow.Runtime.Camera.Contracts", "CoCoFlow.Runtime.Camera"),
+            "Core": ("CoCoFlow.Runtime.Core", "CoCoFlow.Editor.Core"),
+            "StateGraph": ("CoCoFlow.Runtime.StateGraph.Contracts", "CoCoFlow.Runtime.StateGraph",
+                           "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata"),
+        }
+        mapping = patch.object(api, "MODULES", legacy)
+        mapping.start()
+        self.addCleanup(mapping.stop)
+        inventory = patch.object(api.api_overloads, "inventory", return_value={a: {} for v in legacy.values() for a in v})
+        inventory.start()
+        self.addCleanup(inventory.stop)
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         root = Path(scratch.name)
@@ -193,12 +221,37 @@ class SurfaceTests(unittest.TestCase):
         self.args.mode = mode
         (self.args.inputs / "inputs.json").write_text(json.dumps(self.provenance))
         with patch.object(changes, "at", return_value=self.original), patch.object(api.api_overloads, "check_report"), \
-                redirect_stdout(io.StringIO()) as output:
+                patch.object(api.check_stateflow_api, "verify"), redirect_stdout(io.StringIO()) as output:
             failed = api.check(self.args)
         self.assertEqual(bool(error), failed, output.getvalue())
         if error:
             self.assertIn(error, output.getvalue())
         return output.getvalue()
+
+    def test_shared_assembly_routes_by_declaring_type_and_namespace_boundary(self):
+        for group in changes.TABLES:
+            self.assertEqual(group, api.shared_module(f"T:CoCoFlow.{group}.NewType"))
+        self.assertEqual("StateGraph", api.shared_module("T:CoCoFlow.Editor.PlayerMetadata.Entry"))
+        self.assertIsNone(api.shared_module("T:CoCoFlow.CameraExtension.Unrelated"))
+
+    def test_migration_rejects_reworded_xml(self):
+        self.args.head_branch = changes.LAYERS[0]
+        self.args.base_branch = changes.INTEGRATION
+        path = self.args.inputs / (self.component + ".xml")
+        self.write(self.component, ".xml", path.read_text().replace("Start.", "Revised wording."))
+        self.check(error="XML changed")
+
+    def test_release_reports_valid_wording_changes_after_migration(self):
+        self.args.base_branch, self.args.head_branch = "master", "dev/0.4.13"
+        path = self.args.inputs / (self.component + ".xml")
+        self.write(self.component, ".xml", path.read_text().replace("Start.", "Revised wording."))
+        candidate = changes.checkout()
+        candidate.migration = {"assemblies": {name: [name] for name in self.assemblies}}
+        with patch.object(changes, "checkout", return_value=candidate), patch.object(changes, "release") as replay, \
+                patch.object(api.api_overloads, "inventory", return_value=self.assemblies):
+            self.assertIn("XML changed", self.check())
+            replay.assert_called_once()
+            self.check("docs")
 
     def test_exclusive_and_shared_owners(self):
         records, docs, _, _ = self.collect()
@@ -266,7 +319,7 @@ class SurfaceTests(unittest.TestCase):
         original = json.loads((self.args.inputs / (self.core + ".json")).read_bytes())
         for symbol, before, after in (("CoCoEventAgent", "base=System.Object", "base=Service"),
                                       ("PoolScopeClosing", "85", "86"),
-                                      ("CoCoDiagnostic", "System.IEquatable<CoCoFlow.Runtime.Core.CoCoDiagnostic>", "")):
+                                      ("CoCoDiagnostic", "System.IEquatable<CoCoFlow.Core.CoCoDiagnostic>", "")):
             entries = [dict(row) for row in original]
             entry, = [row for row in entries if row["Id"].endswith("." + symbol)]
             entry["Signature"] = entry["Signature"].replace(before, after)

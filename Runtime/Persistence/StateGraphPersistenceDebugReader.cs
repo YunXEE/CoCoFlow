@@ -1,14 +1,12 @@
 #if UNITY_EDITOR
 using System;
 using System.Globalization;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
-namespace CoCoFlow.Runtime.Modules.Persistence
+namespace CoCoFlow.Persistence
 {
-    using StateGraphHost = global::CoCoFlow.Runtime.StateGraph.StateGraphHost;
+    using StateGraphHost = global::CoCoFlow.StateGraph.StateGraphHost;
 
     /// <summary>Metadata copied from one successfully decoded on-disk save record.</summary>
     internal readonly struct PersistedFrameDebugInfo

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace CoCoFlow.Runtime.Modules.Persistence.Context
+namespace CoCoFlow.Persistence
 {
     [Serializable]
     public sealed class PersistenceContextSection

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 
@@ -30,18 +30,8 @@ namespace CoCoFlow.Editor.StateGraph
                 foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
                 {
                     string name = assembly.GetName().Name ?? string.Empty;
-                    if (name.StartsWith("CoCoFlow.", StringComparison.Ordinal) ||
-                        name.StartsWith("Unity", StringComparison.Ordinal) ||
-                        name.StartsWith("System", StringComparison.Ordinal) ||
-                        name.StartsWith("mscorlib", StringComparison.Ordinal) ||
-                        name.StartsWith("netstandard", StringComparison.Ordinal) ||
-                        name.StartsWith("Mono", StringComparison.Ordinal) ||
-                        name.StartsWith("com.unity", StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    assemblies.Add(assembly);
+                    if (HostBindingProvider.IsProjectAssembly(name))
+                        assemblies.Add(assembly);
                 }
 
                 _provider = HostBindingProvider.Build(assemblies);

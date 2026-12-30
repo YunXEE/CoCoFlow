@@ -3,12 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map.Pooling
+namespace CoCoFlow.Map
 {
     [Serializable]
     public sealed class RegionPoolProfileBinding
