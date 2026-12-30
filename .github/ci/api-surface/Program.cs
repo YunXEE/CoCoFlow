@@ -4,6 +4,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+if (args is ["overloads", var request, var result])
+{
+    await ApiOverloads.Run(request, result);
+    return 0;
+}
+
 if (args.Length != 6)
 {
     Console.Error.WriteLine("Usage: ApiSurface host assembly original.dll replay.dll response.rsp output.json");
@@ -12,11 +18,8 @@ if (args.Length != 6)
 
 var host = Path.GetFullPath(args[0]);
 var assemblyName = args[1];
-var compiler = CSharpCommandLineParser.Default.Parse(
-    new[] { "/nostdlib", "@" + Path.GetFullPath(args[4]), "@" + Path.GetFullPath(args[4]) + "2" },
-    host, sdkDirectory: null);
-var references = compiler.MetadataReferences.Select(reference =>
-    MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, host), reference.Properties)).ToArray();
+var compiler = BeeCompiler.Parse(host, Path.GetFullPath(args[4]));
+var references = BeeCompiler.References(host, compiler);
 var options = compiler.CompilationOptions.WithMetadataImportOptions(MetadataImportOptions.All);
 var compiled = CSharpCompilation.Create("ApiSurfaceReader", references: references, options: options);
 var source = CSharpCompilation.Create(assemblyName,
@@ -151,3 +154,13 @@ Entry Describe(ISymbol symbol, string owner, string? path)
 }
 
 record Entry(string Id, string Owner, string Signature, string? Source, bool NeedsDocs, string Inherits);
+
+static class BeeCompiler
+{
+    public static CSharpCommandLineArguments Parse(string host, string response) =>
+        CSharpCommandLineParser.Default.Parse(["/nostdlib", "@" + response, "@" + response + "2"], host, null);
+
+    public static MetadataReference[] References(string host, CSharpCommandLineArguments compiler) =>
+        compiler.MetadataReferences.Select(reference =>
+            MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, host), reference.Properties)).ToArray();
+}
