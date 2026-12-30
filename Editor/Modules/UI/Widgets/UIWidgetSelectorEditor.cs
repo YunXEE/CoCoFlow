@@ -11,12 +11,12 @@ namespace CoCoFlow.Editor.Modules.UI.Widgets
             serializedObject.Update();
 
             EditorGUILayout.LabelField("Navigation Controls", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_leftArrowBtn"));
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_rightArrowBtn"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("leftArrowBtn"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("rightArrowBtn"));
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Display", EditorStyles.boldLabel);
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("_optionText"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("optionText"));
 
             serializedObject.ApplyModifiedProperties();
         }
