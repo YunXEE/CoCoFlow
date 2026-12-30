@@ -140,7 +140,7 @@ namespace CoCoFlow.Tests.StateGraph
                 constraints: "",
                 versionDefines: "");
             List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(rawAddressables, "Runtime/Modules/UI/Y.asmdef"),
+                DependencyAsmdefRules.Parse(rawAddressables, "Runtime/UI/Y.asmdef"),
                 null);
             Assert.IsTrue(errors.Any(e => e.Contains("raw Addressables")), "UI/Map must not carry raw Addressables references.");
         }
@@ -154,7 +154,7 @@ namespace CoCoFlow.Tests.StateGraph
                 constraints: "",
                 versionDefines: "{\"name\":\"com.unity.addressables\",\"expression\":\"[2.9.1,3.0.0)\",\"define\":\"COCOFLOW_ADDRESSABLES_2_9_OR_NEWER\"}");
             List<string> errors = DependencyAsmdefRules.CollectViolations(
-                DependencyAsmdefRules.Parse(transitiveWithTriple, "Runtime/Modules/Localization/UI/Y.asmdef"),
+                DependencyAsmdefRules.Parse(transitiveWithTriple, "Runtime/Localization/UI/Y.asmdef"),
                 null);
             Assert.IsTrue(errors.Any(e => e.Contains("transitive")), "Transitive ResourceManager references must not masquerade as optional-backend version locks.");
         }

@@ -39,10 +39,10 @@ namespace CoCoFlow.Runtime.Pooling.Tests
             string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
             AssemblyDefinition map = ReadAssemblyDefinition(
                 packagePath,
-                "Runtime/Modules/Map/CoCoFlow.Runtime.Modules.Map.asmdef");
+                "Runtime/Map/CoCoFlow.Runtime.Modules.Map.asmdef");
             AssemblyDefinition participant = ReadAssemblyDefinition(
                 packagePath,
-                "Runtime/Modules/Map/Pooling/CoCoFlow.Runtime.Modules.Map.Pooling.asmdef");
+                "Runtime/Map/Pooling/CoCoFlow.Runtime.Modules.Map.Pooling.asmdef");
 
             CollectionAssert.AreEquivalent(
                 new[] { "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.Content", "UniTask" },
@@ -80,7 +80,7 @@ namespace CoCoFlow.Runtime.Pooling.Tests
         public void UiModuleDoesNotReferencePoolingRuntime()
         {
             string packagePath = PackageInfo.FindForAssembly(typeof(PoolId).Assembly).resolvedPath;
-            const string relativeRoot = "Runtime/Modules/UI";
+            const string relativeRoot = "Runtime/UI";
             string root = Path.Combine(packagePath, relativeRoot);
             Assert.That(Directory.Exists(root), Is.True, root);
             foreach (string file in Directory.EnumerateFiles(

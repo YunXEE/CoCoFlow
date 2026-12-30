@@ -83,8 +83,9 @@ namespace CoCoFlow.Tests.StateGraph
             string runtime = Path.Combine(package.resolvedPath, "Runtime");
             string pure = typeof(StateLogic).Assembly.GetName().Name;
             string host = typeof(StateGraphAsset).Assembly.GetName().Name;
+            var assemblies = CompilationPipeline.GetAssemblies(target);
             var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var assembly in CompilationPipeline.GetAssemblies(target).Where(item => item.name == pure || item.name == host))
+            foreach (var assembly in assemblies.Where(item => item.name.StartsWith("CoCoFlow.", StringComparison.Ordinal)))
             {
                 foreach (string source in assembly.sourceFiles)
                 {
@@ -100,14 +101,53 @@ namespace CoCoFlow.Tests.StateGraph
             foreach (string path in Directory.EnumerateFiles(graphRoot, "*.cs", SearchOption.AllDirectories))
             {
                 string relative = path.Substring(graphRoot.Length + 1).Replace('\\', '/');
-                string group = relative.Split('/')[0];
-                bool contracts = group == "Contracts" || group == "Graph" || group == "State" ||
-                                 group == "Instance" || group == "Temporal";
+                bool contracts = relative.Split('/')[0] == "Contracts";
                 Assert.That(owners.TryGetValue(path, out string compiled), Is.True, path);
                 Assert.AreEqual(contracts ? pure : host, compiled, $"{target} {path}");
             }
             Assert.AreEqual(host, owners[Path.Combine(graphRoot, "StateGraphHost.cs")]);
-            Assert.AreEqual(pure, owners[Path.Combine(graphRoot, "Instance", "StateGraphInstance.cs")]);
+            Assert.AreEqual(pure, owners[Path.Combine(graphRoot, "Contracts", "Instance", "StateGraphInstance.cs")]);
+
+            var modules = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Runtime/Input"] = "CoCoFlow.Runtime.Modules.Input",
+                ["Runtime/Input/Contracts"] = "CoCoFlow.Runtime.Input.Contracts",
+                ["Runtime/Input/UI"] = "CoCoFlow.Runtime.Modules.Input.UI",
+                ["Runtime/Localization"] = "CoCoFlow.Runtime.Modules.Localization",
+                ["Runtime/Localization/UI"] = "CoCoFlow.Runtime.Modules.Localization.UI",
+                ["Runtime/Locomotion"] = "CoCoFlow.Runtime.Modules.Locomotion",
+                ["Runtime/Locomotion/Contracts"] = "CoCoFlow.Runtime.Locomotion.Contracts",
+                ["Runtime/Map"] = "CoCoFlow.Runtime.Modules.Map",
+                ["Runtime/Map/Pooling"] = "CoCoFlow.Runtime.Modules.Map.Pooling",
+                ["Runtime/Persistence"] = "CoCoFlow.Runtime.Modules.Persistence",
+                ["Runtime/UI"] = "CoCoFlow.Runtime.Modules.UI",
+                ["Editor/Map"] = "CoCoFlow.Editor.Modules.Map",
+                ["Editor/Persistence"] = "CoCoFlow.Editor.Modules.Persistence",
+                ["Editor/UI"] = "CoCoFlow.Editor.Modules.UI"
+            };
+            Assert.That(Directory.Exists(Path.Combine(runtime, "Modules")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(package.resolvedPath, "Editor", "Modules")), Is.False);
+            var defines = assemblies.Single(item => item.name == pure).defines;
+            bool uniTaskVersionEnabled = assemblies.Any(item => item.name == "CoCoFlow.Runtime.Content" &&
+                item.defines.Contains(DependencyAsmdefRules.UniTaskDefine));
+            bool uniTaskEnabled = uniTaskVersionEnabled || defines.Contains(DependencyAsmdefRules.UniTaskDefine);
+            bool uiEnabled = uniTaskEnabled && defines.Contains(DependencyAsmdefRules.DotweenDefine) &&
+                defines.Contains("UNITASK_DOTWEEN_SUPPORT");
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var module in modules.OrderByDescending(item => item.Key.Length))
+            {
+                bool included = target == AssembliesType.Editor || module.Key.StartsWith("Runtime/", StringComparison.Ordinal);
+                if (module.Key.EndsWith("/UI", StringComparison.Ordinal))
+                    included &= uiEnabled;
+                else if (module.Key is "Runtime/Map" or "Runtime/Map/Pooling" or "Editor/Map")
+                    included &= uniTaskEnabled;
+                string[] sources = Directory.GetFiles(
+                        Path.Combine(package.resolvedPath, module.Key), "*.cs", SearchOption.AllDirectories)
+                    .Select(Path.GetFullPath).Where(visited.Add).ToArray();
+                Assert.That(sources, Is.Not.Empty, module.Key);
+                foreach (string source in sources)
+                    Assert.AreEqual(included ? module.Value : null, owners.GetValueOrDefault(source), $"{target} {source}");
+            }
         }
 
         [Test]
@@ -149,7 +189,7 @@ namespace CoCoFlow.Tests.StateGraph
                 "Runtime/StateGraph/CoCoFlow.Runtime.StateGraph.asmdef",
                 "Runtime/Core/CoCoFlow.Runtime.Core.asmdef",
                 "Runtime/StateGraph/Contracts/CoCoFlow.Runtime.StateGraph.Contracts.asmdef",
-                "Runtime/Modules/Persistence/CoCoFlow.Runtime.Modules.Persistence.asmdef"
+                "Runtime/Persistence/CoCoFlow.Runtime.Modules.Persistence.asmdef"
             };
             foreach (string relativePath in independentAssemblyPaths)
             {
@@ -329,8 +369,8 @@ namespace CoCoFlow.Tests.StateGraph
 
             string[] roots =
             {
-                "Runtime/Modules/Input",
-                "Runtime/Modules/Localization"
+                "Runtime/Input",
+                "Runtime/Localization"
             };
             var forbiddenPublicPrefix = new Regex(
                 @"\bpublic\s+(?:(?:sealed|readonly|static)\s+)*(?:class|struct|interface|enum)\s+(CoCo\w+)",
@@ -346,6 +386,8 @@ namespace CoCoFlow.Tests.StateGraph
                              "*.cs",
                              SearchOption.AllDirectories))
                 {
+                    if (path.StartsWith(Path.Combine(absoluteRoot, "Contracts"), StringComparison.Ordinal))
+                        continue;
                     string source = File.ReadAllText(path);
                     Match match = forbiddenPublicPrefix.Match(source);
                     Assert.IsFalse(
