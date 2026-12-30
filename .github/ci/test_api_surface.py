@@ -241,6 +241,18 @@ class SurfaceTests(unittest.TestCase):
         self.write(self.component, ".xml", path.read_text().replace("Start.", "Revised wording."))
         self.check(error="XML changed")
 
+    def test_release_reports_valid_wording_changes_after_migration(self):
+        self.args.base_branch, self.args.head_branch = "master", "dev/0.4.13"
+        path = self.args.inputs / (self.component + ".xml")
+        self.write(self.component, ".xml", path.read_text().replace("Start.", "Revised wording."))
+        candidate = changes.checkout()
+        candidate.migration = {"assemblies": {name: [name] for name in self.assemblies}}
+        with patch.object(changes, "checkout", return_value=candidate), patch.object(changes, "release") as replay, \
+                patch.object(api.api_overloads, "inventory", return_value=self.assemblies):
+            self.assertIn("XML changed", self.check())
+            replay.assert_called_once()
+            self.check("docs")
+
     def test_exclusive_and_shared_owners(self):
         records, docs, _, _ = self.collect()
         self.assertEqual({self.contract, self.component}, {name for name, _ in records["Camera"]})
