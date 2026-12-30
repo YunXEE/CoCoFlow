@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import api_overloads as overloads
+import check_stateflow_api as consumers
 from collect_api_surface import match_response
 
 
@@ -44,6 +45,24 @@ class OverloadTests(unittest.TestCase):
         self.tool["packageSha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         self.tool["dllSha256"] = hashlib.sha256(self.dll).hexdigest()
         return path
+
+    def test_consumer_evidence_requires_every_result_and_identical_inputs(self):
+        report = dict(sha="sha", tree="tree", results=consumers.expected())
+        path = self.root / "consumers.json"
+        for field, wrong in (("sha", "other"), ("tree", "other"), ("results", {}), ("results", {"extra": "ok"})):
+            data = json.dumps({**report, field: wrong}).encode()
+            path.write_bytes(data)
+            self.inputs["consumersSha256"] = hashlib.sha256(data).hexdigest()
+            with self.assertRaisesRegex(ValueError, "diagnostics"):
+                consumers.verify(self.root, self.inputs)
+        path.write_text(json.dumps(report))
+        with self.assertRaisesRegex(ValueError, "digest"):
+            consumers.verify(self.root, self.inputs)
+        self.inputs["consumersSha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        consumers.verify(self.root, self.inputs)
+        self.inputs["assemblies"]["other"] = {}
+        with self.assertRaisesRegex(ValueError, "inputs"):
+            consumers.verify(self.root, self.inputs)
 
     def test_cached_package_and_disk_dll_rechecked(self):
         path = self.cache()

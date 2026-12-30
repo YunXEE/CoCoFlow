@@ -22,7 +22,8 @@ deployed and validated before its new job routing is claimed as active.
 | --- | --- |
 | PR into `dev/*` | Static, API, API docs, Windows Editor |
 | Same-repository `dev/*` PR into `master` | Static, API, API docs, Windows Mono, Windows IL2CPP |
-| PR into another branch | Static |
+| P011 integration and its dependent layers from B onward | Static, API, API docs, Windows Editor |
+| Other PRs | Static |
 | Push to `master` | Successful release receipt for the exact merged Git tree, then Tag |
 | Ordinary manual validation | Static and Windows Editor |
 
@@ -179,11 +180,12 @@ force-push/delete settings. Require `gate` from the GitHub Actions integration.
 
     python3 -m unittest discover -s .github/ci -p 'test_*.py' -v
     python3 .github/ci/cocoflow_ci.py release
-    python3 .github/ci/check_stateflow_api.py
 
-The Core, StateFlow and Camera consumer checks use the .NET 10 SDK. It compiles package sources
-using the asmdef boundaries and builds a separate consumer without friend
-access. Compiler errors identify the unavailable call in the
+The API collector compiles three consumers without friend access using Unity's
+compiler and the candidate's DLLs. Core and gameplay use only the .NET Standard
+references plus their explicit dependencies. Only the Host consumer gets
+engine references from the matching Bee response. The static API job requires
+the matching checkout, input digests and every expected compiler diagnostic. Compiler errors identify the unavailable call in the
 [required API list](stateflow-api/RequiredApi.cs). See the
 [API and assembly boundaries](stateflow-api/boundaries.md) for migration
 decisions and verification scope.
@@ -212,11 +214,25 @@ Every surviving record with an existing summary also needs one, including
 types, properties and Host members. Inherited documentation must resolve
 to one documented member without a cycle. Blank or placeholder summaries fail.
 
+### P011 assembly migration
+
+Keep the integration branch and its layer history. Compare each layer against
+its direct base. Use the stack target only to select the full development checks.
+B registers the original inputs and two transformations without changing a list.
+C consolidates the pure assemblies. D consolidates the runtime and editor.
+At each step, compare all four lists, including owners and XML, with the
+transformation of the previous approved data. Read each shared DLL once
+and assign records by the declaring type, including newly declared types.
+
+Merge the integration PR into dev with its parent history intact. The release
+check follows the integration merge's second parent to verify B, C and D
+in order, then compares the result with the merge. A squash loses this proof.
+
 ### Registering deletions
 
 1. In a separate earlier PR with unchanged contracts and lists, add
    `api-changes/VERSION-PNNN.json`. The filename must match `version` and
-   `task`. Only `delete` is supported. Each API row contains the module,
+   `task`. Use `delete` for this operation. Each API row contains the module,
    assembly, full ID, owner and original signature. Each removed StateGraph
    type needs its original assembly, type ID and owner in `owners`. Review
    the exact rows against the target before merging. The P009 file registers

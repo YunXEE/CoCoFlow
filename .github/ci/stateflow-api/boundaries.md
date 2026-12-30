@@ -50,7 +50,7 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 
 玩法编译只增加 Camera 纯契约引用。组件签名和 XML 由 Unity 编译产物核对，场景绑定由 Camera 和 Host 联合测试覆盖。
 
-[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。`python3 .github/ci/check_stateflow_api.py` 由 `CI Static / gate` 执行并定位失效的调用。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为缺模式、继承其他操作接口、伪造标记和双模式报告 COCOOP001。旧模式特性由编译器按位置或参数拒绝。其 Unity 引用 shim 只用于编译检查。
+[Core 消费者](CoreApi.cs)、[纯玩法消费者](GameplayApi.cs) 和 [Unity 消费者](RequiredApi.cs) 分别按允许的引用编译，均无 friend 权限。Windows Editor 和 Mono 作业在采集 API 时使用候选 DLL 编译三个消费者，静态 API 作业核对输入和每项结果。检查覆盖必需调用的签名、约束和读写能力。负例逐项核对旧标记、输入旧入口、编译器、时钟、写入视图、读帧工厂及直接提交。随包生成器为缺模式、继承其他操作接口、伪造标记和双模式报告 COCOOP001。旧模式特性由编译器按位置或参数拒绝。只有 Host 消费者采用本次 Unity 编译实际解析的引擎引用。
 
 Unity 的 `DeclarativeGameplayPlayModeTests` 驱动标准 Host，其独立的玩法测试程序集位于 `Tests/StateGraph/Runtime/DeclarativeGameplay`。`StandardBindingPlayModeTests` 继续覆盖完整玩家路径和包内 Operator。完整 EditMode 与 PlayMode 由版本分支的 Unity CI 执行。
 

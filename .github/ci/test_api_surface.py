@@ -193,12 +193,25 @@ class SurfaceTests(unittest.TestCase):
         self.args.mode = mode
         (self.args.inputs / "inputs.json").write_text(json.dumps(self.provenance))
         with patch.object(changes, "at", return_value=self.original), patch.object(api.api_overloads, "check_report"), \
-                redirect_stdout(io.StringIO()) as output:
+                patch.object(api.check_stateflow_api, "verify"), redirect_stdout(io.StringIO()) as output:
             failed = api.check(self.args)
         self.assertEqual(bool(error), failed, output.getvalue())
         if error:
             self.assertIn(error, output.getvalue())
         return output.getvalue()
+
+    def test_shared_assembly_routes_by_declaring_type_and_namespace_boundary(self):
+        for group in changes.TABLES:
+            self.assertEqual(group, api.shared_module(f"T:CoCoFlow.{group}.NewType"))
+        self.assertEqual("StateGraph", api.shared_module("T:CoCoFlow.Editor.PlayerMetadata.Entry"))
+        self.assertIsNone(api.shared_module("T:CoCoFlow.CameraExtension.Unrelated"))
+
+    def test_migration_rejects_reworded_xml(self):
+        self.args.head_branch = changes.LAYERS[0]
+        self.args.base_branch = changes.INTEGRATION
+        path = self.args.inputs / (self.component + ".xml")
+        self.write(self.component, ".xml", path.read_text().replace("Start.", "Revised wording."))
+        self.check(error="XML changed")
 
     def test_exclusive_and_shared_owners(self):
         records, docs, _, _ = self.collect()

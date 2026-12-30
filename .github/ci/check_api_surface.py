@@ -10,6 +10,7 @@ from pathlib import Path
 
 import api_changes
 import api_overloads
+import check_stateflow_api
 from api_changes import unique
 from collect_api_surface import MODULES, git
 
@@ -82,8 +83,11 @@ def write_lines(path, rows):
 
 
 def check_coverage(target, provenance, sources):
-    expected = unique((name, module) for module in api_changes.TABLES
-                      for name in sorted({key[0] for key in target.module(module)}))
+    modules = {}
+    for table in api_changes.TABLES:
+        for name, _ in target.module(table):
+            modules.setdefault(name, set()).add(table)
+    expected = {name: next(iter(groups)) if len(groups) == 1 else "Shared" for name, groups in modules.items()}
     configured = unique((name, module) for module, names in MODULES.items() for name in names)
     observed = {name: entry["module"] for name, entry in provenance["assemblies"].items()}
     missing = expected.keys() - (observed.keys() & configured.keys() & sources.keys())
@@ -92,20 +96,29 @@ def check_coverage(target, provenance, sources):
         raise ValueError(f"API coverage mismatch: configured {configured}, missing {sorted(missing)}")
 
 
+def shared_module(owner):
+    for module in api_changes.TABLES:
+        if owner.startswith((f"T:CoCoFlow.{module}.", f"T:CoCoFlow.Editor.{module}.")):
+            return module
+    if owner.startswith("T:CoCoFlow.Editor.PlayerMetadata."):
+        return "StateGraph"
+    return None
+
+
 def collect_lists(inputs, owners, provenance):
     if (provenance["sha"], provenance["tree"]) != (
         git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}"),
     ):
         raise ValueError("Unity API inputs were collected from a different checkout")
-    records = {module: {} for module in MODULES}
+    records = {module: {} for module in api_changes.TABLES}
     docs = {}
     all_docs = {}
     inherits = {}
-    for module, assemblies in MODULES.items():
+    for bucket, assemblies in MODULES.items():
         for assembly in assemblies:
             source = provenance["assemblies"].get(assembly)
-            if not source or source.get("module") != module:
-                raise ValueError(f"{assembly}: missing or misassigned {module} input")
+            if not source or source.get("module") != bucket:
+                raise ValueError(f"{assembly}: missing or misassigned {bucket} input")
             fingerprints = source["inputs"]
             for suffix in (".dll", ".xml", ".json"):
                 path = inputs / (assembly + suffix)
@@ -118,6 +131,9 @@ def collect_lists(inputs, owners, provenance):
             documents = read_docs(inputs / (assembly + ".xml"), assembly)
             all_docs.update({(assembly, key): document for key, document in documents.items()})
             for entry in entries:
+                module = shared_module(entry["Owner"]) if bucket == "Shared" else bucket
+                if not module:
+                    continue
                 key = entry["Id"]
                 group = module if module != "StateGraph" else owners.get((assembly, entry["Owner"]))
                 if group not in (module, "Host"):
@@ -153,7 +169,13 @@ def check(args):
         print(f"PR target {args.base}, source {args.head}, tested {provenance['sha']}, tree {provenance['tree']}")
         target = api_changes.at(args.base)
         sources = api_overloads.inventory(api_overloads.ROOT)
-        check_coverage(target, provenance, sources)
+        api_changes.verify(args, target, candidate)
+        if candidate.migration and (args.head_branch.startswith(api_changes.PREFIX) or not target.migration):
+            assemblies = candidate.migration["assemblies"]
+            names = {name for new, old in assemblies.items() for name in ([new] if new in sources else old)}
+            if names != set(sources):
+                raise ValueError(f"Unexpected production assemblies: {sorted(names ^ set(sources))}")
+        check_coverage(candidate, provenance, sources)
     records, docs, all_docs, inherits = collect_lists(args.inputs, owners, provenance)
     errors = []
     for module, actual in records.items():
@@ -170,7 +192,11 @@ def check(args):
                                   {k: v[2:4] for k, v in actual.items()}))
             for key in sorted(actual.keys() & approved.keys()):
                 if actual[key][4] != approved[key][4]:
-                    print(f"{module}: XML changed {key[0]} {key[1]}")
+                    message = f"{module}: XML changed {key[0]} {key[1]}"
+                    if args.head_branch.startswith(api_changes.PREFIX) or candidate.migration and not target.migration:
+                        errors.append(message)
+                    else:
+                        print(message)
         else:
             for assembly, member in sorted(required & actual.keys()):
                 if error := documentation_error((assembly, member), all_docs, inherits):
@@ -180,7 +206,7 @@ def check(args):
         print("\n".join(errors))
         return True
     if args.mode == "api":
-        api_changes.verify(args, target, candidate)
+        check_stateflow_api.verify(args.inputs, provenance)
         api_overloads.check_report(args.inputs, provenance, sources)
     return False
 
