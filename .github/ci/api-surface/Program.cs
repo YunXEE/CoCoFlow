@@ -146,12 +146,17 @@ record Entry(string Id, string Owner, string Signature, string? Source, bool Nee
 {
     internal static string InheritedIds(ISymbol own, bool needsDocs)
     {
+        static string? TargetId(ISymbol? target) => target?.OriginalDefinition.GetDocumentationCommentId();
+
+        if (own is INamedTypeSymbol type)
+        {
+            var parents = type.Interfaces.AsEnumerable();
+            if (type.TypeKind == TypeKind.Class && type.BaseType is { SpecialType: not SpecialType.System_Object } parent)
+                parents = parents.Prepend(parent);
+            return string.Join("\n", parents.Select(TargetId).Distinct().Order(StringComparer.Ordinal));
+        }
         if (!needsDocs && own is not IPropertySymbol)
             return "";
-
-        static string? TargetId(ISymbol? target) => target is IPropertySymbol property
-            ? property.OriginalDefinition.GetDocumentationCommentId()
-            : target?.GetDocumentationCommentId();
 
         var inherited = new SortedSet<string>(StringComparer.Ordinal);
         ISymbol? overridden = own switch

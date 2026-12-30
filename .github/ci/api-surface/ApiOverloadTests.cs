@@ -9,7 +9,7 @@ internal static class ApiOverloadTests
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
-        CheckPropertyInheritance(references, options);
+        CheckDocumentationInheritance(references, options);
 
         async Task Probe(string name, string source, string? expected, bool checkCaller)
         {
@@ -76,7 +76,7 @@ internal static class ApiOverloadTests
         return results;
     }
 
-    private static void CheckPropertyInheritance(MetadataReference[] references, CSharpCompilationOptions options)
+    private static void CheckDocumentationInheritance(MetadataReference[] references, CSharpCompilationOptions options)
     {
         const string source = """
             public interface IFirst { int Value { get; } }
@@ -87,6 +87,10 @@ internal static class ApiOverloadTests
             public class Generic : IValue<int> { public int Value => 0; }
             public abstract class Base<T> { public abstract T Value { get; } }
             public class Derived : Base<int> { public override int Value => 0; }
+            public interface IStore<T> { void Save(T value); }
+            public interface IChild : IStore<int> {}
+            public class Store : IStore<int> { public void Save(int value) {} }
+            public class Mixed : Base<int>, IFirst { public override int Value => 0; }
             """;
         var compilation = CSharpCompilation.Create("Properties", [CSharpSyntaxTree.ParseText(source)], references, options);
         void Check(string type, string expected)
@@ -101,6 +105,20 @@ internal static class ApiOverloadTests
         Check("Both", "P:IFirst.Value\nP:ISecond.Value");
         Check("Generic", "P:IValue`1.Value");
         Check("Derived", "P:Base`1.Value");
-        Console.WriteLine("Self-test property inheritance passed");
+        var store = compilation.GetTypeByMetadataName("Store")!;
+        var method = Entry.InheritedIds(store.GetMembers("Save").Single(), needsDocs: true);
+        if (method != "M:IStore`1.Save(`0)")
+            throw new InvalidDataException($"Store.Save: expected generic declaration, got '{method}'");
+        foreach (var (name, expected) in new[] {
+            ("Derived", "T:Base`1"), ("Single", "T:IFirst"), ("IChild", "T:IStore`1"),
+            ("Store", "T:IStore`1"), ("Both", "T:IFirst\nT:ISecond"), ("Mixed", "T:Base`1\nT:IFirst"),
+            ("IFirst", "")
+        })
+        {
+            var actual = Entry.InheritedIds(compilation.GetTypeByMetadataName(name)!, needsDocs: false);
+            if (actual != expected)
+                throw new InvalidDataException($"{name}: expected '{expected}', got '{actual}'");
+        }
+        Console.WriteLine("Self-test documentation inheritance passed");
     }
 }

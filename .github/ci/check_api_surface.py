@@ -42,15 +42,14 @@ def documentation_error(key, all_docs, inherits, seen=()):
     if document is None:
         return "missing XML member"
     summary = document.find("summary")
-    links = document.findall("inheritdoc")
-    if summary is not None:
+    if summary is None:
+        links = document.findall("inheritdoc")
+    else:
         text = " ".join("".join(summary.itertext()).split())
         if PLACEHOLDER.match(text):
             return "placeholder summary"
-        inline = summary.findall(".//inheritdoc")
-        if inline:
-            links.extend(inline)
-        elif text or any(node.get("cref") or node.get("name") for node in summary):
+        links = summary.findall(".//inheritdoc")
+        if not links and (text or any(node.get("cref") or node.get("name") for node in summary)):
             return None
     if len(links) > 1:
         return "inheritdoc does not resolve uniquely"
@@ -63,7 +62,18 @@ def documentation_error(key, all_docs, inherits, seen=()):
     matches = [identity for identity in all_docs if identity[1] == targets[0]]
     if len(matches) != 1:
         return "inheritdoc does not resolve uniquely"
-    return documentation_error(matches[0], all_docs, inherits, (*seen, key))
+    target, = matches
+    path = inherit.get("path")
+    if path is not None:
+        # Only an inline link can supply the contents without the summary element.
+        selector = path.strip()
+        if summary is not None:
+            selector = selector.removesuffix("/node()")
+        if selector not in ("summary", "/summary", "./summary"):
+            return f"unsupported inheritdoc path {path!r} for summary; use /summary or omit path"
+        if all_docs[target].find("summary") is None:
+            return f"inheritdoc path {path!r} selected no summary"
+    return documentation_error(target, all_docs, inherits, (*seen, key))
 
 
 def write_lines(path, rows):

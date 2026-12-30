@@ -63,6 +63,42 @@ class ApiContractTests(unittest.TestCase):
         docs["Other", target[1]] = docs[target]
         self.assertIn("uniquely", check('<inheritdoc cref="M:IService.Start"/>'))
 
+    def test_inheritdoc_path_must_select_the_summary(self):
+        key = ("Camera", "M:Director.Register")
+        target = ("Camera", "M:IDirector.Register")
+        docs = {target: ET.fromstring("<member><summary>Registers.</summary></member>")}
+
+        def check(path, inline=False):
+            link = f'<inheritdoc cref="{target[1]}" path="{path}"/>'
+            body = f"<summary>{link}</summary>" if inline else link
+            docs[key] = ET.fromstring(f"<member>{body}</member>")
+            return documentation_error(key, docs, {})
+
+        for path in ("summary", "/summary", "./summary"):
+            self.assertIsNone(check(path))
+        self.assertIsNone(check("/summary/node()", inline=True))
+        self.assertIn("inheritdoc path", check("/summary/node()") or "")
+        for path in ("/remarks", "/missing", "/summary[", "/summary/unknown", ""):
+            for inline in (True, False):
+                with self.subTest(path=path, inline=inline):
+                    self.assertIn("inheritdoc path", check(path, inline) or "")
+        docs[target] = ET.fromstring("<member><summary> </summary></member>")
+        self.assertEqual("empty or missing summary", check("/summary"))
+        docs[target] = ET.fromstring('<member><inheritdoc cref="M:Base.Register"/></member>')
+        docs["Camera", "M:Base.Register"] = ET.fromstring("<member><summary>Base.</summary></member>")
+        self.assertIn("inheritdoc path", check("/summary") or "")
+
+    def test_local_summary_takes_precedence_over_member_inheritance(self):
+        key = ("Core", "T:Derived")
+        base = ("Core", "T:Base")
+        docs = {base: ET.fromstring("<member><summary>Base.</summary></member>")}
+        for link in ("<inheritdoc/>", '<inheritdoc path="/remarks"/>'):
+            for body, expected in ((" ", "empty or missing summary"), ("TODO", "placeholder summary"),
+                                   ("Valid.", None), ("<inheritdoc/>", None)):
+                with self.subTest(link=link, body=body):
+                    docs[key] = ET.fromstring(f'<member><summary>{body}</summary>{link}</member>')
+                    self.assertEqual(expected, documentation_error(key, docs, {key: [base[1]]}))
+
     def test_implicit_property_inheritance_requires_one_target(self):
         key = ("Contracts", "P:Factory.LogicType")
         docs = {key: ET.fromstring("<member><inheritdoc/></member>")}
@@ -266,6 +302,10 @@ class SurfaceTests(unittest.TestCase):
         self.write(self.component, ".xml", xml.replace(summary, f"<remarks>{link}</remarks>"))
         self.assertIn("XML changed", self.check())
         self.check("docs", "empty or missing summary")
+        for path, error in (("/remarks", "inheritdoc path"), ("/summary", None)):
+            self.write(self.component, ".xml", xml.replace(summary, link.replace("/>", f' path="{path}"/>')))
+            self.assertIn("XML changed", self.check())
+            self.check("docs", error)
 
     def test_missing_overload_and_moved_source(self):
         entries = json.loads((self.args.inputs / (self.component + ".json")).read_bytes())
