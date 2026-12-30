@@ -86,7 +86,11 @@ def runtime_sources(root=ROOT):
             sources[owner].append(path)
     pure = "CoCoFlow.Runtime.StateGraph.Contracts"
     unity = "CoCoFlow.Runtime.StateGraph"
-    pure_dirs = {"State", "Graph", "Instance", "Temporal", "Contracts"}
+    for folder in ("State", "Graph", "Instance", "Temporal"):
+        if (root / "Runtime/StateGraph" / folder).exists():
+            raise ValueError(f"Runtime/StateGraph/{folder}: expected under Runtime/StateGraph/Contracts")
+        if directories.get(root / "Runtime/StateGraph/Contracts" / folder) != pure:
+            raise ValueError(f"Runtime/StateGraph/Contracts/{folder}: expected its own .asmref to {pure}, not just the parent .asmdef")
     owners = {path: name for name, files in sources.items() for path in files}
     for module in ("StateGraph", "StateGraphHost"):
         module_path = root / "Runtime" / module
@@ -96,7 +100,7 @@ def runtime_sources(root=ROOT):
                 namespaces = re.findall(r"^\s*namespace\s+([\w.]+)", path.read_text(encoding="utf-8-sig"), re.MULTILINE)
                 if any(namespace != "CoCoFlow.Runtime.StateGraph" for namespace in namespaces):
                     raise ValueError(f"{path.relative_to(root)}: expected the shared StateGraph namespace")
-            expected = pure if module == "StateGraph" and relative.parts[0] in pure_dirs else unity
+            expected = pure if module == "StateGraph" and relative.parts[0] == "Contracts" else unity
             if path.name in ("StateConfig.cs", "FieldConfig.cs"):
                 expected = pure
             if owners.get(path) != expected:
