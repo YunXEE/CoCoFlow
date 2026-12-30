@@ -83,8 +83,9 @@ namespace CoCoFlow.Tests.StateGraph
             string runtime = Path.Combine(package.resolvedPath, "Runtime");
             string pure = typeof(StateLogic).Assembly.GetName().Name;
             string host = typeof(StateGraphAsset).Assembly.GetName().Name;
+            var assemblies = CompilationPipeline.GetAssemblies(target);
             var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var assembly in CompilationPipeline.GetAssemblies(target).Where(item => item.name.StartsWith("CoCoFlow.", StringComparison.Ordinal)))
+            foreach (var assembly in assemblies.Where(item => item.name.StartsWith("CoCoFlow.", StringComparison.Ordinal)))
             {
                 foreach (string source in assembly.sourceFiles)
                 {
@@ -126,10 +127,20 @@ namespace CoCoFlow.Tests.StateGraph
             };
             Assert.That(Directory.Exists(Path.Combine(runtime, "Modules")), Is.False);
             Assert.That(Directory.Exists(Path.Combine(package.resolvedPath, "Editor", "Modules")), Is.False);
+            var defines = assemblies.Single(item => item.name == pure).defines;
+            bool uniTaskVersionEnabled = assemblies.Any(item => item.name == "CoCoFlow.Runtime.Content" &&
+                item.defines.Contains(DependencyAsmdefRules.UniTaskDefine));
+            bool uniTaskEnabled = uniTaskVersionEnabled || defines.Contains(DependencyAsmdefRules.UniTaskDefine);
+            bool uiEnabled = uniTaskEnabled && defines.Contains(DependencyAsmdefRules.DotweenDefine) &&
+                defines.Contains("UNITASK_DOTWEEN_SUPPORT");
             var visited = new HashSet<string>(StringComparer.Ordinal);
             foreach (var module in modules.OrderByDescending(item => item.Key.Length))
             {
                 bool included = target == AssembliesType.Editor || module.Key.StartsWith("Runtime/", StringComparison.Ordinal);
+                if (module.Key.EndsWith("/UI", StringComparison.Ordinal))
+                    included &= uiEnabled;
+                else if (module.Key is "Runtime/Map" or "Runtime/Map/Pooling" or "Editor/Map")
+                    included &= uniTaskEnabled;
                 string[] sources = Directory.GetFiles(
                         Path.Combine(package.resolvedPath, module.Key), "*.cs", SearchOption.AllDirectories)
                     .Select(Path.GetFullPath).Where(visited.Add).ToArray();
