@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     internal interface IContentRuntimeShutdownParticipant
     {

@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Input;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;

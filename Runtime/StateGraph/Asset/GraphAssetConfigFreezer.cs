@@ -4,11 +4,10 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // 编译 Unity 节点前检查托管配置并计算内容指纹，再通过目录中的 freezer 产生纯配置快照。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>在读取 Unity 托管配置后计算内容指纹并生成纯配置快照。</summary>
     internal sealed class GraphAssetConfigFreezer

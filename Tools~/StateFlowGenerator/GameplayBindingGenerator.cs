@@ -30,7 +30,6 @@ namespace CoCoFlow.Generators
                 var operations = type.Interfaces.Where(i => i.AllInterfaces.Contains(output, SymbolEqualityComparer.Default)).ToArray();
                 if (intent == null && operations.Length == 0) continue;
                 var code = new StringBuilder("using CoCoFlow.StateGraph;\nusing CoCoFlow.Core;\n");
-                if (intent == null) code.AppendLine("using CoCoFlow.Runtime.StateGraph;");
                 bool scoped = !type.ContainingNamespace.IsGlobalNamespace;
                 if (scoped) code.AppendLine($"namespace {type.ContainingNamespace} {{");
                 code.AppendLine($"partial class @{type.Name} : " + (intent == null ? "IOperator" : $"IIntentFrameSource<{Name(intent)}>") + " {");

@@ -5,7 +5,7 @@ using CoCoFlow.Core;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionDependencyCompilerTests
     {

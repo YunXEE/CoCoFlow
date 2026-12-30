@@ -3,10 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 
 // 标准 Provider 扫描项目给定的程序集，把状态、输入与输出登记进目录并为 Host 建立运行时绑定。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>为框架提供已冻结的图目录和每个实例的接线。</summary>
@@ -36,6 +35,17 @@ namespace CoCoFlow.Runtime.StateGraph
             _operationBinders;
         private readonly Dictionary<StateBlockId, HostOperatorDefinition>
             _contextBinders;
+
+        internal static bool IsProjectAssembly(string name) =>
+            name != "CoCoFlow.Core" && name != "CoCoFlow.Runtime" && name != "CoCoFlow.Editor" &&
+            !name.StartsWith("CoCoFlow.Tests.", StringComparison.Ordinal) &&
+            !name.StartsWith("CoCoFlow.Fixtures.", StringComparison.Ordinal) &&
+            !name.StartsWith("Unity", StringComparison.Ordinal) &&
+            !name.StartsWith("System", StringComparison.Ordinal) &&
+            !name.StartsWith("mscorlib", StringComparison.Ordinal) &&
+            !name.StartsWith("netstandard", StringComparison.Ordinal) &&
+            !name.StartsWith("Mono", StringComparison.Ordinal) &&
+            !name.StartsWith("com.unity", StringComparison.Ordinal);
 
         internal static bool HasStateDeclarations(IEnumerable<Assembly> assemblies) =>
             assemblies.SelectMany(GetLoadableTypes).Any(type => type != null && !type.IsAbstract &&
@@ -92,22 +102,8 @@ namespace CoCoFlow.Runtime.StateGraph
             var contextBinders =
                 new Dictionary<StateBlockId, HostOperatorDefinition>();
 
-            var moduleAssemblies =
-                new List<System.Reflection.Assembly>(assemblies);
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                string assemblyName = assembly.GetName().Name ?? string.Empty;
-                if ((assemblyName.StartsWith("CoCoFlow.Runtime.Modules", StringComparison.Ordinal) ||
-                     assemblyName == "CoCoFlow.Runtime.Camera") &&
-                    !moduleAssemblies.Contains(assembly))
-                {
-                    moduleAssemblies.Add(assembly);
-                }
-            }
-
-            moduleAssemblies.Sort((left, right) => string.CompareOrdinal(
-                left.FullName,
-                right.FullName));
+            var moduleAssemblies = assemblies.Append(typeof(HostBindingProvider).Assembly)
+                .Distinct().OrderBy(assembly => assembly.FullName, StringComparer.Ordinal).ToArray();
 
             var intentRegistrations = RegisterIntents(moduleAssemblies, builder);
             var intentsByType = intentRegistrations.Values.ToDictionary(item => item.IntentType);

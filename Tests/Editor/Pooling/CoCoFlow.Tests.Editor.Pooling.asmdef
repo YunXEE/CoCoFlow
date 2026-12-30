@@ -2,9 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.Pooling",
     "rootNamespace": "CoCoFlow.Runtime.Pooling.Tests",
     "references": [
-        "CoCoFlow.Runtime.Content",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Pooling",
         "UniTask"
     ],
     "includePlatforms": [

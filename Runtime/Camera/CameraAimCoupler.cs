@@ -1,10 +1,10 @@
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 // CameraAimCoupler 从 InputReader 读取 Look 动作，累积水平转角并限制俯仰角。
 // 联动目标通常跟随完整的瞄准方向。目标是祖先节点时，只同步水平转角，再恢复瞄准节点的世界朝向。
-namespace CoCoFlow.Runtime.Camera
+namespace CoCoFlow.Camera
 {
     public sealed class CameraAimCoupler : MonoBehaviour
     {

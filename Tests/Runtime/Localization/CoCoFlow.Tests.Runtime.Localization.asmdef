@@ -2,9 +2,7 @@
     "name": "CoCoFlow.Tests.Runtime.Localization",
     "rootNamespace": "CoCoFlow.Tests.Runtime.Localization",
     "references": [
-        "CoCoFlow.Runtime.Modules.Localization",
-        "CoCoFlow.Runtime.Modules.Localization.UI",
-        "CoCoFlow.Runtime.Modules.UI",
+        "CoCoFlow.Runtime",
         "Unity.Localization",
         "Unity.ResourceManager",
         "Unity.TextMeshPro"

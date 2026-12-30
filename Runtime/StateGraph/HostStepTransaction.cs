@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // 在全部参与者准备成功后提交原实例、Context 和时钟，最后才向场景发布事件。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>通知 Host 已提交事件开始或结束发布，以便推迟回调期内请求的释放。</summary>

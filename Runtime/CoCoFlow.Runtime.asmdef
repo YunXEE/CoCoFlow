@@ -1,16 +1,21 @@
 {
-    "name": "CoCoFlow.Runtime.Camera",
-    "rootNamespace": "CoCoFlow.Runtime.Camera",
+    "name": "CoCoFlow.Runtime",
+    "rootNamespace": "CoCoFlow.Runtime",
     "references": [
+        "CoCoFlow.Core",
         "Unity.Cinemachine",
-        "CoCoFlow.Runtime.Modules.Input",
         "Unity.InputSystem",
-        "CoCoFlow.Runtime.StateGraph",
-        "CoCoFlow.Core"
+        "Unity.Addressables",
+        "Unity.ResourceManager",
+        "Unity.Localization",
+        "Unity.TextMeshPro",
+        "UniTask",
+        "DOTween.Modules",
+        "UniTask.DOTween"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
-    "allowUnsafeCode": false,
+    "allowUnsafeCode": true,
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": true,

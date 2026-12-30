@@ -1,6 +1,6 @@
 using System;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     /// <summary>
     /// Immutable cross-Region dependency data produced by

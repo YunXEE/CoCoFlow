@@ -4,13 +4,13 @@ using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionCompilerTests
     {

@@ -3,7 +3,7 @@ using Unity.Cinemachine;
 
 // CameraRig 通过 ICameraDirector 注册机位并通知调度变化。场景代码通过同一接口控制机位和调度开关。
 // 机位或虚拟相机发生变化时，ActiveRigChanged 通知订阅者切换前后的选择。
-namespace CoCoFlow.Runtime.Camera
+namespace CoCoFlow.Camera
 {
     public readonly struct CameraRigChangedEvent
     {

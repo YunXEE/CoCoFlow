@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // 冻结 Inspector 选中的恢复能力，管理场景参与者，并只在同步回调中开放帧读取。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>模块随同 Host 为场景侧的私有状态准备、发布或取消历史与存档变更。</summary>
     internal interface IHostHistoryParticipant

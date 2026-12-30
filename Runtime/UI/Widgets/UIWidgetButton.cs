@@ -1,9 +1,9 @@
-﻿using CoCoFlow.Runtime.Content;
+﻿using CoCoFlow.Content;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
 
-namespace CoCoFlow.Runtime.Modules.UI.Widgets
+namespace CoCoFlow.UI
 {
     // 定义按钮的内置行为类型
     public enum UIButtonActionType

@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
+using CoCoFlow.Persistence;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;

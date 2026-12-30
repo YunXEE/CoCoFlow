@@ -1,9 +1,8 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using CoCoFlow.Runtime.Modules.Localization;
-using CoCoFlow.Runtime.Modules.Localization.UI;
-using CoCoFlow.Runtime.Modules.UI;
+using CoCoFlow.Localization;
+using CoCoFlow.UI;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;

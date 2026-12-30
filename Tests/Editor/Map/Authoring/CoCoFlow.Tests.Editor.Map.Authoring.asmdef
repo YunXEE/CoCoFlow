@@ -2,10 +2,10 @@
     "name": "CoCoFlow.Tests.Editor.Map.Authoring",
     "rootNamespace": "CoCoFlow.Tests.Editor.Map.Authoring",
     "references": [
-        "CoCoFlow.Editor.Modules.Map",
+        "CoCoFlow.Editor",
         "CoCoFlow.Fixtures.ExternalMapTa",
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Modules.Map",
+        "CoCoFlow.Runtime",
         "UniTask"
     ],
     "includePlatforms": [

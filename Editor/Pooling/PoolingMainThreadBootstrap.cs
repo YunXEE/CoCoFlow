@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Pooling;
 using UnityEditor;
 
 namespace CoCoFlow.Editor.Pooling

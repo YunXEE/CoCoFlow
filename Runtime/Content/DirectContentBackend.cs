@@ -7,7 +7,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     internal sealed class DirectContentBackend : IContentBackend
     {

@@ -2,10 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.Content.Addressables",
     "rootNamespace": "CoCoFlow.Runtime.Content.Tests.Addressables",
     "references": [
-        "CoCoFlow.Runtime.Content",
-        "CoCoFlow.Runtime.Content.Addressables",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Pooling",
         "UniTask",
         "Unity.Addressables",
         "Unity.Addressables.Editor",

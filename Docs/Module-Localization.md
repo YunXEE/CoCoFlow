@@ -4,18 +4,16 @@
 
 CoCoFlow depends directly on Unity's official
 `com.unity.localization@1.5.9`. Localization remains a presentation module:
-Core, State Flow, StateGraph, and Host assemblies do not reference it.
+the pure Core assembly remains independent of Unity.
 CoCoFlow requires Addressables directly. Installing Localization
 does not change CoCoFlow Content's Direct/Addressables ownership contract.
 
-## Assemblies
+## Runtime ownership
 
-- `CoCoFlow.Runtime.Modules.Localization` owns diagnostics and compiles by
-  default with the official package.
-- `CoCoFlow.Runtime.Modules.Localization.UI` is a UI extension
-  that owns `UIWidgetLocalizedText`.
-- `CoCoFlow.Runtime.Modules.Input.UI` is a UI extension that
-  composes binding prompts and glyphs.
+The `CoCoFlow.Localization` namespace includes diagnostics and
+`UIWidgetLocalizedText`. The `CoCoFlow.Input` namespace includes
+`InputPromptPresenter` for binding prompts and glyphs. These components
+ship in `CoCoFlow.Runtime`.
 
 Both extensions compile with UI. Install the [required integrations](DependencyMatrix.md)
 before importing CoCoFlow, even if you only use the core assemblies.

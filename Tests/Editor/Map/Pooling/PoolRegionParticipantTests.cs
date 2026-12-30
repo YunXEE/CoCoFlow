@@ -2,15 +2,15 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
-namespace CoCoFlow.Runtime.Modules.Map.Pooling.Tests
+namespace CoCoFlow.Map.Pooling.Tests
 {
     public sealed class PoolRegionParticipantTests
     {

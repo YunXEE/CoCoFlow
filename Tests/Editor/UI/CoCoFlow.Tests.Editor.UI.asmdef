@@ -2,8 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.UI",
     "rootNamespace": "CoCoFlow.Tests.Editor.UI",
     "references": [
-        "CoCoFlow.Editor.Modules.UI",
-        "CoCoFlow.Runtime.Modules.UI"
+        "CoCoFlow.Editor",
+        "CoCoFlow.Runtime"
     ],
     "includePlatforms": [
         "Editor"

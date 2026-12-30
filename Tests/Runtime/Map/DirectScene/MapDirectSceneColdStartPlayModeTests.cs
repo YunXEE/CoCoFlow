@@ -1,9 +1,9 @@
 using System;
 using System.Collections;
 using System.Linq;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using CoCoFlow.Core;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 #if UNITY_EDITOR

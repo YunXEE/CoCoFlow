@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     public enum InputPromptFallbackState : byte
     {

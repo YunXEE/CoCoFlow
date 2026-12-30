@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using CoCoFlow.Runtime.Modules.Persistence;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
+using CoCoFlow.Persistence;
 using NUnit.Framework;
 using UnityEngine;
 using Object = UnityEngine.Object;

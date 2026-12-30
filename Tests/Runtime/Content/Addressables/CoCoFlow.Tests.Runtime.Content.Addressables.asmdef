@@ -2,8 +2,7 @@
     "name": "CoCoFlow.Tests.Runtime.Content.Addressables",
     "rootNamespace": "CoCoFlow.Runtime.Content.Tests.Addressables",
     "references": [
-        "CoCoFlow.Runtime.Content",
-        "CoCoFlow.Runtime.Content.Addressables",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
         "UniTask",
         "Unity.Addressables",

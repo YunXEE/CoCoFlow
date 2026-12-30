@@ -1,8 +1,9 @@
 {
-    "name": "CoCoFlow.Editor.Core",
-    "rootNamespace": "CoCoFlow.Editor.Core",
+    "name": "CoCoFlow.Editor",
+    "rootNamespace": "CoCoFlow.Editor",
     "references": [
-        "CoCoFlow.Core"
+        "CoCoFlow.Core",
+        "CoCoFlow.Runtime"
     ],
     "includePlatforms": [
         "Editor"

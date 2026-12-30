@@ -1,10 +1,9 @@
 {
     "name": "CoCoFlow.Tests.Editor.Map",
-    "rootNamespace": "CoCoFlow.Runtime.Modules.Map.Tests",
+    "rootNamespace": "CoCoFlow.Map.Tests",
     "references": [
-        "CoCoFlow.Runtime.Content",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Modules.Map",
         "UniTask"
     ],
     "includePlatforms": [

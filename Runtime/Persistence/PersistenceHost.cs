@@ -1,10 +1,8 @@
 using System;
 using System.IO;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence
+namespace CoCoFlow.Persistence
 {
     /// <summary>Scene-facing entry point into the existing shared save/load flow.</summary>
     [DisallowMultipleComponent, DefaultExecutionOrder(-9000)]

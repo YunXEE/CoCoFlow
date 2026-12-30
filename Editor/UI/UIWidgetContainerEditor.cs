@@ -1,8 +1,8 @@
-﻿using CoCoFlow.Runtime.Modules.UI;
+﻿using CoCoFlow.UI;
 using UnityEditor;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.UI
+namespace CoCoFlow.Editor.UI
 {
     [CustomEditor(typeof(UIWidgetContainer))]
     public class UIWidgetContainerEditor : UnityEditor.Editor

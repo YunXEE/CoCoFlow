@@ -1,7 +1,7 @@
 using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>在 Unity 初始化时安装日志输出和已销毁监听器的判定。</summary>
     internal static class CoreUnityIntegration

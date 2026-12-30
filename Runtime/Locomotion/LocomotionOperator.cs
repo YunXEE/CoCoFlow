@@ -1,12 +1,10 @@
 using System;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Locomotion;
 using UnityEngine;
 
 // Host 调用移动 Operator，把本步移动合同作用到角色控制器，并把可恢复的角色状态提交到 Context。
-namespace CoCoFlow.Runtime.Modules.Locomotion
+namespace CoCoFlow.Locomotion
 {
     /// <summary>把连续移动操作作用到角色控制器，并记录引擎实际采用的位姿和速度。</summary>
     [DisallowMultipleComponent]

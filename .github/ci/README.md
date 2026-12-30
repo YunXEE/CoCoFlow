@@ -199,14 +199,14 @@ consume the same artifact linked to the candidate SHA and tree.
 
 ### Signatures and documentation
 
-The three lists in `api-baselines/` define six required Editor compilation
-inputs. The pure assembly contributes to all three logical modules.
+The three signature lists share three inputs, one each for Core, Runtime
+and Editor. The declaring type selects the logical module.
 `api` derives this set from the PR target and compares it with the collector,
 candidate assembly definitions and inputs. It compares each observed signature
 and owner with the candidate list by assembly and member ID. Every public
 StateGraph type must have one matching entry in `StateGraph.types.jsonl`.
-Keep all five columns in the signature lists. Changes to XML wording in
-source are reported separately. Leave surviving baseline rows intact.
+Keep all five columns in the signature lists. P011 rejects unrelated XML changes
+during the migration. Other tasks report wording changes separately.
 
 `api-doc` reads the compiler XML independently. Every handwritten method
 selected by the reader outside Host needs a summary for each overload.
@@ -252,8 +252,8 @@ in order, then compares the result with the merge. A squash loses this proof.
 ### Optional parameter overloads
 
 Both Windows collectors run the same analysis of Runtime and Editor
-sources. The current 15 Runtime and eight Editor assemblies are derived
-from `.asmdef` and `.asmref` ownership. Only the six listed above have
+sources. The three production assemblies are derived from the checked-in
+assembly definitions. Only the covered namespaces have
 signature baselines. The collector matches each final DLL to a unique
 Bee response, then replays references, options, sources and generators.
 Source hashes normalize CRLF to LF for comparison on the Linux runner.

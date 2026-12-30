@@ -1,7 +1,6 @@
-using CoCoFlow.Runtime.Modules.Persistence.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence
+namespace CoCoFlow.Persistence
 {
     public static class PersistenceSaveLoadSystem
     {

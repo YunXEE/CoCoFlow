@@ -1,8 +1,7 @@
 using System;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Persistence
+namespace CoCoFlow.Persistence
 {
     [DisallowMultipleComponent, DefaultExecutionOrder(10000)]
     public sealed class PersistenceContainer : MonoBehaviour

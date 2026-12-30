@@ -1,7 +1,7 @@
 ﻿using UnityEditor;
-using CoCoFlow.Runtime.Modules.UI.Widgets;
+using CoCoFlow.UI;
 
-namespace CoCoFlow.Editor.Modules.UI.Widgets
+namespace CoCoFlow.Editor.UI
 {
     [CustomEditor(typeof(UIWidgetSelector))]
     public class UIWidgetSelectorEditor : UnityEditor.Editor

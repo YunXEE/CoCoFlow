@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 
 namespace CoCoFlow.Editor.StateGraph

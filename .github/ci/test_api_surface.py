@@ -111,12 +111,12 @@ class ApiContractTests(unittest.TestCase):
     def test_camera_assembly_boundaries(self):
         root = changes.HERE.parents[1]
         camera = root / "Runtime/Camera"
-        component = "CoCoFlow.Runtime.Camera"
+        component = "CoCoFlow.Runtime"
         contracts = "CoCoFlow.Core"
         self.assertIn(contracts, api.MODULES["Shared"])
         self.assertFalse((root / "Runtime/Modules/Camera").exists())
         self.assertFalse((root / "Runtime/Modules/Camera.meta").exists())
-        for assembly, folder, expected_namespace in ((component, camera, component),
+        for assembly, folder, expected_namespace in ((component, root / "Runtime", "CoCoFlow.Camera"),
                                                       (contracts, root / "Runtime/Core", "CoCoFlow.Camera")):
             data = json.loads((folder / (assembly + ".asmdef")).read_text())
             self.assertEqual(assembly, data["name"])
@@ -127,6 +127,7 @@ class ApiContractTests(unittest.TestCase):
                 folder = folder / "Camera"
             else:
                 self.assertIn(contracts, data["references"])
+                folder = camera
             for source in folder.glob("*.cs"):
                 self.assertIn("namespace " + expected_namespace + "\n", source.read_text(encoding="utf-8"))
         for name in ("CameraAimCoupler", "CameraDirector", "CameraIntent", "CameraOperator", "CameraRig", "ICameraDirector"):

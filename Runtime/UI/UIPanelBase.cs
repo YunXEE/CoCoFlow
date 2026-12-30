@@ -1,11 +1,11 @@
 using System;
-using CoCoFlow.Runtime.Content;
+using CoCoFlow.Content;
 using UnityEngine;
 using DG.Tweening;
 using Cysharp.Threading.Tasks; // 引入 UniTask
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     [Flags]
     public enum UIPanelConfig

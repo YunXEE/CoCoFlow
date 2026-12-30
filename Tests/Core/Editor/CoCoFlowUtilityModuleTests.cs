@@ -16,8 +16,7 @@ namespace CoCoFlow.Tests.Editor.Core
 
             Assert.That(module.RequiredSupportDefines, Is.Empty);
             Assert.That(module.RequiredAssemblies, Does.Contain("UniTask"));
-            Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime.Content"));
-            Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime.Pooling"));
+            Assert.That(module.RequiredAssemblies, Does.Contain("CoCoFlow.Runtime"));
             Assert.That(module.RequiredAssemblies, Does.Not.Contain("Unity.Addressables"));
             Assert.That(
                 module.Description,
@@ -33,15 +32,13 @@ namespace CoCoFlow.Tests.Editor.Core
             Assert.That(map.RequiredSupportDefines, Is.Empty);
             Assert.That(pooling.RequiredSupportDefines, Is.EqualTo(map.RequiredSupportDefines));
             CollectionAssert.AreEquivalent(
-                new[] { "UniTask", "CoCoFlow.Runtime.Content", "CoCoFlow.Runtime.Modules.Map" },
+                new[] { "UniTask", "CoCoFlow.Runtime" },
                 map.RequiredAssemblies);
             CollectionAssert.AreEquivalent(
                 new[]
                 {
                     "UniTask",
-                    "CoCoFlow.Runtime.Modules.Map",
-                    "CoCoFlow.Runtime.Pooling",
-                    "CoCoFlow.Runtime.Modules.Map.Pooling"
+                    "CoCoFlow.Runtime"
                 },
                 pooling.RequiredAssemblies);
         }
@@ -53,10 +50,10 @@ namespace CoCoFlow.Tests.Editor.Core
             Assert.That(localization.RequiredSupportDefines, Is.Empty);
             Assert.That(
                 localization.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.Modules.Localization"));
+                Does.Contain("CoCoFlow.Runtime"));
             Assert.That(
                 localization.RequiredAssemblies,
-                Does.Not.Contain("CoCoFlow.Runtime.Modules.Localization.UI"));
+                Does.Not.Contain("Unity.TextMeshPro"));
 
             string[] uiDefines =
             {
@@ -69,7 +66,7 @@ namespace CoCoFlow.Tests.Editor.Core
                 Is.EqualTo(uiDefines));
             Assert.That(
                 localizationUi.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.Modules.Localization.UI"));
+                Does.Contain("CoCoFlow.Runtime"));
 
             ModuleView inputPromptUi = FindModule("Input Prompt (UI)");
             Assert.That(
@@ -77,10 +74,10 @@ namespace CoCoFlow.Tests.Editor.Core
                 Is.EqualTo(uiDefines));
             Assert.That(
                 inputPromptUi.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.Modules.Input.UI"));
+                Does.Contain("CoCoFlow.Runtime"));
             Assert.That(
                 inputPromptUi.RequiredAssemblies,
-                Does.Contain("CoCoFlow.Runtime.Modules.Localization.UI"));
+                Does.Contain("Unity.InputSystem"));
         }
 
         [TestCase(false, false, false, false, "")]

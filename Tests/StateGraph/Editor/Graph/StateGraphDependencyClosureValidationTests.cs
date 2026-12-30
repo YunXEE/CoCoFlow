@@ -51,11 +51,11 @@ namespace CoCoFlow.Tests.StateGraph
         {
             CoCoDiagnostic[] diagnostics = Validate(
                 new[] { "Author" },
-                Node("Author", references: new[] { "CoCoFlow.Runtime.StateGraph" }));
+                Node("Author", references: new[] { "CoCoFlow.Runtime" }));
 
             AssertDiagnosticMessages(
                 diagnostics,
-                "Graph author dependency closure Author -> CoCoFlow.Runtime.StateGraph " +
+                "Graph author dependency closure Author -> CoCoFlow.Runtime " +
                 "references a forbidden framework boundary.");
         }
 
@@ -66,14 +66,14 @@ namespace CoCoFlow.Tests.StateGraph
                 new[] { "Author" },
                 Node("Helper", references: new[]
                 {
-                    "CoCoFlow.Runtime.StateGraph"
+                    "CoCoFlow.Runtime"
                 }),
                 Node("Author", references: new[] { "Helper" }));
 
             AssertDiagnosticMessages(
                 diagnostics,
                 "Graph author dependency closure Author -> Helper -> " +
-                "CoCoFlow.Runtime.StateGraph " +
+                "CoCoFlow.Runtime " +
                 "references a forbidden framework boundary.");
         }
 
@@ -85,14 +85,14 @@ namespace CoCoFlow.Tests.StateGraph
                 Node("Author", references: new[] { "Helper.B", "Helper.A" }),
                 Node("Helper.A", references: new[] { "Shared" }),
                 Node("Helper.B", references: new[] { "Shared" }),
-                Node("Shared", references: new[] { "CoCoFlow.Runtime.StateGraph" }));
+                Node("Shared", references: new[] { "CoCoFlow.Runtime" }));
 
             AssertDiagnosticMessages(
                 diagnostics,
                 "Graph author dependency closure Author -> Helper.A -> Shared -> " +
-                "CoCoFlow.Runtime.StateGraph references a forbidden framework boundary.",
+                "CoCoFlow.Runtime references a forbidden framework boundary.",
                 "Graph author dependency closure Author -> Helper.B -> Shared -> " +
-                "CoCoFlow.Runtime.StateGraph references a forbidden framework boundary.");
+                "CoCoFlow.Runtime references a forbidden framework boundary.");
         }
 
         [Test]

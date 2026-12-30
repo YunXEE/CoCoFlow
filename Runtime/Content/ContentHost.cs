@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoContentHost")]

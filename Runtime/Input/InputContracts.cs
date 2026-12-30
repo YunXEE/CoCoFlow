@@ -1,7 +1,7 @@
 using System;
 using UnityEngine.InputSystem;
 
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     public readonly struct InputActionEvent
     {

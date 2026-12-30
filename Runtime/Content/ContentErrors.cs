@@ -1,6 +1,6 @@
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     internal static class ContentErrors
     {

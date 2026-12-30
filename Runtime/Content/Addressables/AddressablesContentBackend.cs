@@ -8,7 +8,7 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Content
+namespace CoCoFlow.Content
 {
     /// <summary>
     /// Optional Addressables adapter. Addressables operation handles remain owned by

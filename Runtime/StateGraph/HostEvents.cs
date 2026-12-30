@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
-using CoCoFlow.StateGraph;
 
 // 仅对图中实际监听的类型收件。是否活跃由下一拍的状态路径决定。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     internal sealed class HostEvents : ICoCoEventReceiver, IDisposable
     {

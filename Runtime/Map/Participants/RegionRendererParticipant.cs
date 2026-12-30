@@ -2,7 +2,7 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     [Serializable]
     public sealed class RegionRendererParticipantConfig :

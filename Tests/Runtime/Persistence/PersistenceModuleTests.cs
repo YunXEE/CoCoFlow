@@ -1,9 +1,7 @@
 using System.Collections;
 using System.IO;
 using System.Reflection;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
-using CoCoFlow.Runtime.Modules.Persistence.Core;
+using CoCoFlow.Persistence;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -463,7 +461,7 @@ namespace CoCoFlow.Tests.Runtime.Persistence
         private static System.Type ResolveStateGraphHostType()
         {
             System.Type type = System.Type.GetType(
-                "CoCoFlow.Runtime.StateGraph.StateGraphHost, CoCoFlow.Runtime.StateGraph");
+                "CoCoFlow.StateGraph.StateGraphHost, CoCoFlow.Runtime");
             Assert.IsNotNull(type, "StateGraphHost runtime type could not be resolved.");
             return type;
         }

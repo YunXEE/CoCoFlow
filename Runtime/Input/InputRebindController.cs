@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-namespace CoCoFlow.Runtime.Modules.Input
+namespace CoCoFlow.Input
 {
     [DisallowMultipleComponent]
     public sealed class InputRebindController : MonoBehaviour

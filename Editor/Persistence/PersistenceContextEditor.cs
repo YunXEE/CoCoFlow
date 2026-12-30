@@ -1,11 +1,11 @@
 using System;
-using CoCoFlow.Runtime.Modules.Persistence.Context;
+using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-namespace CoCoFlow.Editor.Modules.Persistence
+namespace CoCoFlow.Editor.Persistence
 {
     [CustomEditor(typeof(PersistenceContext))]
     internal sealed class PersistenceContextEditor : UnityEditor.Editor

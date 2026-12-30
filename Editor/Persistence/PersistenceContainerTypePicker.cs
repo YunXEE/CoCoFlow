@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
+using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
 
-namespace CoCoFlow.Editor.Modules.Persistence
+namespace CoCoFlow.Editor.Persistence
 {
     internal sealed class PersistenceContainerTypePicker : PopupWindowContent
     {

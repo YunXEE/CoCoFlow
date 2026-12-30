@@ -2,9 +2,8 @@
     "name": "CoCoFlow.Tests.Runtime.ContentConsumers",
     "rootNamespace": "CoCoFlow.Tests.Runtime.ContentConsumers",
     "references": [
-        "CoCoFlow.Runtime.Content",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.Modules.UI",
         "UniTask"
     ],
     "includePlatforms": [],

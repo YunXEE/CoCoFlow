@@ -220,8 +220,7 @@ prefab overrides use normal serialized properties.
 
 ```csharp
 using System;
-using CoCoFlow.Runtime.Modules.Persistence;
-using CoCoFlow.Runtime.Modules.Persistence.Container;
+using CoCoFlow.Persistence;
 using UnityEngine;
 
 [Serializable, PersistenceData]

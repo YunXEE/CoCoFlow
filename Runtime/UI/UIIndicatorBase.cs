@@ -1,7 +1,7 @@
 ﻿using UnityEngine;
 using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Modules.UI
+namespace CoCoFlow.UI
 {
     /// <summary>
     /// 指示器基类：用于场景血条、体力条、交互提示词等不参与栈管理的独立 UI

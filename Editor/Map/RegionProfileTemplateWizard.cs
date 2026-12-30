@@ -1,11 +1,11 @@
 using System;
 using System.IO;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Editor.Modules.Map
+namespace CoCoFlow.Editor.Map
 {
     [MovedFrom(true, sourceClassName: "CoCoRegionProfileTemplateWizard")]
     internal sealed class RegionProfileTemplateWizard : EditorWindow

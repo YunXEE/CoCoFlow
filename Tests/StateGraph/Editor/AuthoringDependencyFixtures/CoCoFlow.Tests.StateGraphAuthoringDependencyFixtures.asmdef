@@ -3,7 +3,7 @@
     "rootNamespace": "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
     "references": [
         "CoCoFlow.Core",
-        "CoCoFlow.Runtime.StateGraph"
+        "CoCoFlow.Runtime"
     ],
     "includePlatforms": [
         "Editor"

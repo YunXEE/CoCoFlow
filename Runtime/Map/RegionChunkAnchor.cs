@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Modules.Map
+namespace CoCoFlow.Map
 {
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoRegionChunkAnchor")]

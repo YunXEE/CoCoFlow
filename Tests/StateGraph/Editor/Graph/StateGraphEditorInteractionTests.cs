@@ -6,7 +6,6 @@ using System.Reflection;
 using CoCoFlow.Editor.Core;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;
 using NUnit.Framework;

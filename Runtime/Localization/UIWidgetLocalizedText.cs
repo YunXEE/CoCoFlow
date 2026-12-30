@@ -1,13 +1,13 @@
 using System;
 using System.Collections;
-using CoCoFlow.Runtime.Modules.UI;
+using CoCoFlow.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-namespace CoCoFlow.Runtime.Modules.Localization.UI
+namespace CoCoFlow.Localization
 {
     [DisallowMultipleComponent]
     public sealed class UIWidgetLocalizedText : UIWidgetBase
