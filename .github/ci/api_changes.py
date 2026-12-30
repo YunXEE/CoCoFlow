@@ -1,5 +1,6 @@
 """Compare reviewed lists with the PR target and replay release approvals in first-parent order."""
 
+import hashlib
 import json
 import re
 import subprocess
@@ -10,6 +11,12 @@ TABLES = ("Camera", "Core", "StateGraph")
 OWNERS = "StateGraph.types"
 VERSION = r"\d+\.\d+\.\d+"
 TASK = rf"(?:feat|fix|refactor)/({VERSION}-P\d{{3}})-[a-zA-Z0-9][a-zA-Z0-9._-]*"
+P011 = "0.4.13-P011.json"
+PLAN_SHA = "24c83ce0ad3c34483aeb1435a04d8c6250bff8ef7712952f1c388c5858160265"
+PREFIX = "refactor/0.4.13-P011-"
+INTEGRATION = PREFIX + "align-assembly-namespaces"
+LAYERS = (PREFIX + "full-dependencies", PREFIX + "api-migration-checks",
+          PREFIX + "pure-core", PREFIX + "runtime-editor")
 
 
 def unique(pairs):
@@ -69,7 +76,12 @@ class Snapshot:
                 self.rows[key] = row[2:]
                 self.lines[key] = line
         validate_owners(self.rows)
-        self.plans = {name: parse_manifest(name, data) for name, data in manifests.items()}
+        self.migration = None
+        if P011 in manifests:
+            if hashlib.sha256(manifests[P011]).hexdigest() != PLAN_SHA:
+                raise ValueError("P011: invalid migration registration")
+            self.migration = json.loads(manifests[P011], object_pairs_hook=unique)
+        self.plans = {name: parse_manifest(name, data) for name, data in manifests.items() if name != P011}
         unique((key, name) for name, plan in self.plans.items() for key in plan)
 
     def module(self, table):
@@ -109,7 +121,74 @@ def at(ref):
                     manifests)
 
 
+def footprint(snapshot):
+    return hashlib.sha256(b"\0".join(snapshot.tables[t] for t in (*TABLES, OWNERS))).hexdigest()
+
+
+def migrate(before, step):
+    plan = before.migration
+    if not plan or step not in ("C", "D") or footprint(before) != plan[step]["from"]:
+        raise ValueError(f"P011 {step}: unexpected migration input")
+    assemblies = {old: new for new, names in plan["assemblies"].items()
+                  if (new == "CoCoFlow.Core") == (step == "C") for old in names}
+    names = {member[2:].split("`")[0] for _, assembly, member in before.rows
+             if assembly in assemblies and member.startswith("T:")}
+    names.update(plan[step]["extraTypes"])
+    symbols = {name: name.replace("CoCoFlow.Runtime.", "CoCoFlow.")
+               .replace(".Camera.Contracts.", ".Camera.").replace(".Modules.Input.", ".Input.") for name in names}
+    pattern = re.compile(r"(?<![\w.])(?:" + "|".join(map(re.escape, sorted(names))) + r")(?!\w)")
+
+    def rename(text):
+        return pattern.sub(lambda match: symbols[match[0]], text)
+
+    tables = {table: bytearray() for table in before.tables}
+    for (table, assembly, key), tail in before.rows.items():
+        row = [assemblies.get(assembly, assembly), rename(key), tail[0]]
+        if table != OWNERS:
+            xml = re.sub(r'(?:name|cref)="[^"]*"', lambda match: rename(match[0]), tail[2])
+            row.extend((rename(tail[1]), xml))
+        tables[table].extend((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+    candidate = Snapshot({t: bytes(b) for t, b in tables.items()}, before.manifests)
+    unique((key[1:], key[0]) for key in candidate.rows if key[0] != OWNERS)
+    if footprint(candidate) != plan[step]["to"]:
+        raise ValueError(f"P011 {step}: unexpected migration output")
+    return candidate
+
+
+def same(left, right):
+    return left.tables == right.tables and left.manifests == right.manifests
+
+
+def layer(before, after, step):
+    if step == "B":
+        if (before.migration or not after.migration or before.tables != after.tables
+                or footprint(before) != after.migration["C"]["from"]
+                or after.manifests != {**before.manifests, P011: after.manifests[P011]}):
+            raise ValueError("P011 B: registration must precede migration on approved originals")
+    elif not same(migrate(before, step), after):
+        raise ValueError(f"P011 {step}: changed migration or baseline")
+
+
+def replay(before, after, base, head):
+    if not all(re.fullmatch("[0-9a-f]{40}", ref) for ref in (base, head)):
+        raise ValueError("P011: expected full base and source SHAs")
+    refs = git_bytes("rev-list", "--first-parent", "--reverse", head, "^" + base).decode().splitlines()
+    if (not refs or refs[-1] != head or
+            not same(before, at(git_bytes("rev-parse", refs[0] + "^1").decode().strip()))):
+        raise ValueError("P011: missing integration history or stale branch")
+    steps = iter("BCD")
+    for ref in refs:
+        current = at(ref)
+        if not same(before, current):
+            layer(before, current, next(steps, None))
+            before = current
+    if next(steps, None) or not same(before, after):
+        raise ValueError("P011: incomplete migration or merge differs from integration")
+
+
 def delta(before, after, version):
+    if after.migration and not before.migration:
+        raise ValueError("P011: unapproved registration route")
     for name, data in before.manifests.items():
         if after.manifests.get(name) != data:
             raise ValueError(f"{name}: registration changed or removed")
@@ -157,6 +236,15 @@ def release(before, candidate, base, head, version):
     applied = set()
     for ref in reversed(history[:history.index(base)]):
         current = at(ref)
+        if current.migration and not previous.migration:
+            parents = git_bytes("show", "-s", "--format=%P", ref).decode().split()
+            if version != "0.4.13" or len(parents) != 2:
+                raise ValueError(f"{ref}: expected P011 integration merge on dev/0.4.13")
+            replay(previous, current, *parents)
+            exact("release before P011", applied, before.rows.keys() - previous.rows.keys())
+            before = previous = current
+            applied.clear()
+            continue
         removed = delta(previous, current, version)
         if removed:
             matches = [name for name in pending if previous.plans[name].keys() == removed]
@@ -177,9 +265,36 @@ def release(before, candidate, base, head, version):
 
 
 def verify(args, target, candidate):
-    if args.base_branch == "master" and re.fullmatch("dev/" + VERSION, args.head_branch):
+    if args.base_branch == "dev/0.4.13" and args.head_branch == INTEGRATION:
+        replay(target, candidate, args.base, args.head)
+    elif args.head_branch in LAYERS:
+        index = LAYERS.index(args.head_branch)
+        if args.base_branch != INTEGRATION and (not index or args.base_branch != LAYERS[index - 1]):
+            raise ValueError("P011: wrong comparison branch")
+        if index:
+            layer(target, candidate, "ABCD"[index])
+        elif target.migration or not same(target, candidate):
+            raise ValueError("P011 A: unexpected API changes")
+    elif args.head_branch.startswith(PREFIX):
+        raise ValueError("P011: unexpected branch")
+    elif args.base_branch == "master" and re.fullmatch("dev/" + VERSION, args.head_branch):
         release(target, candidate, args.base, args.head, args.head_branch[4:])
     elif re.fullmatch("dev/" + VERSION, args.base_branch):
         task(target, candidate, args.head_branch, args.base_branch[4:])
     else:
         raise ValueError(f"Unsupported API route: {args.head_branch} -> {args.base_branch}")
+
+
+def route(base, head, stack):
+    if base == INTEGRATION or base in LAYERS:
+        if stack and stack != INTEGRATION:
+            raise ValueError("Unexpected P011 stack target")
+        if head not in LAYERS or base != INTEGRATION and LAYERS.index(head) != LAYERS.index(base) + 1:
+            raise ValueError("Unexpected P011 layer")
+        return "dev/0.4.13"
+    return base
+
+
+if __name__ == "__main__":
+    import sys
+    print(route(*sys.argv[1:]))

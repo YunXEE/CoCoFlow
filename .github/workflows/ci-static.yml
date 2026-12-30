@@ -58,9 +58,11 @@ jobs:
         env:
           BASE_BRANCH: ${{ github.base_ref }}
           HEAD_BRANCH: ${{ github.head_ref }}
+          STACK_BASE: ${{ github.event.pull_request.stack.base.ref }}
           PLAYER_PROBE: ${{ inputs.player_probe }}
           PLAYER_BACKEND: ${{ inputs.player_backend || 'mono' }}
         run: |
+          BASE_BRANCH=$(python3 .github/ci/api_changes.py "$BASE_BRANCH" "$HEAD_BRANCH" "$STACK_BASE")
           args=(--event "$GITHUB_EVENT_NAME" --base-branch "$BASE_BRANCH" --head-branch "$HEAD_BRANCH"
                 --ref-name "$GITHUB_REF_NAME" --player-backend "$PLAYER_BACKEND")
           if [[ "$PLAYER_PROBE" == "true" ]]; then args+=(--player-probe); fi
@@ -373,7 +375,6 @@ jobs:
           if [[ "$CHECK" == "api" ]]; then
             python3 .github/ci/check_api_surface.py api .ci-work/api-inputs --base "$BASE_SHA" --head "$HEAD_SHA" \
               --base-branch "$BASE_BRANCH" --head-branch "$HEAD_BRANCH"
-            python3 .github/ci/check_stateflow_api.py
           else
             python3 .github/ci/check_api_surface.py docs .ci-work/api-inputs
           fi

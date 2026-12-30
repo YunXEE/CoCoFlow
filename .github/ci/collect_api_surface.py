@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 import api_overloads
+import check_stateflow_api
 
 HERE = Path(__file__).resolve().parent
 MODULES = {
@@ -82,6 +83,7 @@ def collect(host, scripting, package, output, reader):
         "sha": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
         "unity": version, "assemblies": apis,
     }
+    check_stateflow_api.collect(host, package, [unity_dotnet, 'exec', compiler], responses, output, provenance)
     api_overloads.run(reader, host, package, responses, provenance, output)
     (output / "inputs.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
 
