@@ -63,8 +63,14 @@ project slot before replacing a catalog on which saved games depend.
 Project code derived from `EntityContext`, or declaring an `EntityIdentity`
 field, requires a source migration. Inspect serialized references to these
 types before resaving project assets. `PersistenceContext` owns its stable
-entity ID and prefab key. `LifecycleContext` retains its seven lifecycle values
-and transition rules.
+entity ID and prefab key.
+
+Version 0.4.13 removes `LifecycleContext` and `EntityLifecycleState` without
+aliases. Before resaving scenes, prefabs or other assets, find project scripts
+that serialize either type. Move the values and transition rules you still need
+into project-owned types, then rebuild precompiled dependencies.
+`RuntimeLifecycleState` describes only a graph instance, so do not map values by
+number: 2 meant `Active` for an entity and means `Suspended` for a graph.
 
 ### Standard binding startup
 

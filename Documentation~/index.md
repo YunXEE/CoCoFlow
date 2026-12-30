@@ -55,9 +55,8 @@ configuration.
   Entity saves use the Host's durable context frame. Legacy provider/adapter
   records are unsupported. `PersistenceContext.StableEntityId` and the
   separate container save section remain available.
-- Rebuild callers of `LifecycleContext` against
-  `CoCoFlow.Runtime.StateGraph.EntityLifecycleState`. Existing serialized
-  state values retain their numeric mapping from 0 through 6.
+- Version 0.4.13 removes `LifecycleContext` and `EntityLifecycleState`. Follow
+  the [migration steps](../Docs/StateGraphRuntime.md) before resaving assets.
 
 - [StateGraph Asset and Compiler](../Docs/StateGraphCompiler.md)
 - [StateGraph Runtime and Host](../Docs/StateGraphRuntime.md)
