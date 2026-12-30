@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;

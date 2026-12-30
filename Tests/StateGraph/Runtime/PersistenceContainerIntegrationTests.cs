@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.StateGraph;
 using CoCoFlow.Runtime.Modules.Persistence;
 using CoCoFlow.Runtime.Modules.Persistence.Container;

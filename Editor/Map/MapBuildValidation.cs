@@ -577,7 +577,7 @@ namespace CoCoFlow.Editor.Modules.Map
                 if (!anchors[0].TryValidateColdStart(
                         regionId,
                         chunk.ChunkId,
-                        out CoCoFlow.Runtime.Core.CoCoDiagnostic
+                        out CoCoFlow.Core.CoCoDiagnostic
                             diagnostic))
                 {
                     messages.Add(

@@ -245,8 +245,8 @@ The example assumes a registered project `LifeIntent` with `IsDead`, an ordinary
 The Host explicitly binds that Intent source and the Locomotion Operator.
 
 ```csharp
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Locomotion.Contracts;
+using CoCoFlow.StateGraph;
+using CoCoFlow.Locomotion;
 
 [State("PlayerLifeAny")]
 public sealed class PlayerLifeAnyLogic : AnyStateLogic

@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine.TestTools;

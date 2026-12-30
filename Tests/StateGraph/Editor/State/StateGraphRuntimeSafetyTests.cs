@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;
 using NUnit.Framework;
 

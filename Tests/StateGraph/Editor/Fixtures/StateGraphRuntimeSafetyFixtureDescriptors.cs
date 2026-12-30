@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 
 namespace CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures
 {

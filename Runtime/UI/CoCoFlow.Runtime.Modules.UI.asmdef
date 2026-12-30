@@ -2,7 +2,7 @@
     "name": "CoCoFlow.Runtime.Modules.UI",
     "rootNamespace": "CoCoFlow.Runtime.Modules.UI",
     "references": [
-        "CoCoFlow.Runtime.Core",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.Content",
         "CoCoFlow.Runtime.Modules.Input",
         "DOTween.Modules",

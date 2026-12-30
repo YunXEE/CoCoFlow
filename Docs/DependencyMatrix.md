@@ -24,13 +24,11 @@ version is in `[2.9.1,3.0.0)`.
 
 | Assembly | Direct package/module references | Unity engine reference |
 |---|---|---|
-| `CoCoFlow.Runtime.Core` | None | No |
-| `CoCoFlow.Runtime.StateGraph.Contracts` | Core | No |
-| `CoCoFlow.Runtime.Input.Contracts` | None | No |
-| `CoCoFlow.Runtime.StateGraph` | Core, StateGraph.Contracts | Yes |
+| `CoCoFlow.Core` | None | No |
+| `CoCoFlow.Runtime.StateGraph` | Core | Yes |
 
-Use Core for services, diagnostics, logging and the event bus. Add StateGraph.Contracts for
-gameplay logic and frame contracts. Add StateGraph for graph assets, scene
+Use Core for services, diagnostics, logging, events and pure gameplay contracts.
+Add the StateGraph runtime assembly for graph assets, scene
 components, compilation and Unity lifecycle integration. The corresponding
 Editor directories are Core, StateGraph and StateGraphHost. PlayerMetadata stays
 in its own engine-free Editor assembly for isolated Player DLL inspection.
@@ -56,9 +54,7 @@ module needs, including those used through its dependencies.
 
 | Runtime assembly | External assembly references | Required integrations |
 |---|---|---|
-| `CoCoFlow.Runtime.Locomotion.Contracts` | none | none |
 | `CoCoFlow.Runtime.Modules.Locomotion` | none | none |
-| `CoCoFlow.Runtime.Camera.Contracts` | none | none |
 | `CoCoFlow.Runtime.Camera` | `Unity.Cinemachine`, `Unity.InputSystem` | none |
 | `CoCoFlow.Runtime.Modules.Input` | `Unity.InputSystem` | none |
 | `CoCoFlow.Runtime.Modules.Persistence` | none | none |

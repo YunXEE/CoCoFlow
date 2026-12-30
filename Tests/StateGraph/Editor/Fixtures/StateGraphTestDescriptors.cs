@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 namespace CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures
 {

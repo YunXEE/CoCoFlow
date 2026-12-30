@@ -80,7 +80,7 @@ namespace CoCoFlow.Editor.StateGraph
         internal static string BuildScript(string name)
         {
             return
-                "using CoCoFlow.Runtime.StateGraph;\n" +
+                "using CoCoFlow.StateGraph;\n" +
                 "\n" +
                 "[State(\"" + name + "\")]\n" +
                 "public class " + name + "Logic : StateLogic, IStateUpdate\n" +
@@ -178,9 +178,7 @@ namespace CoCoFlow.Editor.StateGraph
                 "    \"name\": \"StateGraphScripts\",\n" +
                 "    \"rootNamespace\": \"\",\n" +
                 "    \"references\": [\n" +
-                "        \"CoCoFlow.Runtime.Core\",\n" +
-                "        \"CoCoFlow.Runtime.StateGraph.Contracts\",\n" +
-                "        \"CoCoFlow.Runtime.Locomotion.Contracts\"\n" +
+                "        \"CoCoFlow.Core\"\n" +
                 "    ],\n" +
                 "    \"includePlatforms\": [],\n" +
                 "    \"excludePlatforms\": [],\n" +

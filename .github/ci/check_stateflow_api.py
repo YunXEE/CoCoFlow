@@ -7,7 +7,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
 CHECK = Path(__file__).with_name("stateflow-api")
 CONSUMER = "CoCoFlow.CI.ExternalStateFlowConsumer"
 CORE_CONSUMER = "CoCoFlow.CI.CoreConsumer"
@@ -39,78 +38,42 @@ DENIED = (
     ("_ = typeof(ConditionAttribute)", "CS0246", "ConditionAttribute"),
     ("_ = typeof(OperationSectionAttribute)", "CS0246", "OperationSectionAttribute"),
     ("_ = RawIntents.Player", "CS0103", "RawIntents"),
-    ("_ = typeof(CoCoFlow.Runtime.Input.Contracts.InputIntent)", "CS0234", "InputIntent"),
-    ("_ = typeof(CoCoFlow.Runtime.Animation.Contracts.AnimFeedbackIntent)", "CS0234", "Animation"),
     ("default(FinalizedContextCommit).Commit()", "CS1061", "Commit"),
     ("default(ContextFrameArena).TryPrepare(default, default, out _, out _)", "CS1061", "TryPrepare"),
     ("default(FinalizedContextCommit).CommitNoFailUnchecked()", "CS1061", "CommitNoFailUnchecked"),
 )
-HOST_REFERENCES = (
-    "CoCoFlow.Runtime.Core",
-    "CoCoFlow.Runtime.StateGraph.Contracts",
-    "CoCoFlow.Runtime.Input.Contracts",
-    "CoCoFlow.Runtime.StateGraph",
-)
-GAME_REFERENCES = (
-    "CoCoFlow.Runtime.Core", "CoCoFlow.Runtime.StateGraph.Contracts",
-    "CoCoFlow.Runtime.Input.Contracts", "CoCoFlow.Runtime.Camera.Contracts",
-)
-RUNTIME = tuple(dict.fromkeys(HOST_REFERENCES + GAME_REFERENCES))
+HOST_REFERENCES = ("CoCoFlow.Core", "CoCoFlow.Runtime.StateGraph")
+GAME_REFERENCES = ("CoCoFlow.Core",)
 
 
-def runtime_sources(root=ROOT):
-    """Group checked-in C# sources by their nearest Unity assembly definition."""
-    directories = {}
-    definitions = {}
-    for path in sorted((root / "Runtime").rglob("*.asmdef")):
-        definition = json.loads(path.read_text(encoding="utf-8-sig"))
-        name = definition["name"]
-        directories[path.parent] = name
-        definitions[name] = definition
-    for path in (root / "Runtime").rglob("*.asmref"):
-        reference = json.loads(path.read_text(encoding="utf-8-sig"))["reference"]
-        if reference.startswith("GUID:"):
-            for definition in (root / "Runtime").rglob("*.asmdef"):
-                if f"guid: {reference[5:]}" in definition.with_suffix(".asmdef.meta").read_text().splitlines():
-                    reference = directories[definition.parent]
-                    break
-        directories[path.parent] = reference
-
-    sources = {name: [] for name in RUNTIME}
-    for path in sorted((root / "Runtime").rglob("*.cs")):
-        owner = next((directories[parent] for parent in path.parents if parent in directories), None)
-        if owner in sources:
-            sources[owner].append(path)
-    pure = "CoCoFlow.Runtime.StateGraph.Contracts"
-    unity = "CoCoFlow.Runtime.StateGraph"
+def check_sources(package):
+    runtime = package / "Runtime"
+    definition = json.loads((runtime / "Core/CoCoFlow.Core.asmdef").read_bytes())
+    if (not definition["noEngineReferences"] or not definition["overrideReferences"]
+            or definition["references"] or definition["precompiledReferences"]):
+        raise ValueError("Core must compile without engine or third-party references")
+    if list(runtime.rglob("*.asmref")) or (runtime / "StateGraph/Contracts").exists():
+        raise ValueError("Unexpected legacy StateGraph reference or directory")
     for folder in ("State", "Graph", "Instance", "Temporal"):
-        if (root / "Runtime/StateGraph" / folder).exists():
-            raise ValueError(f"Runtime/StateGraph/{folder}: expected under Runtime/StateGraph/Contracts")
-        if directories.get(root / "Runtime/StateGraph/Contracts" / folder) != pure:
-            raise ValueError(f"Runtime/StateGraph/Contracts/{folder}: expected its own .asmref to {pure}, not just the parent .asmdef")
-    owners = {path: name for name, files in sources.items() for path in files}
-    for module in ("StateGraph", "StateGraphHost"):
-        module_path = root / "Runtime" / module
-        for path in sorted(module_path.rglob("*.cs")):
-            relative = path.relative_to(module_path)
-            if module == "StateGraph":
-                namespaces = re.findall(r"^\s*namespace\s+([\w.]+)", path.read_text(encoding="utf-8-sig"), re.MULTILINE)
-                if any(namespace != "CoCoFlow.Runtime.StateGraph" for namespace in namespaces):
-                    raise ValueError(f"{path.relative_to(root)}: expected the shared StateGraph namespace")
-            expected = pure if module == "StateGraph" and relative.parts[0] == "Contracts" else unity
-            if path.name in ("StateConfig.cs", "FieldConfig.cs"):
-                expected = pure
-            if owners.get(path) != expected:
-                raise ValueError(f"{path.relative_to(root)}: expected {expected}, compiled in {owners.get(path)}")
-    return definitions, sources
+        if not (runtime / "Core/StateGraph" / folder).is_dir() or (runtime / "StateGraph" / folder).exists():
+            raise ValueError(f"Expected Core/StateGraph/{folder}")
+    for folder, namespace in (("Core/StateGraph", "CoCoFlow.StateGraph"), ("StateGraph", "CoCoFlow.Runtime.StateGraph")):
+        for path in (runtime / folder).rglob("*.cs"):
+            declared = re.findall(r"^\s*namespace\s+([\w.]+)", path.read_text(encoding="utf-8-sig"), re.M)
+            if any(name != namespace for name in declared):
+                raise ValueError(f"{path}: expected {namespace}")
 
 
 def probes():
     for expr in ("_ = CoCoLog.WarningSink", "CoCoLog.WarningSink = null"):
-        yield CORE_CONSUMER, "using CoCoFlow.Runtime.Core;", expr, "CS0117", "WarningSink"
+        yield CORE_CONSUMER, "using CoCoFlow.Core;", expr, "CS0117", "WarningSink"
+    for retired in ("Input.Contracts.InputIntent", "Animation.Contracts.AnimFeedbackIntent"):
+        yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Runtime.{retired})", "CS0234", "Runtime"
+    yield CORE_CONSUMER, "", "_ = typeof(CoCoFlow.Input.InputIntent)", "CS0234", "InputIntent"
     for symbol in ("CameraIntentData", "CameraOperationSection"):
-        yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Runtime.Camera.Contracts.{symbol})", "CS0234", symbol
-    imports = "using CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Runtime.Input.Contracts;"
+        yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Runtime.Camera.Contracts.{symbol})", "CS0234", "Runtime"
+        yield GAME_CONSUMER, "", f"_ = typeof(CoCoFlow.Camera.{symbol})", "CS0234", symbol
+    imports = "using CoCoFlow.StateGraph;\nusing CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Input;"
     for expr, code, symbol in DENIED:
         yield CONSUMER, imports, expr, code, symbol
     direct = "must directly inherit IOperation<Continuous> or IOperation<Discrete>"
@@ -143,15 +106,9 @@ def verify(inputs, provenance):
 
 
 def collect(host, package, compiler, responses, output, provenance):
-    definitions, sources = runtime_sources(package)
-    for name in RUNTIME:
-        definition = definitions[name]
-        if not sources[name] or not set(definition["references"]) <= set(RUNTIME):
-            raise ValueError(f"{name}: missing sources or invalid consumer boundary")
-        if definition["noEngineReferences"] != (name in GAME_REFERENCES):
-            raise ValueError(f"{name}: invalid engine boundary")
+    check_sources(package)
     product = host / "Library/ScriptAssemblies"
-    generator = package / "Runtime/StateGraph/Contracts/CoCoFlow.StateFlow.Generator.dll"
+    generator = package / "Runtime/Core/StateGraph/CoCoFlow.StateFlow.Generator.dll"
     results = {}
     with tempfile.TemporaryDirectory(prefix="cocoflow-stateflow-api-") as temporary:
         directory = Path(temporary)
@@ -183,7 +140,7 @@ def collect(host, package, compiler, responses, output, provenance):
         build(CONSUMER, ["RequiredApi.cs"], HOST_REFERENCES, GAME_CONSUMER)
         for name, imports, expr, code, reason in probes():
             if imports is None:
-                source = "using CoCoFlow.Runtime.StateGraph;\nnamespace CoCoFlow.CI.Probes { " + expr + " }"
+                source = "using CoCoFlow.StateGraph;\nnamespace CoCoFlow.CI.Probes { " + expr + " }"
             else:
                 source = imports + "\nclass Denied { void Probe() {\n" + expr + ";\n} }"
             probe.write_text(source, encoding="utf-8")

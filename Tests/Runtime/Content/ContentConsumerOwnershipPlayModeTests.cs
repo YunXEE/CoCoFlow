@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.UI;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;

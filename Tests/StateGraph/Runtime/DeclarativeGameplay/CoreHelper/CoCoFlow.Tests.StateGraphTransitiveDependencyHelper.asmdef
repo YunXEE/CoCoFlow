@@ -2,7 +2,7 @@
     "name": "CoCoFlow.Tests.StateGraphTransitiveDependencyHelper",
     "rootNamespace": "CoCoFlow.Tests.StateGraphTransitiveDependencyHelper",
     "references": [
-        "CoCoFlow.Runtime.Core"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

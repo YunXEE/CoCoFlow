@@ -2,7 +2,7 @@
     "name": "CoCoFlow.Tests.StateGraphPlayerMetadataSections",
     "rootNamespace": "CoCoFlow.Tests.StateGraphPlayerMetadataFixtures",
     "references": [
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Tests.StateGraphPlayerMetadataValues"
     ],
     "includePlatforms": [

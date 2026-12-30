@@ -1,6 +1,6 @@
 using System.Collections;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;

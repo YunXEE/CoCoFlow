@@ -3,7 +3,7 @@
     "rootNamespace": "CoCoFlow.Tests.Editor.Core",
     "references": [
         "CoCoFlow.Editor.Core",
-        "CoCoFlow.Runtime.Core"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [
         "Editor"

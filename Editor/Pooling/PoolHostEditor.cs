@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Pooling;
 using UnityEditor;
 using UnityEngine;

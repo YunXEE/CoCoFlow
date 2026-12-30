@@ -2,9 +2,8 @@
     "name": "CoCoFlow.Runtime.Modules.Input",
     "rootNamespace": "CoCoFlow.Runtime.Modules.Input",
     "references": [
-        "CoCoFlow.Runtime.StateGraph.Contracts",
         "Unity.InputSystem",
-        "CoCoFlow.Runtime.Input.Contracts"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

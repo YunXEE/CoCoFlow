@@ -2,7 +2,7 @@
     "name": "CoCoFlow.Tests.Runtime.Core",
     "rootNamespace": "CoCoFlow.Tests.Runtime.Core",
     "references": [
-        "CoCoFlow.Runtime.Core"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

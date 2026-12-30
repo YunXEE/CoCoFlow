@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.StateGraph

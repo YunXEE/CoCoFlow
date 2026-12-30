@@ -3,8 +3,7 @@
     "rootNamespace": "CoCoFlow.Editor.StateGraph",
     "references": [
         "CoCoFlow.Editor.Core",
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.StateGraph",
         "CoCoFlow.Runtime.Modules.Persistence",
         "CoCoFlow.Editor.PlayerMetadata"

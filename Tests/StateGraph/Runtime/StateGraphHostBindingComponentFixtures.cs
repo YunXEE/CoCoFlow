@@ -1,5 +1,5 @@
 using System;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures;
 using UnityEngine;
 

@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 #if UNITY_EDITOR

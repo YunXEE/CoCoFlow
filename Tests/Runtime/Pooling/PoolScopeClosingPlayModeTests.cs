@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Linq;
 using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;

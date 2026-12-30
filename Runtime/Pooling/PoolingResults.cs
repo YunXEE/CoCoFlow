@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
 namespace CoCoFlow.Runtime.Pooling
 {

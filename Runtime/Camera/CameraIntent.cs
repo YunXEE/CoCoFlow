@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Camera.Contracts;
+using CoCoFlow.Camera;
 using UnityEngine;
 
 // Host 每步通过 CameraIntent 采样 CinemachineBrain 输出相机的实际位姿，供 State 读取。

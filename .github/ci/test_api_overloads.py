@@ -84,9 +84,9 @@ class OverloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             overloads.install(self.root, self.tool)
 
-    def test_inventory_uses_asmref_not_just_directory_name(self):
-        contracts = self.sources["CoCoFlow.Runtime.StateGraph.Contracts"]
-        self.assertTrue(any(path.startswith("Runtime/StateGraph/Contracts/Instance/") for path in contracts))
+    def test_inventory_attributes_instances_to_core_and_rejects_duplicates(self):
+        contracts = self.sources["CoCoFlow.Core"]
+        self.assertTrue(any(path.startswith("Runtime/Core/StateGraph/Instance/") for path in contracts))
         self.assertIn("Runtime/Pooling/PoolScope.cs", self.sources[self.name])
         for folder in ("Runtime", "Editor"):
             path = self.root / folder / "Test.asmdef"

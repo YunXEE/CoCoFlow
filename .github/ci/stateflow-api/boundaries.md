@@ -1,17 +1,14 @@
 # StateFlow 程序集与 API 边界
 
-状态、图合同和场景组件共用 C# 命名空间 `CoCoFlow.Runtime.StateGraph`。asmdef 按实际使用的类型引用。
+纯玩法通过 `CoCoFlow.Core` 使用 `CoCoFlow.StateGraph` 等命名空间。场景组件另引 Unity 侧程序集。
 
 | 程序集 | 包路径 | 用途 |
 | --- | --- | --- |
-| CoCoFlow.Runtime.Core | Runtime/Core | 服务、事件、日志与诊断 |
-| CoCoFlow.Runtime.StateGraph.Contracts | Runtime/StateGraph/Contracts | 纯 C# State、Intent、Operation 和只读帧 |
-| CoCoFlow.Runtime.Input.Contracts | Runtime/Input/Contracts | 输入动作、原始记录与一次采样的值 |
-| CoCoFlow.Runtime.Camera.Contracts | Runtime/Camera/Contracts | 无引擎依赖的输出位姿、离散机位请求和存档快照 |
+| CoCoFlow.Core | Runtime/Core | 服务、事件、日志、诊断及 StateGraph、Input、Camera、Locomotion 纯类型 |
 | CoCoFlow.Runtime.Camera | Runtime/Camera | 场景组件、机位调度和 Cinemachine 对接 |
 | CoCoFlow.Runtime.StateGraph | Runtime/StateGraph | Unity 图资产、Host、来源及 Operator 绑定 |
 
-0.4.10 原纯程序集的 GUID 随 Contracts 保留，原 Host 程序集的 GUID 随 Unity 侧保留。按程序集名引用的项目需要更新 asmdef 并重编译。原先导入 `CoCoFlow.Runtime.StateGraphHost` 的场景代码现在导入 `CoCoFlow.Runtime.StateGraph`。
+Core 沿用原 Runtime.Core 定义的 GUID。更新使用方的程序集引用和命名空间后重新编译。
 
 StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认值或最近一次成功提交的值。Host 在一次手动步进中协调图、Operator 和提交。纯图编译器、资产编译器、时钟和帧提交入口均由框架调用。
 
@@ -54,7 +51,7 @@ StateLogic 和 Operator 从框架传入的 `PreviousContext` 读取布局默认�
 
 Unity 的 `DeclarativeGameplayPlayModeTests` 驱动标准 Host，其独立的玩法测试程序集位于 `Tests/StateGraph/Runtime/DeclarativeGameplay`。`StandardBindingPlayModeTests` 继续覆盖完整玩家路径和包内 Operator。完整 EditMode 与 PlayMode 由版本分支的 Unity CI 执行。
 
-Operation 视图及组件绑定的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/StateGraph/Contracts`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
+Operation 视图及组件绑定的源码生成器位于 `Tools~/StateFlowGenerator`。修改后以 .NET SDK 执行 `dotnet build Tools~/StateFlowGenerator/CoCoFlow.StateFlow.Generator.csproj -c Release`，将 DLL 放回 `Runtime/Core/StateGraph`。`RoslynAnalyzer` 标签让 Unity 将它作为构建工具加载。
 
 ## Umbra 升级清单
 

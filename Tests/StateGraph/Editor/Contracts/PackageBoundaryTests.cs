@@ -5,7 +5,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Runtime.StateGraph;
 using NUnit.Framework;
 using UnityEditor.PackageManager;
@@ -28,10 +29,10 @@ namespace CoCoFlow.Tests.StateGraph
                 string name = assembly.GetName().Name;
                 return (name.StartsWith("CoCoFlow.Runtime.", StringComparison.Ordinal) ||
                         name.StartsWith("CoCoFlow.Editor.", StringComparison.Ordinal)) &&
-                       name != "CoCoFlow.Runtime.Core" && name != "CoCoFlow.Editor.Core" &&
+                       name != "CoCoFlow.Editor.Core" &&
                        PackageInfo.FindForAssembly(assembly)?.name == "com.yunxee.cocoflow";
             }).ToArray();
-            Assert.That(outsideCore, Does.Contain(typeof(StateLogic).Assembly));
+            Assert.That(outsideCore, Does.Contain(typeof(StateGraphAsset).Assembly));
             var prefixedTypes = outsideCore.SelectMany(assembly => assembly.GetTypes())
                 .Where(type => type.Name.StartsWith("CoCo", StringComparison.Ordinal) ||
                                type.Name.StartsWith("ICoCo", StringComparison.Ordinal))
@@ -42,15 +43,13 @@ namespace CoCoFlow.Tests.StateGraph
         [Test]
         public void CoreAndStateGraphHaveOnlyTheirDeclaredRuntimeDependencies()
         {
-            const string coreName = "CoCoFlow.Runtime.Core";
-            const string graphName = "CoCoFlow.Runtime.StateGraph.Contracts";
+            const string coreName = "CoCoFlow.Core";
             const string hostName = "CoCoFlow.Runtime.StateGraph";
             string root = PackageInfo.FindForAssembly(typeof(CoCoServices).Assembly).resolvedPath;
             AssertDefinition("Core", coreName, typeof(CoCoServices).Assembly, true);
-            AssertDefinition("StateGraph/Contracts", graphName, typeof(StateLogic).Assembly, true, coreName);
-            AssertDefinition("StateGraph", hostName, typeof(StateGraphAsset).Assembly, false, coreName, graphName);
+            AssertDefinition("StateGraph", hostName, typeof(StateGraphAsset).Assembly, false, coreName);
             AssertReferences(typeof(CoCoServices).Assembly);
-            AssertReferences(typeof(StateLogic).Assembly, coreName);
+            Assert.That(typeof(StateLogic).Assembly, Is.SameAs(typeof(CoCoServices).Assembly));
             Assert.That(typeof(ContextFrame).Assembly, Is.SameAs(typeof(StateLogic).Assembly));
             Assert.That(typeof(StateGraphAsset).Assembly.GetName().Name, Is.EqualTo(hostName));
 
@@ -58,11 +57,18 @@ namespace CoCoFlow.Tests.StateGraph
             {
                 AssemblyDefinition definition = ReadAssemblyDefinition(root, $"Runtime/{folder}/{name}.asmdef");
                 Assert.That(definition.name, Is.EqualTo(name));
-                string expectedNamespace = name == graphName ? hostName : name;
-                Assert.That(definition.rootNamespace, Is.EqualTo(expectedNamespace));
+                Assert.That(definition.rootNamespace, Is.EqualTo(name));
                 Assert.That(assembly.GetName().Name, Is.EqualTo(name));
-                CollectionAssert.AreEquivalent(new[] { expectedNamespace }, assembly.GetExportedTypes()
-                    .Select(type => type.Namespace).Distinct());
+                var namespaces = engineFree
+                    ? new[] { coreName, "CoCoFlow.StateGraph", "CoCoFlow.Camera", "CoCoFlow.Input", "CoCoFlow.Locomotion" }
+                    : new[] { hostName };
+                CollectionAssert.AreEquivalent(namespaces, assembly.GetExportedTypes().Select(type => type.Namespace).Distinct());
+                Assert.IsTrue(definition.allowUnsafeCode);
+                if (engineFree)
+                {
+                    Assert.IsTrue(definition.overrideReferences);
+                    Assert.That(definition.precompiledReferences, Is.Empty);
+                }
                 CollectionAssert.AreEquivalent(references, definition.references);
                 Assert.That(definition.noEngineReferences, Is.EqualTo(engineFree));
             }
@@ -98,25 +104,20 @@ namespace CoCoFlow.Tests.StateGraph
             }
             string graphRoot = Path.Combine(runtime, "StateGraph");
             Assert.That(Directory.Exists(Path.Combine(runtime, "StateGraphHost")), Is.False);
-            foreach (string path in Directory.EnumerateFiles(graphRoot, "*.cs", SearchOption.AllDirectories))
-            {
-                string relative = path.Substring(graphRoot.Length + 1).Replace('\\', '/');
-                bool contracts = relative.Split('/')[0] == "Contracts";
-                Assert.That(owners.TryGetValue(path, out string compiled), Is.True, path);
-                Assert.AreEqual(contracts ? pure : host, compiled, $"{target} {path}");
-            }
+            Assert.That(Directory.Exists(Path.Combine(graphRoot, "Contracts")), Is.False);
             Assert.AreEqual(host, owners[Path.Combine(graphRoot, "StateGraphHost.cs")]);
-            Assert.AreEqual(pure, owners[Path.Combine(graphRoot, "Contracts", "Instance", "StateGraphInstance.cs")]);
+            Assert.AreEqual(pure, owners[Path.Combine(runtime, "Core", "StateGraph", "Instance", "StateGraphInstance.cs")]);
 
             var modules = new Dictionary<string, string>(StringComparer.Ordinal)
             {
+                ["Runtime/Core"] = pure,
+                ["Runtime/StateGraph"] = host,
+                ["Runtime/Camera"] = "CoCoFlow.Runtime.Camera",
                 ["Runtime/Input"] = "CoCoFlow.Runtime.Modules.Input",
-                ["Runtime/Input/Contracts"] = "CoCoFlow.Runtime.Input.Contracts",
                 ["Runtime/Input/UI"] = "CoCoFlow.Runtime.Modules.Input.UI",
                 ["Runtime/Localization"] = "CoCoFlow.Runtime.Modules.Localization",
                 ["Runtime/Localization/UI"] = "CoCoFlow.Runtime.Modules.Localization.UI",
                 ["Runtime/Locomotion"] = "CoCoFlow.Runtime.Modules.Locomotion",
-                ["Runtime/Locomotion/Contracts"] = "CoCoFlow.Runtime.Locomotion.Contracts",
                 ["Runtime/Map"] = "CoCoFlow.Runtime.Modules.Map",
                 ["Runtime/Map/Pooling"] = "CoCoFlow.Runtime.Modules.Map.Pooling",
                 ["Runtime/Persistence"] = "CoCoFlow.Runtime.Modules.Persistence",
@@ -156,7 +157,7 @@ namespace CoCoFlow.Tests.StateGraph
                 "CoCoFlow.Runtime.Modules.Input",
                 "CoCoFlow.Tests.StateGraphAuthoringFixtures",
                 "CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures",
-                "CoCoFlow.Runtime.Locomotion.Contracts"
+                "CoCoFlow.Runtime.Modules.Locomotion"
             }, friends);
         }
 
@@ -170,15 +171,14 @@ namespace CoCoFlow.Tests.StateGraph
                 packageInfo.resolvedPath,
                 "Runtime/Content/CoCoFlow.Runtime.Content.asmdef");
             CollectionAssert.AreEqual(
-                new[] { "CoCoFlow.Runtime.Core", "UniTask" },
+                new[] { "CoCoFlow.Core", "UniTask" },
                 content.references);
             Assert.IsFalse(content.noEngineReferences);
 
             string[] independentAssemblyPaths =
             {
                 "Runtime/StateGraph/CoCoFlow.Runtime.StateGraph.asmdef",
-                "Runtime/Core/CoCoFlow.Runtime.Core.asmdef",
-                "Runtime/StateGraph/Contracts/CoCoFlow.Runtime.StateGraph.Contracts.asmdef",
+                "Runtime/Core/CoCoFlow.Core.asmdef",
                 "Runtime/Persistence/CoCoFlow.Runtime.Modules.Persistence.asmdef"
             };
             foreach (string relativePath in independentAssemblyPaths)
@@ -197,7 +197,7 @@ namespace CoCoFlow.Tests.StateGraph
         public void CoreAndStateGraphPublicTypesExposeNoUnityObjects()
         {
             AssertAssemblyExposesNoUnityObjects(typeof(CoCoServices).Assembly);
-            AssertAssemblyExposesNoUnityObjects(typeof(StateGraphSource).Assembly);
+            Assert.AreSame(typeof(CoCoServices).Assembly, typeof(StateGraphSource).Assembly);
         }
 
         [Test]
@@ -340,7 +340,7 @@ namespace CoCoFlow.Tests.StateGraph
             Type layoutType = typeof(IntentFrameLayout);
             _ = RequireExportedType(stateFlowAssembly, nameof(IIntentFrame));
             Type projectionCodec = stateFlowAssembly.GetType(
-                "CoCoFlow.Runtime.StateGraph.ContextProjectionCodec",
+                "CoCoFlow.StateGraph.ContextProjectionCodec",
                 false);
 
             Assert.IsTrue(reducerFactory.IsInterface);
@@ -376,8 +376,6 @@ namespace CoCoFlow.Tests.StateGraph
                              "*.cs",
                              SearchOption.AllDirectories))
                 {
-                    if (path.StartsWith(Path.Combine(absoluteRoot, "Contracts"), StringComparison.Ordinal))
-                        continue;
                     string source = File.ReadAllText(path);
                     Match match = forbiddenPublicPrefix.Match(source);
                     Assert.IsFalse(
@@ -536,6 +534,8 @@ namespace CoCoFlow.Tests.StateGraph
             public string rootNamespace;
             public string[] references;
             public bool allowUnsafeCode;
+            public bool overrideReferences;
+            public string[] precompiledReferences;
             public bool noEngineReferences;
         }
 

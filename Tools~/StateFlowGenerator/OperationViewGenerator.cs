@@ -23,13 +23,13 @@ namespace CoCoFlow.Generators
         public void Execute(GeneratorExecutionContext context)
         {
             if (!(context.SyntaxReceiver is OperationDeclarations sections)) return;
-            var attribute = context.Compilation.GetTypeByMetadataName("CoCoFlow.Runtime.StateGraph.OperationAttribute");
+            var attribute = context.Compilation.GetTypeByMetadataName("CoCoFlow.StateGraph.OperationAttribute");
             if (attribute == null) return;
             var generated = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-            var operation = context.Compilation.GetTypeByMetadataName("CoCoFlow.Runtime.StateGraph.IOperation`1");
-            var marker = context.Compilation.GetTypeByMetadataName("CoCoFlow.Runtime.StateGraph.IOperation");
-            var continuous = context.Compilation.GetTypeByMetadataName("CoCoFlow.Runtime.StateGraph.Continuous");
-            var discrete = context.Compilation.GetTypeByMetadataName("CoCoFlow.Runtime.StateGraph.Discrete");
+            var operation = context.Compilation.GetTypeByMetadataName("CoCoFlow.StateGraph.IOperation`1");
+            var marker = context.Compilation.GetTypeByMetadataName("CoCoFlow.StateGraph.IOperation");
+            var continuous = context.Compilation.GetTypeByMetadataName("CoCoFlow.StateGraph.Continuous");
+            var discrete = context.Compilation.GetTypeByMetadataName("CoCoFlow.StateGraph.Discrete");
             foreach (var declaration in sections.Declarations)
             {
                 var section = context.Compilation.GetSemanticModel(declaration.SyntaxTree)
@@ -55,7 +55,8 @@ namespace CoCoFlow.Generators
                 if (properties.Any(property => property.IsIndexer || property.GetMethod == null ||
                         property.ReturnsByRef || property.ReturnsByRefReadonly)) continue;
 
-                string name = "OperationView_" + generated.Count;
+                string prefix = context.Compilation.AssemblyName == "CoCoFlow.Core" ? "CoreOperationView_" : "OperationView_";
+                string name = prefix + generated.Count;
                 string type = section.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 context.AddSource(name + ".g.cs", Emit(name, type, properties,
                     context.Compilation.GetTypeByMetadataName("UnityEngine.Scripting.PreserveAttribute") != null));
@@ -67,7 +68,7 @@ namespace CoCoFlow.Generators
 
         #region Internal Logic
 
-        private const string StateGraph = "global::CoCoFlow.Runtime.StateGraph.";
+        private const string StateGraph = "global::CoCoFlow.StateGraph.";
         private const string GeneratedNamespace = "CoCoFlowGeneratedStateFlow";
 
         private static readonly DiagnosticDescriptor InvalidDeclaration = new DiagnosticDescriptor(

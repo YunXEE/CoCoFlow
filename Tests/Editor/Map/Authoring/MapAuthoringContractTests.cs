@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using CoCoFlow.Editor.Modules.Map;
 using CoCoFlow.Fixtures.ExternalMapTa;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Modules.Map;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;

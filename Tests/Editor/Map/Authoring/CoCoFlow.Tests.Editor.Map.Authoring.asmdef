@@ -4,7 +4,7 @@
     "references": [
         "CoCoFlow.Editor.Modules.Map",
         "CoCoFlow.Fixtures.ExternalMapTa",
-        "CoCoFlow.Runtime.Core",
+        "CoCoFlow.Core",
         "CoCoFlow.Runtime.Modules.Map",
         "UniTask"
     ],
