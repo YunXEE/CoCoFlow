@@ -16,7 +16,6 @@ namespace CoCoFlow.Editor.Core
         public string NewtonsoftDependency { get; set; }
         public bool HasUniTaskOpenUpmScope { get; set; }
         public bool UniTaskInstalled { get; set; }
-        public bool UniTaskDefineAutomatic { get; set; }
         public bool UniTaskVersionBlocked { get; set; }
         public bool LegacyUniTaskManualDefinePresent { get; set; }
         public bool AddressablesInstalled { get; set; }
@@ -121,29 +120,20 @@ namespace CoCoFlow.Editor.Core
             {
                 UniTaskMessage = new CoCoSetupModuleCatalog.BilingualText(
                     "Installed version is outside " + CoCoUniTaskVersionPolicy.SupportedRange +
-                    "; UniTask-linked assemblies are disabled (no assembly-only fallback).",
+                    ". Install a supported version.",
                     "已安装版本超出 " + CoCoUniTaskVersionPolicy.SupportedRange +
-                    "；UniTask 关联程序集处于禁用状态（无 assembly-only 回退）。");
+                    "。请安装受支持的版本。");
                 UniTaskState = DependencyRowState.Error;
             }
-            else if (UniTaskDefineAutomatic)
-            {
-                UniTaskMessage = new CoCoSetupModuleCatalog.BilingualText(
-                    "Installed (UPM). Support define is managed automatically by asmdef versionDefines " +
-                    CoCoUniTaskVersionPolicy.SupportedRange + ".",
-                    "已安装（UPM）。support define 由 asmdef versionDefines " +
-                    CoCoUniTaskVersionPolicy.SupportedRange + " 自动管理。");
-                UniTaskState = DependencyRowState.InfoSuccess;
-            }
 
-            if (UniTaskDefineAutomatic && LegacyUniTaskManualDefinePresent)
+            if (!UniTaskVersionBlocked && LegacyUniTaskManualDefinePresent)
             {
                 UniTaskMessage = new CoCoSetupModuleCatalog.BilingualText(
-                    "Legacy manual " + CoCoFlowUtility.UniTaskDefine +
+                    "Legacy manual " + CoCoFlowUtility.LegacyUniTaskDefine +
                     " detected on " + ActiveTargetName +
-                    "; versionDefines is the single authority. Apply will remove it (current target only).",
-                    "在 " + ActiveTargetName + " 检测到遗留手工宏 " + CoCoFlowUtility.UniTaskDefine +
-                    "；versionDefines 为唯一权威。Apply 将清理（仅当前目标）。");
+                    ". Apply will remove it (current target only).",
+                    "在 " + ActiveTargetName + " 检测到遗留手工宏 " + CoCoFlowUtility.LegacyUniTaskDefine +
+                    "。Apply 将清理（仅当前目标）。");
                 UniTaskState = DependencyRowState.Warning;
             }
         }
@@ -157,11 +147,11 @@ namespace CoCoFlow.Editor.Core
                         "Assembly detected without a direct project manifest dependency.",
                         "检测到程序集，但项目 manifest 无直接依赖。")
                     : new CoCoSetupModuleCatalog.BilingualText(
-                        "Not installed. Direct Content remains available; install only when the Addressables backend is needed.",
-                        "未安装。直连 Content 仍可用；仅在需要 Addressables 后端时安装。");
+                        "Required. Resolve Addressables before importing CoCoFlow.",
+                        "缺少必装依赖。请在导入 CoCoFlow 前配齐 Addressables。");
                 AddressablesState = AddressablesInstalled
                     ? DependencyRowState.Warning
-                    : DependencyRowState.InfoOptional;
+                    : DependencyRowState.Error;
             }
             else
             {
@@ -294,8 +284,7 @@ namespace CoCoFlow.Editor.Core
     {
         Error,
         Warning,
-        InfoSuccess,
-        InfoOptional
+        InfoSuccess
     }
 
     /// <summary>对照实际模块与其依赖生成 Setup 的显示数据。</summary>
@@ -335,10 +324,11 @@ namespace CoCoFlow.Editor.Core
             var unitaskForm = CoCoFlowUtility.ClassifyUniTaskForm(
                 !string.IsNullOrEmpty(status.UniTaskDependency),
                 status.UniTaskInstalled);
-            var unitaskCompatibility = CoCoUniTaskVersionPolicy.Evaluate(status.UniTaskDependency);
-            status.UniTaskDefineAutomatic = unitaskForm == CoCoUniTaskInstallForm.UpmRegistered &&
-                                            unitaskCompatibility != CoCoUniTaskVersionCompatibility.BelowMinimum &&
-                                            unitaskCompatibility != CoCoUniTaskVersionCompatibility.AtOrAboveMaximum;
+            var packages = UnityEditor.PackageManager.PackageInfo.GetAllRegisteredPackages();
+            status.AddressablesDependency = packages.FirstOrDefault(p =>
+                p.name == CoCoFlowUtility.AddressablesPackageName)?.version ?? status.AddressablesDependency;
+            var unitaskCompatibility = CoCoUniTaskVersionPolicy.Evaluate(packages.FirstOrDefault(p =>
+                p.name == CoCoFlowUtility.UniTaskPackageName)?.version ?? status.UniTaskDependency);
             status.UniTaskVersionBlocked = unitaskForm == CoCoUniTaskInstallForm.UpmRegistered &&
                                            (unitaskCompatibility == CoCoUniTaskVersionCompatibility.BelowMinimum ||
                                             unitaskCompatibility == CoCoUniTaskVersionCompatibility.AtOrAboveMaximum);
@@ -354,26 +344,13 @@ namespace CoCoFlow.Editor.Core
             var activeSymbols = ReadActiveTargetDefineSymbols(status, out var activeTargetReadable);
             status.ActiveTargetReadable = activeTargetReadable;
             status.MissingDefineTargets = GetMissingDefineTargets(
-                unitaskForm,
                 activeSymbols,
                 status.ActiveTargetName);
-
-            if (unitaskForm == CoCoUniTaskInstallForm.UpmRegistered && status.UniTaskDefineAutomatic && status.UniTaskInstalled)
-            {
-
-                status.MissingDefineTargets[CoCoFlowUtility.UniTaskDefine] = new List<string>();
-            }
-            else if (status.UniTaskVersionBlocked)
-            {
-
-                status.MissingDefineTargets[CoCoFlowUtility.UniTaskDefine] =
-                    new List<string> { status.ActiveTargetName };
-            }
 
             status.LegacyUniTaskManualDefinePresent =
                 unitaskForm == CoCoUniTaskInstallForm.UpmRegistered &&
                 activeSymbols != null &&
-                activeSymbols.Contains(CoCoFlowUtility.UniTaskDefine);
+                activeSymbols.Contains(CoCoFlowUtility.LegacyUniTaskDefine);
 
             FillAssemblyStates(status);
             status.UpdateMessages();
@@ -429,15 +406,12 @@ namespace CoCoFlow.Editor.Core
         }
 
         private static Dictionary<string, List<string>> GetMissingDefineTargets(
-            CoCoUniTaskInstallForm unitaskForm,
             List<string> activeSymbols,
             string activeTargetName)
         {
             var result = new Dictionary<string, List<string>>();
 
-            var manualDefines = unitaskForm == CoCoUniTaskInstallForm.UpmRegistered
-                ? new[] { CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine }
-                : new[] { CoCoFlowUtility.UniTaskDefine, CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine };
+            var manualDefines = new[] { CoCoFlowUtility.DotweenDefine, CoCoFlowUtility.UniTaskDotweenDefine };
 
             foreach (var define in manualDefines)
             {

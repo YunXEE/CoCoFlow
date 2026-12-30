@@ -87,9 +87,9 @@ Or add this entry to `Packages/manifest.json`:
 }
 ```
 
-Use **CoCoFlow > Utility Panel** (the CoCoFlow Utility window) to inspect optional
-integration dependencies and project settings. Some integration assemblies are
-compiled only when their external packages and support defines are present; see
+Before importing CoCoFlow 0.4.13, install UniTask, DOTween and its Modules,
+then enable `DOTWEEN` and `UNITASK_DOTWEEN_SUPPORT`. UPM installs uGUI and Addressables
+even for Direct-only projects. Check **CoCoFlow > Utility Panel** after compilation. See
 the [dependency matrix](Docs/DependencyMatrix.md).
 
 ## Documentation
