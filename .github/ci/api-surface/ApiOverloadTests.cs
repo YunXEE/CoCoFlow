@@ -9,6 +9,7 @@ internal static class ApiOverloadTests
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator).Select(path => MetadataReference.CreateFromFile(path)).ToArray();
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary);
+        CheckPropertyInheritance(references, options);
 
         async Task Probe(string name, string source, string? expected, bool checkCaller)
         {
@@ -73,5 +74,33 @@ internal static class ApiOverloadTests
         await Probe("shorter", load + "public void Load(int id, bool cache, int priority) {} }", "RS0027", false);
         await Probe("longest", load + "public void Load(int id) {} }", null, false);
         return results;
+    }
+
+    private static void CheckPropertyInheritance(MetadataReference[] references, CSharpCompilationOptions options)
+    {
+        const string source = """
+            public interface IFirst { int Value { get; } }
+            public interface ISecond { int Value { get; } }
+            public class Single : IFirst { public int Value => 0; }
+            public class Both : ISecond, IFirst { public int Value => 0; }
+            public interface IValue<T> { T Value { get; } }
+            public class Generic : IValue<int> { public int Value => 0; }
+            public abstract class Base<T> { public abstract T Value { get; } }
+            public class Derived : Base<int> { public override int Value => 0; }
+            """;
+        var compilation = CSharpCompilation.Create("Properties", [CSharpSyntaxTree.ParseText(source)], references, options);
+        void Check(string type, string expected)
+        {
+            var property = compilation.GetTypeByMetadataName(type)!.GetMembers("Value").Single();
+            var actual = Entry.InheritedIds(property, needsDocs: false);
+            if (actual != expected)
+                throw new InvalidDataException($"{type}.Value: expected '{expected}', got '{actual}'");
+        }
+
+        Check("Single", "P:IFirst.Value");
+        Check("Both", "P:IFirst.Value\nP:ISecond.Value");
+        Check("Generic", "P:IValue`1.Value");
+        Check("Derived", "P:Base`1.Value");
+        Console.WriteLine("Self-test property inheritance passed");
     }
 }

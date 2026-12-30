@@ -45,6 +45,33 @@ class ApiContractTests(unittest.TestCase):
         docs["Other", "M:Start"] = docs["Core", "M:Start"]
         self.assertIn("uniquely", documentation_error(("Core", "M:Start(System.Int32)"), docs, {}))
 
+    def test_inline_inheritance_must_reach_one_documented_member(self):
+        key = ("Core", "M:Start")
+        target = ("Core", "M:IService.Start")
+        docs = {target: ET.fromstring("<member><summary>Starts.</summary></member>")}
+
+        def check(summary):
+            docs[key] = ET.fromstring(f"<member><summary>{summary}</summary></member>")
+            return documentation_error(key, docs, {key: [target[1]]})
+
+        self.assertIsNone(check('<see cref="M:IService.Start"/>'))
+        self.assertIsNone(check('<inheritdoc cref="M:IService.Start"/>'))
+        self.assertIsNone(check("<inheritdoc/>"))
+        self.assertEqual("inheritdoc cycle", check('<inheritdoc cref="M:Start"/>'))
+        self.assertEqual("inheritdoc cycle", check('See <para><inheritdoc cref="M:Start"/></para>'))
+        self.assertIn("uniquely", check('<inheritdoc cref="M:Unknown"/>'))
+        docs["Other", target[1]] = docs[target]
+        self.assertIn("uniquely", check('<inheritdoc cref="M:IService.Start"/>'))
+
+    def test_implicit_property_inheritance_requires_one_target(self):
+        key = ("Contracts", "P:Factory.LogicType")
+        docs = {key: ET.fromstring("<member><inheritdoc/></member>")}
+        targets = ["P:IFactory.LogicType", "P:IOther.LogicType"]
+        for target in targets:
+            docs["Contracts", target] = ET.fromstring("<member><summary>Logic type.</summary></member>")
+        self.assertIsNone(documentation_error(key, docs, {key: targets[:1]}))
+        self.assertIn("uniquely", documentation_error(key, docs, {key: targets}))
+
     def test_camera_assembly_boundaries(self):
         root = changes.HERE.parents[1]
         camera = root / "Runtime/Camera"
@@ -229,6 +256,16 @@ class SurfaceTests(unittest.TestCase):
             self.check()
             self.check("docs", "empty or missing summary")
             self.write(name, ".xml", xml)
+
+    def test_remarks_inheritance_cannot_replace_a_required_summary(self):
+        xml = (self.args.inputs / (self.component + ".xml")).read_text()
+        link = f'<inheritdoc cref="M:{self.contract}.Start"/>'
+        summary = "<summary>Start.</summary>"
+        self.write(self.component, ".xml", xml.replace(summary, link))
+        self.check("docs")
+        self.write(self.component, ".xml", xml.replace(summary, f"<remarks>{link}</remarks>"))
+        self.assertIn("XML changed", self.check())
+        self.check("docs", "empty or missing summary")
 
     def test_missing_overload_and_moved_source(self):
         entries = json.loads((self.args.inputs / (self.component + ".json")).read_bytes())

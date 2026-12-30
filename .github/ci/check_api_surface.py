@@ -42,13 +42,16 @@ def documentation_error(key, all_docs, inherits, seen=()):
     if document is None:
         return "missing XML member"
     summary = document.find("summary")
+    links = document.findall("inheritdoc")
     if summary is not None:
         text = " ".join("".join(summary.itertext()).split())
         if PLACEHOLDER.match(text):
             return "placeholder summary"
-        if text or any(node.get("cref") or node.get("name") for node in summary):
+        inline = summary.findall(".//inheritdoc")
+        if inline:
+            links.extend(inline)
+        elif text or any(node.get("cref") or node.get("name") for node in summary):
             return None
-    links = document.findall(".//inheritdoc")
     if len(links) > 1:
         return "inheritdoc does not resolve uniquely"
     if not links:
