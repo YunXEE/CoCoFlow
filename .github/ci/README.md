@@ -10,8 +10,8 @@ deployed and validated before its new job routing is claimed as active.
 | Check | Responsibility |
 | --- | --- |
 | `static` | Package name and version, diff hygiene and tests for changed CI rules. Release PRs also validate version progression and release metadata. |
-| `api` | Approved API and XML contract comparison for Core and StateGraph, plus external consumer compilation. |
-| `api-doc` | XML summaries for externally accessible handwritten Core and StateGraph methods and overloads. |
+| `api` | Compare Camera, Core and StateGraph signatures, verify overload analysis and compile external consumers. |
+| `api-doc` | Check compiler XML for covered methods, overloads and previously documented members. |
 | `win-editor` | Complete package EditMode and PlayMode with fresh results, assembly discovery and seat cleanup. |
 | `win-mono`, `win-il2cpp` | Complete Player tests in Mono / Disabled and IL2CPP / Medium with build and result validation. The jobs run serially. |
 | `gate` | Requires every applicable job to succeed. On master push it verifies the release receipt and merged Git tree. |
@@ -197,27 +197,67 @@ The reader checks the public metadata of the replay against the final Unity DLL
 before publishing the DLL, XML, symbols and input digests. API and API docs
 consume the same artifact linked to the candidate SHA and tree.
 
-The approved lists are under `api-baselines/`. `StateGraph.types.jsonl` assigns
-each declaring type in shared assemblies to StateGraph or Host. A new
-unassigned type is an error. `Core.jsonl` and `StateGraph.jsonl` list assembly,
-member ID, owner, signature and normalized XML. The Host-owned records retain
-their signatures. Host-specific documentation rules are downstream. The first
-lists require maintainer approval before the P007 PR. Subsequent CI compares
-against the lists from the PR target SHA. The first release promotes the
-lists already merged into dev when master has neither list.
+### Signatures and documentation
 
-`Camera.jsonl` covers all public records in `CoCoFlow.Runtime.Camera.Contracts`
-and `CoCoFlow.Runtime.Camera`. Each assembly must supply a nonempty surface.
-Run `check_api_surface.py record INPUTS --output DIR` in separate directories
-before and after migration. Review member IDs, signatures and normalized XML
-with the maintainer before pinning the first list's SHA-256 and dev target SHA.
+The three lists in `api-baselines/` define eight required Editor compilation
+inputs. Camera and Core each have two assemblies. StateGraph has four.
+`api` derives this set from the PR target and compares it with the collector,
+candidate assembly definitions and inputs. It compares each observed signature
+and owner with the candidate list by assembly and member ID. Every public
+StateGraph type must have one matching entry in `StateGraph.types.jsonl`.
+Keep all five columns in the signature lists. Changes to XML wording in
+source are reported separately. Leave surviving baseline rows intact.
 
-If the target lacks Camera, only the pinned P005 branch and dev target can
-introduce that list. The first `dev/0.4.12` to `master` release also checks the
-source commit's list against the same digest. Once present, the target commit's
-list governs every change. Core and StateGraph retain their own checks.
-Use the assembly and member ID in `api` errors to compare both rows. For
-`api-doc`, check the overload's summary or its unique inheritance target.
+`api-doc` reads the compiler XML independently. Every handwritten method
+selected by the reader outside Host needs a summary for each overload.
+Every surviving record with an existing summary also needs one, including
+types, properties and Host members. Inherited documentation must resolve
+to one documented member without a cycle. Blank or placeholder summaries fail.
+
+### Registering deletions
+
+1. In a separate earlier PR with unchanged contracts and lists, add
+   `api-changes/VERSION-PNNN.json`. The filename must match `version` and
+   `task`. Only `delete` is supported. Each API row contains the module,
+   assembly, full ID, owner and original signature. Each removed StateGraph
+   type needs its original assembly, type ID and owner in `owners`. Review
+   the exact rows against the target before merging. The P009 file registers
+   19 API rows and two mappings for later deletion.
+2. A task branch such as `refactor/0.4.13-P009-remove-lifecycle` targeting
+   `dev/0.4.13` must remove exactly its previously registered rows. Compare
+   `check_api_surface.py record INPUTS --output DIR` output in a scratch
+   directory. Remove only the reviewed lines from the four lists. Other
+   branches, including release preparation, must preserve all rows.
+   Registrations stay in Git unchanged after use.
+3. For a dev-to-master PR, fetch full history. From the target SHA along the
+   source's first-parent history, CI checks each registration before its
+   single use and compares their union with the tested release. A missing
+   target, unmatched deletion, unused registration or late edit fails.
+   Keep the PR base and head separate from the tested merge SHA and tree.
+
+### Optional parameter overloads
+
+Both Windows collectors run the same analysis of Runtime and Editor
+sources. The current 19 Runtime and eight Editor assemblies are derived
+from `.asmdef` and `.asmref` ownership. Only the eight listed above have
+signature baselines. The collector matches each final DLL to a unique
+Bee response, then replays references, options, sources and generators.
+Source hashes normalize CRLF to LF for comparison on the Linux runner.
+
+The CI tool verifies the NuGet package and DLL against `api-overloads.json`
+on every use, including cache hits. Keep these binaries in
+`.ci-work/api-tool`. No Unity reference or extra API lists are needed.
+RS0026 flags multiple overloads with optional parameters. RS0027 flags an
+optional overload shorter than another overload. Review warning locations
+and check existing callers before merging. Findings alone do not fail CI.
+
+Inspect `overloads.json` in the API inputs artifact for each assembly's
+source and compiler input hashes, analyzer identity, enabled rules, symbol
+actions and diagnostics. The self-tests include an expected ambiguous
+consumer call (CS0121) and exercise both rules separately. Missing analysis,
+a failed self-test, changed report, wrong checkout or incomplete inventory
+fails the check. Recollect the entire artifact from the same checkout after
+correcting any input mismatch.
 
 The local script and source-compiled consumer checks are separate from Unity
 test results. Persistent 03/05 hosts remain separate. Use an isolated host to
