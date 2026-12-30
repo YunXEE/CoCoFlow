@@ -9,18 +9,13 @@ namespace CoCoFlow.Tests.Runtime.Persistence
     public sealed class EntityContextTests
     {
         [Test]
-        public void RetiredEntityTypesAreAbsentAndLifecycleKeepsItsValues()
+        public void RetiredEntityTypesAreAbsent()
         {
-            var assembly = typeof(LifecycleContext).Assembly;
+            var assembly = typeof(StateGraphHost).Assembly;
             Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.EntityContext"));
             Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.EntityIdentity"));
-            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5, 6 },
-                System.Array.ConvertAll((EntityLifecycleState[])System.Enum.GetValues(typeof(EntityLifecycleState)), value => (int)value));
-            var context = new LifecycleContext();
-            context.TransitionTo(EntityLifecycleState.Active);
-            Assert.IsTrue(context.IsAliveLike);
-            context.TransitionTo(EntityLifecycleState.Destroyed);
-            Assert.IsFalse(context.TryTransitionTo(EntityLifecycleState.Active));
+            Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.LifecycleContext"));
+            Assert.IsNull(assembly.GetType("CoCoFlow.Runtime.StateGraph.EntityLifecycleState"));
         }
 
         [Test]
