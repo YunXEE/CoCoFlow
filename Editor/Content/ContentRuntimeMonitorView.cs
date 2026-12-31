@@ -1,11 +1,13 @@
 using System;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 using UnityEditor;
 using UnityEngine;
 
+// 此视图从内容运行时读取快照，按条目展示加载状态、诊断记录和分配调用栈。
 namespace CoCoFlow.Editor.Content
 {
+    #region Internal Logic
     /// <summary>
     /// Read-only projection of one immutable ContentRuntimeSnapshot.
     /// </summary>
@@ -228,4 +230,5 @@ namespace CoCoFlow.Editor.Content
         private static string EmptyAsPlaceholder(string value) =>
             string.IsNullOrEmpty(value) ? "<none>" : value;
     }
+    #endregion
 }

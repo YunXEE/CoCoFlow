@@ -1,10 +1,9 @@
 using System;
 using System.Reflection;
-using CoCoFlow.Runtime.Camera.Contracts;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Camera;
-using CoCoFlow.Runtime.Modules.Input;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Camera;
+using CoCoFlow.Core;
+using CoCoFlow.Input;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 using Unity.Cinemachine;
 using UnityEngine;

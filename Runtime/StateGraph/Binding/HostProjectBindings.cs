@@ -1,7 +1,8 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+// 项目在这里安装绑定提供方，宿主启动时读取当前绑定，Unity 重新注册子系统时清理会话状态。
+namespace CoCoFlow.StateGraph
 {
     /// <summary>保存当前运行会话的项目 Provider，供各 Host 启动时读取。</summary>
     public static class HostProjectBindings

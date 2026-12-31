@@ -4,13 +4,13 @@ using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionCompilerTests
     {
@@ -550,7 +550,7 @@ namespace CoCoFlow.Runtime.Modules.Map.Tests
         }
 
         [Test]
-        public void AmbiguousDisplayPathsKeepCompiledCacheEntriesSeparate()
+        public void AmbiguousDisplayPathsKeepNodeAndPlanFingerprintsDistinct()
         {
             RegionProfile profile = CreateProfile();
             ContentReference scene = CreateDirectScene(
@@ -566,32 +566,31 @@ namespace CoCoFlow.Runtime.Modules.Map.Tests
                 profile,
                 "b",
                 scene);
-            var cache = new RegionProfileCompilationCache();
             var compiler = new RegionBindingCompiler();
             RegionParticipantCatalog catalog = CreateCatalog();
 
-            RegionCompileResult firstResult = cache.Compile(
-                compiler,
-                first,
-                catalog);
-            RegionCompileResult secondResult = cache.Compile(
-                compiler,
-                second,
-                catalog);
+            RegionCompileResult firstResult = compiler.Compile(first, catalog);
+            RegionCompileResult secondResult = compiler.Compile(second, catalog);
 
             Assert.IsTrue(firstResult.Succeeded, FirstDiagnostic(firstResult));
             Assert.IsTrue(secondResult.Succeeded, FirstDiagnostic(secondResult));
+            Assert.AreEqual(1, firstResult.Plan.Nodes.Count);
+            Assert.AreEqual(1, secondResult.Plan.Nodes.Count);
             Assert.AreEqual(
                 firstResult.Plan.Nodes[0].Id.ToString(),
                 secondResult.Plan.Nodes[0].Id.ToString());
+            Assert.AreNotEqual(firstResult.Plan.Nodes[0].Id, secondResult.Plan.Nodes[0].Id);
+
+            Assert.IsNotEmpty(firstResult.Plan.Nodes[0].Fingerprint);
+            Assert.IsNotEmpty(secondResult.Plan.Nodes[0].Fingerprint);
             Assert.AreNotEqual(
                 firstResult.Plan.Nodes[0].Fingerprint,
                 secondResult.Plan.Nodes[0].Fingerprint);
+            Assert.IsNotEmpty(firstResult.Plan.Fingerprint);
+            Assert.IsNotEmpty(secondResult.Plan.Fingerprint);
             Assert.AreNotEqual(
                 firstResult.Plan.Fingerprint,
                 secondResult.Plan.Fingerprint);
-            Assert.AreNotSame(firstResult.Plan, secondResult.Plan);
-            Assert.AreEqual(2, cache.Count);
         }
 
         [Test]

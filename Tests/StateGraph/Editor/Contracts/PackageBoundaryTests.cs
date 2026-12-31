@@ -5,8 +5,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 using UnityEditor.PackageManager;
 using UnityEditor.Compilation;
@@ -23,16 +23,10 @@ namespace CoCoFlow.Tests.StateGraph
         [Test]
         public void OnlyCoreProductionAssembliesDeclareCoCoPrefixedTypes()
         {
-            var outsideCore = AppDomain.CurrentDomain.GetAssemblies().Where(assembly =>
-            {
-                string name = assembly.GetName().Name;
-                return (name.StartsWith("CoCoFlow.Runtime.", StringComparison.Ordinal) ||
-                        name.StartsWith("CoCoFlow.Editor.", StringComparison.Ordinal)) &&
-                       name != "CoCoFlow.Runtime.Core" && name != "CoCoFlow.Editor.Core" &&
-                       PackageInfo.FindForAssembly(assembly)?.name == "com.yunxee.cocoflow";
-            }).ToArray();
-            Assert.That(outsideCore, Does.Contain(typeof(StateLogic).Assembly));
-            var prefixedTypes = outsideCore.SelectMany(assembly => assembly.GetTypes())
+            var production = new[] { typeof(StateLogic).Assembly, typeof(StateGraphAsset).Assembly,
+                typeof(CoCoFlow.Editor.Core.CoCoFlowUtility).Assembly };
+            var prefixedTypes = production.SelectMany(assembly => assembly.GetTypes())
+                .Where(type => type.Namespace != "CoCoFlow.Core" && type.Namespace != "CoCoFlow.Editor.Core")
                 .Where(type => type.Name.StartsWith("CoCo", StringComparison.Ordinal) ||
                                type.Name.StartsWith("ICoCo", StringComparison.Ordinal))
                 .Select(type => type.FullName);
@@ -42,27 +36,39 @@ namespace CoCoFlow.Tests.StateGraph
         [Test]
         public void CoreAndStateGraphHaveOnlyTheirDeclaredRuntimeDependencies()
         {
-            const string coreName = "CoCoFlow.Runtime.Core";
-            const string graphName = "CoCoFlow.Runtime.StateGraph.Contracts";
-            const string hostName = "CoCoFlow.Runtime.StateGraph";
+            const string coreName = "CoCoFlow.Core";
+            const string hostName = "CoCoFlow.Runtime";
             string root = PackageInfo.FindForAssembly(typeof(CoCoServices).Assembly).resolvedPath;
-            AssertDefinition("Core", coreName, typeof(CoCoServices).Assembly, true);
-            AssertDefinition("StateGraph/Contracts", graphName, typeof(StateLogic).Assembly, true, coreName);
-            AssertDefinition("StateGraph", hostName, typeof(StateGraphAsset).Assembly, false, coreName, graphName);
+            AssertDefinition("Core/", coreName, typeof(CoCoServices).Assembly, true);
+            AssertDefinition("", hostName, typeof(StateGraphAsset).Assembly, false, coreName,
+                "Unity.Cinemachine", "Unity.InputSystem", "Unity.Addressables", "Unity.ResourceManager",
+                "Unity.Localization", "Unity.TextMeshPro", "UniTask", "DOTween.Modules", "UniTask.DOTween");
+            AssemblyDefinition editor = ReadAssemblyDefinition(root, "Editor/CoCoFlow.Editor.asmdef");
+            CollectionAssert.AreEquivalent(new[] { coreName, hostName }, editor.references);
+            CollectionAssert.AreEqual(new[] { "Editor" }, editor.includePlatforms);
             AssertReferences(typeof(CoCoServices).Assembly);
-            AssertReferences(typeof(StateLogic).Assembly, coreName);
+            Assert.That(typeof(StateLogic).Assembly, Is.SameAs(typeof(CoCoServices).Assembly));
             Assert.That(typeof(ContextFrame).Assembly, Is.SameAs(typeof(StateLogic).Assembly));
             Assert.That(typeof(StateGraphAsset).Assembly.GetName().Name, Is.EqualTo(hostName));
 
             void AssertDefinition(string folder, string name, Assembly assembly, bool engineFree, params string[] references)
             {
-                AssemblyDefinition definition = ReadAssemblyDefinition(root, $"Runtime/{folder}/{name}.asmdef");
+                AssemblyDefinition definition = ReadAssemblyDefinition(root, $"Runtime/{folder}{name}.asmdef");
                 Assert.That(definition.name, Is.EqualTo(name));
-                string expectedNamespace = name == graphName ? hostName : name;
-                Assert.That(definition.rootNamespace, Is.EqualTo(expectedNamespace));
+                Assert.That(definition.rootNamespace, Is.EqualTo(name));
                 Assert.That(assembly.GetName().Name, Is.EqualTo(name));
-                CollectionAssert.AreEquivalent(new[] { expectedNamespace }, assembly.GetExportedTypes()
-                    .Select(type => type.Namespace).Distinct());
+                var namespaces = engineFree
+                    ? new[] { coreName, "CoCoFlow.StateGraph", "CoCoFlow.Camera", "CoCoFlow.Input", "CoCoFlow.Locomotion" }
+                    : new[] { "CoCoFlow.StateGraph", "CoCoFlow.Camera", "CoCoFlow.Input", "CoCoFlow.Locomotion",
+                        "CoCoFlow.Localization", "CoCoFlow.Map", "CoCoFlow.Persistence", "CoCoFlow.UI",
+                        "CoCoFlow.Pooling", "CoCoFlow.Content" };
+                CollectionAssert.AreEquivalent(namespaces, assembly.GetExportedTypes().Select(type => type.Namespace).Distinct());
+                Assert.IsTrue(definition.allowUnsafeCode);
+                if (engineFree)
+                {
+                    Assert.IsTrue(definition.overrideReferences);
+                    Assert.That(definition.precompiledReferences, Is.Empty);
+                }
                 CollectionAssert.AreEquivalent(references, definition.references);
                 Assert.That(definition.noEngineReferences, Is.EqualTo(engineFree));
             }
@@ -83,8 +89,9 @@ namespace CoCoFlow.Tests.StateGraph
             string runtime = Path.Combine(package.resolvedPath, "Runtime");
             string pure = typeof(StateLogic).Assembly.GetName().Name;
             string host = typeof(StateGraphAsset).Assembly.GetName().Name;
+            var assemblies = CompilationPipeline.GetAssemblies(target);
             var owners = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var assembly in CompilationPipeline.GetAssemblies(target).Where(item => item.name == pure || item.name == host))
+            foreach (var assembly in assemblies.Where(item => item.name.StartsWith("CoCoFlow.", StringComparison.Ordinal)))
             {
                 foreach (string source in assembly.sourceFiles)
                 {
@@ -97,17 +104,31 @@ namespace CoCoFlow.Tests.StateGraph
             }
             string graphRoot = Path.Combine(runtime, "StateGraph");
             Assert.That(Directory.Exists(Path.Combine(runtime, "StateGraphHost")), Is.False);
-            foreach (string path in Directory.EnumerateFiles(graphRoot, "*.cs", SearchOption.AllDirectories))
-            {
-                string relative = path.Substring(graphRoot.Length + 1).Replace('\\', '/');
-                string group = relative.Split('/')[0];
-                bool contracts = group == "Contracts" || group == "Graph" || group == "State" ||
-                                 group == "Instance" || group == "Temporal";
-                Assert.That(owners.TryGetValue(path, out string compiled), Is.True, path);
-                Assert.AreEqual(contracts ? pure : host, compiled, $"{target} {path}");
-            }
+            Assert.That(Directory.Exists(Path.Combine(graphRoot, "Contracts")), Is.False);
             Assert.AreEqual(host, owners[Path.Combine(graphRoot, "StateGraphHost.cs")]);
-            Assert.AreEqual(pure, owners[Path.Combine(graphRoot, "Instance", "StateGraphInstance.cs")]);
+            Assert.AreEqual(pure, owners[Path.Combine(runtime, "Core", "StateGraph", "Instance", "StateGraphInstance.cs")]);
+
+            var modules = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Runtime/Core"] = pure,
+                ["Runtime"] = host,
+                ["Editor"] = "CoCoFlow.Editor"
+            };
+            Assert.That(Directory.Exists(Path.Combine(runtime, "Input", "UI")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(runtime, "Localization", "UI")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(runtime, "Modules")), Is.False);
+            Assert.That(Directory.Exists(Path.Combine(package.resolvedPath, "Editor", "Modules")), Is.False);
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var module in modules.OrderByDescending(item => item.Key.Length))
+            {
+                bool included = target == AssembliesType.Editor || module.Key != "Editor";
+                string[] sources = Directory.GetFiles(
+                        Path.Combine(package.resolvedPath, module.Key), "*.cs", SearchOption.AllDirectories)
+                    .Select(Path.GetFullPath).Where(visited.Add).ToArray();
+                Assert.That(sources, Is.Not.Empty, module.Key);
+                foreach (string source in sources)
+                    Assert.AreEqual(included ? module.Value : null, owners.GetValueOrDefault(source), $"{target} {source}");
+            }
         }
 
         [Test]
@@ -119,15 +140,24 @@ namespace CoCoFlow.Tests.StateGraph
 
             CollectionAssert.AreEquivalent(new[]
             {
-                "CoCoFlow.Editor.StateGraph",
-                "CoCoFlow.Runtime.StateGraph",
+                "CoCoFlow.Editor",
+                "CoCoFlow.Runtime",
                 "CoCoFlow.Tests.Editor.StateGraph",
                 "CoCoFlow.Tests.Runtime.StateGraphHost",
-                "CoCoFlow.Runtime.Modules.Input",
                 "CoCoFlow.Tests.StateGraphAuthoringFixtures",
-                "CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures",
-                "CoCoFlow.Runtime.Locomotion.Contracts"
+                "CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures"
             }, friends);
+            AssertFriends(typeof(StateGraphAsset).Assembly, "CoCoFlow.Editor", "CoCoFlow.Tests.Editor.Content",
+                "CoCoFlow.Tests.Editor.Map", "CoCoFlow.Tests.Editor.Map.Pooling", "CoCoFlow.Tests.Editor.Persistence",
+                "CoCoFlow.Tests.Editor.Pooling", "CoCoFlow.Tests.Editor.StateGraph", "CoCoFlow.Tests.Runtime.Input",
+                "CoCoFlow.Tests.Runtime.Map", "CoCoFlow.Tests.Runtime.Persistence", "CoCoFlow.Tests.Runtime.Pooling",
+                "CoCoFlow.Tests.Runtime.StateGraphHost");
+            AssertFriends(typeof(CoCoFlow.Editor.Core.CoCoFlowUtility).Assembly, "CoCoFlow.Tests.Editor.Core",
+                "CoCoFlow.Tests.Editor.Map.Authoring", "CoCoFlow.Tests.Editor.Persistence", "CoCoFlow.Tests.Editor.StateGraph");
+
+            void AssertFriends(Assembly assembly, params string[] expected) =>
+                CollectionAssert.AreEquivalent(expected,
+                    assembly.GetCustomAttributes<InternalsVisibleToAttribute>().Select(item => item.AssemblyName));
         }
 
         [Test]
@@ -136,38 +166,20 @@ namespace CoCoFlow.Tests.StateGraph
             PackageInfo packageInfo = PackageInfo.FindForAssembly(typeof(StateLogic).Assembly);
             Assert.IsNotNull(packageInfo);
 
-            AssemblyDefinition content = ReadAssemblyDefinition(
-                packageInfo.resolvedPath,
-                "Runtime/Content/CoCoFlow.Runtime.Content.asmdef");
-            CollectionAssert.AreEqual(
-                new[] { "CoCoFlow.Runtime.Core", "UniTask" },
-                content.references);
-            Assert.IsFalse(content.noEngineReferences);
-
-            string[] independentAssemblyPaths =
-            {
-                "Runtime/StateGraph/CoCoFlow.Runtime.StateGraph.asmdef",
-                "Runtime/Core/CoCoFlow.Runtime.Core.asmdef",
-                "Runtime/StateGraph/Contracts/CoCoFlow.Runtime.StateGraph.Contracts.asmdef",
-                "Runtime/Modules/Persistence/CoCoFlow.Runtime.Modules.Persistence.asmdef"
-            };
-            foreach (string relativePath in independentAssemblyPaths)
-            {
-                AssemblyDefinition definition = ReadAssemblyDefinition(
-                    packageInfo.resolvedPath,
-                    relativePath);
-                CollectionAssert.DoesNotContain(
-                    definition.references,
-                    "CoCoFlow.Runtime.Content",
-                    relativePath);
-            }
+            var runtime = Path.Combine(packageInfo.resolvedPath, "Runtime");
+            Assert.That(Directory.GetFiles(runtime, "*.asmdef", SearchOption.AllDirectories),
+                Is.EquivalentTo(new[] { Path.Combine(runtime, "Core", "CoCoFlow.Core.asmdef"),
+                    Path.Combine(runtime, "CoCoFlow.Runtime.asmdef") }));
+            foreach (string folder in new[] { "Core", "StateGraph", "Persistence" })
+            foreach (string path in Directory.EnumerateFiles(Path.Combine(runtime, folder), "*.cs", SearchOption.AllDirectories))
+                StringAssert.DoesNotContain("CoCoFlow.Content", File.ReadAllText(path), path);
         }
 
         [Test]
         public void CoreAndStateGraphPublicTypesExposeNoUnityObjects()
         {
             AssertAssemblyExposesNoUnityObjects(typeof(CoCoServices).Assembly);
-            AssertAssemblyExposesNoUnityObjects(typeof(StateGraphSource).Assembly);
+            Assert.AreSame(typeof(CoCoServices).Assembly, typeof(StateGraphSource).Assembly);
         }
 
         [Test]
@@ -310,7 +322,7 @@ namespace CoCoFlow.Tests.StateGraph
             Type layoutType = typeof(IntentFrameLayout);
             _ = RequireExportedType(stateFlowAssembly, nameof(IIntentFrame));
             Type projectionCodec = stateFlowAssembly.GetType(
-                "CoCoFlow.Runtime.StateGraph.ContextProjectionCodec",
+                "CoCoFlow.StateGraph.ContextProjectionCodec",
                 false);
 
             Assert.IsTrue(reducerFactory.IsInterface);
@@ -329,8 +341,8 @@ namespace CoCoFlow.Tests.StateGraph
 
             string[] roots =
             {
-                "Runtime/Modules/Input",
-                "Runtime/Modules/Localization"
+                "Runtime/Input",
+                "Runtime/Localization"
             };
             var forbiddenPublicPrefix = new Regex(
                 @"\bpublic\s+(?:(?:sealed|readonly|static)\s+)*(?:class|struct|interface|enum)\s+(CoCo\w+)",
@@ -502,8 +514,11 @@ namespace CoCoFlow.Tests.StateGraph
         {
             public string name;
             public string rootNamespace;
+            public string[] includePlatforms;
             public string[] references;
             public bool allowUnsafeCode;
+            public bool overrideReferences;
+            public string[] precompiledReferences;
             public bool noEngineReferences;
         }
 

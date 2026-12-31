@@ -6,8 +6,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
+// 节点详情面板传入状态名，向导生成带状态标记的逻辑脚本，在目录没有程序集归属时补建定义。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>
     /// Generates a fully compilable state logic script from a name:
     /// State attribute and an editable class shell
@@ -34,21 +36,39 @@ namespace CoCoFlow.Editor.StateGraph
 
             string folder = EditorPrefs.GetString(
                 "CoCoFlow.StateScriptFolder",
-                DefaultFolder);
-            if (!AssetDatabase.IsValidFolder(folder))
+                DefaultFolder).Replace('\\', '/').TrimEnd('/');
+            string path = folder + "/" + name + "Logic.cs";
+            if (File.Exists(path))
             {
-                CreateFolderRecursive("Assets", folder.Substring("Assets/".Length));
+                return "State script already exists: " + path;
             }
 
-            string path = folder + "/" + name + "Logic.cs";
-            File.WriteAllText(path, BuildScript(name), new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(path);
+            string asmdef;
+            try
+            {
+                if (!Directory.Exists(folder))
+                {
+                    CreateFolderRecursive("Assets", folder.Substring("Assets/".Length));
+                }
+
+                asmdef = HasAssemblyOwner(folder) ? null : folder + "/StateGraphScripts.asmdef";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {
+                return $"Cannot prepare {folder}: {ex.Message}";
+            }
+
+            string error = TryWriteFiles(path, BuildScript(name), asmdef);
+            if (error != null)
+            {
+                return error;
+            }
+
             AssetDatabase.Refresh();
-
-            // ensure the generated script lands in an engine-free assembly:
-            // require/create a state graph asmdef folder when none exists.
-            EnsureGraphAssembly(folder);
-
+            if (asmdef != null)
+            {
+                Debug.Log("[CoCoFlow] engine-free state assembly created: " + asmdef);
+            }
             StandardCatalogBootstrap.Rescan();
             EditorSceneManager.MarkSceneDirty(
                 EditorSceneManager.GetActiveScene());
@@ -62,7 +82,7 @@ namespace CoCoFlow.Editor.StateGraph
         internal static string BuildScript(string name)
         {
             return
-                "using CoCoFlow.Runtime.StateGraph;\n" +
+                "using CoCoFlow.StateGraph;\n" +
                 "\n" +
                 "[State(\"" + name + "\")]\n" +
                 "public class " + name + "Logic : StateLogic, IStateUpdate\n" +
@@ -94,23 +114,73 @@ namespace CoCoFlow.Editor.StateGraph
             return true;
         }
 
-        private static void EnsureGraphAssembly(string folder)
+        internal static string TryWriteFiles(string path, string script, string asmdef)
         {
-            string asmdef = folder + "/StateGraphScripts.asmdef";
-            if (File.Exists(asmdef) ||
-                FolderHasAncestorAsmdef(folder))
+            bool scriptCreated = false;
+            bool assemblyCreated = false;
+            string target = path;
+            try
             {
-                return;
-            }
+                WriteNew(path, script, ref scriptCreated);
+                if (asmdef != null)
+                {
+                    target = asmdef;
+                    WriteNew(asmdef, AssemblyDefinition, ref assemblyCreated);
+                }
 
-            File.WriteAllText(asmdef,
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                string error = $"Cannot create {target}: {ex.Message}";
+                if (assemblyCreated)
+                    error += RemoveIncompleteFile(asmdef, AssemblyDefinition);
+                if (scriptCreated)
+                    error += RemoveIncompleteFile(path, script);
+                return error;
+            }
+        }
+
+        private static void WriteNew(string path, string content, ref bool created)
+        {
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            created = true;
+            using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+            writer.Write(content);
+        }
+
+        private static string RemoveIncompleteFile(string path, string content)
+        {
+            try
+            {
+                // Another writer could have replaced the file after our handle closed.
+                byte[] expected = Encoding.UTF8.GetBytes(content);
+                using (var stream = File.OpenRead(path))
+                {
+                    int index = 0;
+                    int value;
+                    while ((value = stream.ReadByte()) != -1)
+                    {
+                        if (index >= expected.Length || value != expected[index++])
+                            return $"\nKept modified file: {path}";
+                    }
+                }
+
+                File.Delete(path);
+                return string.Empty;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return $"\nCannot clean up {path}: {ex.Message}";
+            }
+        }
+
+        private const string AssemblyDefinition =
                 "{\n" +
                 "    \"name\": \"StateGraphScripts\",\n" +
                 "    \"rootNamespace\": \"\",\n" +
                 "    \"references\": [\n" +
-                "        \"CoCoFlow.Runtime.Core\",\n" +
-                "        \"CoCoFlow.Runtime.StateGraph\",\n" +
-                "        \"CoCoFlow.Runtime.Locomotion.Contracts\"\n" +
+                "        \"CoCoFlow.Core\"\n" +
                 "    ],\n" +
                 "    \"includePlatforms\": [],\n" +
                 "    \"excludePlatforms\": [],\n" +
@@ -121,29 +191,24 @@ namespace CoCoFlow.Editor.StateGraph
                 "    \"defineConstraints\": [],\n" +
                 "    \"versionDefines\": [],\n" +
                 "    \"noEngineReferences\": true\n" +
-                "}\n", new UTF8Encoding(false));
-            AssetDatabase.ImportAsset(asmdef);
-            AssetDatabase.Refresh();
-            Debug.Log("[CoCoFlow] engine-free state assembly created: " + asmdef);
-        }
+                "}\n";
 
-        private static bool FolderHasAncestorAsmdef(string folder)
+        private static bool HasAssemblyOwner(string folder)
         {
             string current = folder;
-            while (!string.IsNullOrEmpty(current) && current != "Assets")
+            while (!string.IsNullOrEmpty(current))
             {
-                string[] guids = AssetDatabase.FindAssets(
-                    "t:AssemblyDefinitionAsset",
-                    new[] { current });
-                foreach (string guid in guids)
+                foreach (string path in Directory.EnumerateFiles(current))
                 {
-                    string path = AssetDatabase.GUIDToAssetPath(guid);
-                    if (Path.GetDirectoryName(path) == current)
+                    if (path.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase) ||
+                        path.EndsWith(".asmref", StringComparison.OrdinalIgnoreCase))
                     {
                         return true;
                     }
                 }
 
+                if (current == "Assets")
+                    break;
                 current = Path.GetDirectoryName(current)?.Replace('\\', '/');
             }
 
@@ -170,6 +235,7 @@ namespace CoCoFlow.Editor.StateGraph
         }
 
             }
+    #endregion
 
 }
 #endif

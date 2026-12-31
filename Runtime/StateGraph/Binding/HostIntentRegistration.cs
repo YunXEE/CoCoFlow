@@ -1,9 +1,10 @@
 using System;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+// 标准绑定提供方在目录中登记输入类型和归并方式，再把匹配的场景来源绑定到对应输入句柄。
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>将一个 Intent 注册到图目录并为实例创建来源绑定。</summary>

@@ -1,10 +1,12 @@
 using System;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+// 池配置把标识关联到预制体来源、预热量和保留上限，租还回调通过上下文读取本次操作信息。
+namespace CoCoFlow.Pooling
 {
+    #region Public API
     [Serializable]
     public struct PoolId : IEquatable<PoolId>
     {
@@ -140,9 +142,6 @@ namespace CoCoFlow.Runtime.Pooling
         LeasedInactive = 2,
         Active = 3,
         Returning = 4,
-        TemporalInactive = 5,
-        TemporalActive = 6,
-        TemporalQuarantined = 7,
         DestroyPending = 8,
         Destroyed = 9
     }
@@ -152,8 +151,6 @@ namespace CoCoFlow.Runtime.Pooling
         ConsumerReturn = 0,
         ActivationFailure = 1,
         ScopeClosing = 2,
-        TemporalDespawn = 3,
-        TemporalRelease = 4,
         ForcedShutdown = 5
     }
 
@@ -164,15 +161,13 @@ namespace CoCoFlow.Runtime.Pooling
             ContentOwnerId ownerId,
             long scopeSequence,
             long instanceSequence,
-            uint generation,
-            bool temporal)
+            uint generation)
         {
             PoolId = poolId;
             OwnerId = ownerId;
             ScopeSequence = scopeSequence;
             InstanceSequence = instanceSequence;
             Generation = generation;
-            IsTemporal = temporal;
         }
 
         public PoolId PoolId { get; }
@@ -180,7 +175,6 @@ namespace CoCoFlow.Runtime.Pooling
         public long ScopeSequence { get; }
         public long InstanceSequence { get; }
         public uint Generation { get; }
-        public bool IsTemporal { get; }
     }
 
     public readonly struct PoolReturnContext
@@ -191,8 +185,7 @@ namespace CoCoFlow.Runtime.Pooling
             long scopeSequence,
             long instanceSequence,
             uint generation,
-            PoolReturnReason reason,
-            bool temporal)
+            PoolReturnReason reason)
         {
             PoolId = poolId;
             OwnerId = ownerId;
@@ -200,7 +193,6 @@ namespace CoCoFlow.Runtime.Pooling
             InstanceSequence = instanceSequence;
             Generation = generation;
             Reason = reason;
-            IsTemporal = temporal;
         }
 
         public PoolId PoolId { get; }
@@ -209,7 +201,6 @@ namespace CoCoFlow.Runtime.Pooling
         public long InstanceSequence { get; }
         public uint Generation { get; }
         public PoolReturnReason Reason { get; }
-        public bool IsTemporal { get; }
     }
 
     public interface IPoolable
@@ -217,4 +208,5 @@ namespace CoCoFlow.Runtime.Pooling
         bool TryOnRent(in PoolRentContext context, out CoCoDiagnostic diagnostic);
         bool TryOnReturn(in PoolReturnContext context, out CoCoDiagnostic diagnostic);
     }
+    #endregion
 }

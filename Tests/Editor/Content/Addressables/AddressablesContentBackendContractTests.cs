@@ -3,7 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Content;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEditor;
@@ -149,7 +150,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     64,
                     false,
                     out runtime,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic runtimeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic runtimeDiagnostic),
                     runtimeDiagnostic.Message);
                 Assert.IsTrue(ContentOwnerId.TryCreate(
                     "owner.addressables.failing." + suffix,
@@ -157,7 +158,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                 Assert.IsTrue(runtime.TryCreateScope(
                     ownerId,
                     out scope,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic scopeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic scopeDiagnostic),
                     scopeDiagnostic.Message);
                 Assert.IsTrue(ContentId.TryCreate(
                     "content.addressables.failing." + suffix,
@@ -171,7 +172,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     await scope.AcquireAssetAsync<UnityEngine.Object>(reference);
                 Assert.AreEqual(ContentAcquireStatus.Failed, first.Status);
                 Assert.AreEqual(
-                    CoCoFlow.Runtime.Core.CoCoDiagnosticCode.ContentLoadFailed,
+                    CoCoFlow.Core.CoCoDiagnosticCode.ContentLoadFailed,
                     first.Diagnostic.Code);
                 Assert.AreEqual(1, provider.ProvideCount);
                 Assert.AreEqual(
@@ -184,7 +185,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     await scope.AcquireAssetAsync<UnityEngine.Object>(reference);
                 Assert.AreEqual(ContentAcquireStatus.Failed, retried.Status);
                 Assert.AreEqual(
-                    CoCoFlow.Runtime.Core.CoCoDiagnosticCode.ContentLoadFailed,
+                    CoCoFlow.Core.CoCoDiagnosticCode.ContentLoadFailed,
                     retried.Diagnostic.Code);
                 Assert.AreEqual(
                     2,
@@ -332,7 +333,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     64,
                     false,
                     out runtime,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic runtimeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic runtimeDiagnostic),
                     runtimeDiagnostic.Message);
                 Assert.IsTrue(ContentId.TryCreate(
                     "content.addressables.integration." + suffix,
@@ -350,12 +351,12 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                 Assert.IsTrue(runtime.TryCreateScope(
                     ownerA,
                     out scopeA,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic scopeADiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic scopeADiagnostic),
                     scopeADiagnostic.Message);
                 Assert.IsTrue(runtime.TryCreateScope(
                     ownerB,
                     out scopeB,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic scopeBDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic scopeBDiagnostic),
                     scopeBDiagnostic.Message);
 
                 UniTask<ContentAcquireResult<Texture2D>> acquireA =
@@ -575,7 +576,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     64,
                     false,
                     out contentRuntime,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic runtimeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic runtimeDiagnostic),
                     runtimeDiagnostic.Message);
 
                 runtimeOwnerObject = new GameObject(
@@ -591,7 +592,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     64,
                     false,
                     out poolRuntime,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic poolRuntimeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic poolRuntimeDiagnostic),
                     poolRuntimeDiagnostic.Message);
 
                 Assert.IsTrue(ContentId.TryCreate(
@@ -616,7 +617,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                 Assert.IsTrue(poolRuntime.TryCreateScope(
                     ownerId,
                     out poolScope,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic scopeDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic scopeDiagnostic),
                     scopeDiagnostic.Message);
 
                 PoolPrepareResult prepared =
@@ -642,18 +643,18 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                 Assert.IsTrue(poolScope.TryRent(
                     poolId,
                     out PooledHandle handle,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic rentDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic rentDiagnostic),
                     rentDiagnostic.Message);
                 Assert.IsTrue(handle.TryGetInstance(
                     out GameObject instance,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic instanceDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic instanceDiagnostic),
                     instanceDiagnostic.Message);
                 Assert.IsNotNull(instance);
                 instance.transform.SetParent(
                     consumerRootObject.transform,
                     false);
                 Assert.IsTrue(handle.TryActivate(
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic activateDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic activateDiagnostic),
                     activateDiagnostic.Message);
                 Assert.IsTrue(instance.activeInHierarchy);
                 Assert.AreEqual(
@@ -662,7 +663,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                     "Renting and activating must not release the pool's source lease.");
 
                 Assert.IsTrue(handle.TryReturn(
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic returnDiagnostic),
+                    out CoCoFlow.Core.CoCoDiagnostic returnDiagnostic),
                     returnDiagnostic.Message);
                 Assert.IsFalse(instance.activeSelf);
                 PoolEntrySnapshot retained = poolScope
@@ -680,7 +681,7 @@ namespace CoCoFlow.Runtime.Content.Tests.Addressables
                 Assert.AreEqual(1, retainedContent.Entries.Count);
                 Assert.AreEqual(1, retainedContent.Entries[0].LeaseCount);
 
-                CoCoFlow.Runtime.Core.CoCoDiagnostic closeDiagnostic =
+                CoCoFlow.Core.CoCoDiagnostic closeDiagnostic =
                     await poolScope.CloseAsync();
                 Assert.IsTrue(closeDiagnostic.IsNone, closeDiagnostic.Message);
                 Assert.AreEqual(PoolScopeState.Closed, poolScope.State);

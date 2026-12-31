@@ -1,0 +1,25 @@
+{
+    "name": "CoCoFlow.Runtime",
+    "rootNamespace": "CoCoFlow.Runtime",
+    "references": [
+        "CoCoFlow.Core",
+        "Unity.Cinemachine",
+        "Unity.InputSystem",
+        "Unity.Addressables",
+        "Unity.ResourceManager",
+        "Unity.Localization",
+        "Unity.TextMeshPro",
+        "UniTask",
+        "DOTween.Modules",
+        "UniTask.DOTween"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": true,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

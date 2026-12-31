@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Content
+// 调用方通过 ContentScope 请求资源，从成功结果中取得租约，使用完毕后释放租约。
+// 关闭作用域时一并处理未完成的请求和仍在使用的租约。
+namespace CoCoFlow.Content
 {
+    #region Public API
     public enum ContentAcquireStatus
     {
         None = 0,
@@ -306,4 +309,5 @@ namespace CoCoFlow.Runtime.Content
             if (disposeCancellation) lifetimeCancellation.Dispose();
         }
     }
+    #endregion
 }

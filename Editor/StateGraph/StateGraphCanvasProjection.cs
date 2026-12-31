@@ -1,8 +1,10 @@
 using System.Collections.Generic;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 
+// 画布按所选层和折叠集合计算可见节点，把隐藏端点映射到可见祖先，再按端点归并转换。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>Session-only visibility and edge grouping; never rewrites authored topology.</summary>
     internal sealed class StateGraphCanvasProjection
     {
@@ -118,4 +120,5 @@ namespace CoCoFlow.Editor.StateGraph
             return result;
         }
     }
+    #endregion
 }

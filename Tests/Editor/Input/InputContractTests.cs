@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Input;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;

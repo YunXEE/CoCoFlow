@@ -2,8 +2,7 @@
     "name": "CoCoFlow.Tests.StateGraphTransitiveDependencyAuthor",
     "rootNamespace": "CoCoFlow.Tests.StateGraphTransitiveDependencyAuthor",
     "references": [
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
+        "CoCoFlow.Core",
         "CoCoFlow.Tests.StateGraphTransitiveDependencyHelper"
     ],
     "includePlatforms": [],

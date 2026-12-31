@@ -1,0 +1,30 @@
+{
+  "version": "0.4.13",
+  "task": "P009",
+  "operation": "delete",
+  "api": [
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Active", "Host", "Active = 2 [value=2]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Consumed", "Host", "Consumed = 4 [value=4]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Despawning", "Host", "Despawning = 5 [value=5]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Destroyed", "Host", "Destroyed = 6 [value=6]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Disabled", "Host", "Disabled = 3 [value=3]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Spawning", "Host", "Spawning = 1 [value=1]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "F:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.Uninitialized", "Host", "Uninitialized = 0 [value=0]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "M:CoCoFlow.Runtime.StateGraph.EntityLifecycleState.#ctor", "Host", "public EntityLifecycleState()"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "M:CoCoFlow.Runtime.StateGraph.LifecycleContext.#ctor", "Host", "public LifecycleContext()"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "M:CoCoFlow.Runtime.StateGraph.LifecycleContext.CanTransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState)", "Host", "public System.Boolean CanTransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState nextState)"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "M:CoCoFlow.Runtime.StateGraph.LifecycleContext.TransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState)", "Host", "public void TransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState nextState)"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "M:CoCoFlow.Runtime.StateGraph.LifecycleContext.TryTransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState)", "Host", "public System.Boolean TryTransitionTo(CoCoFlow.Runtime.StateGraph.EntityLifecycleState nextState)"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "P:CoCoFlow.Runtime.StateGraph.LifecycleContext.IsAliveLike", "Host", "public System.Boolean IsAliveLike [get=Public, set=, init=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "P:CoCoFlow.Runtime.StateGraph.LifecycleContext.IsInteractableLike", "Host", "public System.Boolean IsInteractableLike [get=Public, set=, init=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "P:CoCoFlow.Runtime.StateGraph.LifecycleContext.IsPersistentLike", "Host", "public System.Boolean IsPersistentLike [get=Public, set=, init=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "P:CoCoFlow.Runtime.StateGraph.LifecycleContext.IsTerminal", "Host", "public System.Boolean IsTerminal [get=Public, set=, init=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "P:CoCoFlow.Runtime.StateGraph.LifecycleContext.State", "Host", "public CoCoFlow.Runtime.StateGraph.EntityLifecycleState State [get=Public, set=, init=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "T:CoCoFlow.Runtime.StateGraph.EntityLifecycleState", "Host", "CoCoFlow.Runtime.StateGraph.EntityLifecycleState [Public Enum; static=False, abstract=False, sealed=True, readonly=False, ref=False; base=System.Enum, enum=System.Int32, interfaces=]"],
+    ["StateGraph", "CoCoFlow.Runtime.StateGraph", "T:CoCoFlow.Runtime.StateGraph.LifecycleContext", "Host", "CoCoFlow.Runtime.StateGraph.LifecycleContext [Public Class; static=False, abstract=False, sealed=False, readonly=False, ref=False; base=System.Object, enum=, interfaces=]"]
+  ],
+  "owners": [
+    ["CoCoFlow.Runtime.StateGraph", "T:CoCoFlow.Runtime.StateGraph.EntityLifecycleState", "Host"],
+    ["CoCoFlow.Runtime.StateGraph", "T:CoCoFlow.Runtime.StateGraph.LifecycleContext", "Host"]
+  ]
+}

@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 编辑器窗口通过这里加载共享主题、构造卡片和诊断行，并把操作回调绑定到控件。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>徽章语义（D3）：语义状态不单靠颜色，组件同时携带可读文本。</summary>
@@ -27,7 +28,7 @@ namespace CoCoFlow.Editor.Core
         /// 应用共享主题：加载 USS（去重）并为根节点挂 ccflow-root。
         /// 幂等：重复调用不重复加载样式表。
         /// 失败处置（方案 §3.2）：USS 缺失时 Debug.LogError 记录一次并以裸控件继续，不 crash 不静默。
-        /// （零业务依赖：Common 不引用任何 Runtime 程序集，故用 UnityEngine.Debug 而非 CoCoLog。）
+        /// 此处由 CoCoFlow.Editor 直接调用 UnityEngine.Debug 报告主题加载错误。
         /// </summary>
         public static void ApplyTheme(VisualElement root)
         {
@@ -166,7 +167,7 @@ namespace CoCoFlow.Editor.Core
 
         /// <summary>
         /// 分级诊断行（ccflow-diagnostic-row）：徽章 + 消息 + 可选定位动作。
-        /// kind 使用 Common 自己的语义（Common 不依赖 Runtime severity；
+        /// kind 表示编辑器徽章的类别（运行时诊断级别由调用方转换，
         /// P03 侧 severity→kind 映射归 P03，见方案 §2.1）。
         /// BUG-044：徽章携带可读严重度文本（D3：不单靠颜色）；Locate 文案走双语层（D10）。
         /// </summary>

@@ -2,10 +2,10 @@
     "name": "CoCoFlow.Tests.Runtime.Input",
     "rootNamespace": "CoCoFlow.Tests.Runtime.Input",
     "references": [
-        "CoCoFlow.Runtime.Modules.Input",
+        "CoCoFlow.Runtime",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
-        "CoCoFlow.Runtime.Core"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
@@ -12,6 +12,7 @@ using UnityEngine.UIElements;
 // 详情面板按玩法字段类型绘制节点覆盖，文本框保留字符串原文，复位时移除指定覆盖。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>连接当前图资产、画布和详情，在编辑与撤销后刷新受影响的视图。</summary>
     internal sealed partial class StateGraphEditorWindow
     {
@@ -259,4 +260,5 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 }

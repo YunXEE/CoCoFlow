@@ -1,6 +1,6 @@
 # Module: Map Region Fidelity
 
-> **Maturity: Immature** · `0.4.0` implementation snapshot · Updated 2026-08-29
+> **Maturity: Immature** · `0.4.0` implementation snapshot · Updated 2026-12-30
 >
 > The current implementation is usable, but its public APIs, configuration, and
 > serialized structures are not compatibility-guaranteed and may change during
@@ -85,8 +85,9 @@ wrappers over mutable backing stores, Unity Objects, runtime authority, tasks,
 and delegates fail compilation. Compilation also validates the strict-superset
 ladder, dependency DAG, stable Region/Chunk/slot identity, required bindings,
 duplicate `ContentId` ownership, and canonical Scene locators. Compiled plans
-are immutable and cached by deterministic input identity; they retain no Unity
-Object or runtime Lease.
+are immutable and retain no Unity Object or runtime Lease. Each call to
+`RegionBindingCompiler.Compile` that succeeds creates a new plan. Compare
+deterministic node and plan fingerprints to detect changes across compilations.
 
 `RegionBinding` binds a compiled Profile to project content.
 `RegionChunkBinding` is its serialized Chunk schema.
@@ -253,12 +254,12 @@ final `BuildPlayerOptions.scenes`, including explicit scripted builds and Build
 Profiles. Addressables Scenes are resolved by their backend and do not need to
 appear in the Player scene list.
 
-The base Map assembly supplies Content, GameObject, Collider, Renderer,
+The default Map catalog supplies Content, GameObject, Collider, Renderer,
 Animator, Particle, and Behaviour participants. A project can register its own
 participant and mode implementations without receiving Content release
 authority.
 
-Addressables installation only supplies Content's optional loading backend.
+Addressables is required for installation. Map accesses it through Content.
 Map intentionally does not guess an address-to-Scene mapping. A project using
 Addressable Region bindings must provide an
 `IRegionAddressableSceneResolver` component on `MapHost` for Player/runtime
@@ -272,7 +273,7 @@ Scene asset path; otherwise the complete Binding compilation fails.
 `DefaultRegionCatalogProvider` contains only the seven base participants.
 Pool integration is opt-in: a project catalog provider explicitly calls
 `RegionBuiltInPoolCatalog.TryRegister(catalog, poolBinding, out diagnostic)`
-from `CoCoFlow.Runtime.Modules.Map.Pooling`, where `poolBinding` owns the
+from `CoCoFlow.Map`, where `poolBinding` owns the
 project-specific `PoolRuntime`, candidate-Scope, Profile lookup, and committed
 Scope publication seams.
 
@@ -287,37 +288,13 @@ Chunk Scene owner and remains valid without that edge.
 Map may force-close only a Scope it owns and only during terminal Host shutdown.
 It never force-stops a shared `PoolRuntime`.
 
-## Temporal boundary
+## Region demand during Actor rewind
 
-The decorator chain is:
-
-```text
-Map -> optional Pool -> project restore binding
-```
-
-Add `MapTemporalBinding` to the same StateGraph Host boundary, assign its
-`stateGraphHost` and `mapHost`, then make it the Host's Context Restore binding.
-If Pool projection is used, assign `PoolTemporalBinding` as Map's
-downstream; otherwise assign the project restore component directly. Pool's
-downstream remains the project restore component.
-
-Map captures committed effective capability and Coverage for retention and
-availability barriers. It does not encode, restore, or replay Map state or Tier
-identity. One internal barrier spans Preview, Confirm, and Cancel; Correction
-holds the same barrier from Prepare through Finish. Entry rejects an active
-real transition, fault, blocked cleanup, or an already pending flush.
-
-While the barrier is held, demand Create, Update, and Dispose still update
-logical demand, revision, and final resolution, but only mark Regions dirty.
-They cannot load Content, prepare Pooling, or Prepare/Commit participants, and
-Retry is rejected without side effects. When the callback stack has returned,
-`MapHost.LateUpdate` deterministically dispatches only the final resolution
-for each dirty Region and coalesces dependency recomputation. Branch-truncation
-retention decreases therefore cannot invalidate the active restore chain.
-
-The StateGraph Host inspects the internal decorator reference chain before
-startup and rejects direct or indirect cycles such as `Map -> Pool -> Map`
-without adding a Map-to-Pool product dependency.
+Map resolves demand changes as they arrive, including while a StateGraph Host
+previews or restores an Actor. A historical frame holds no Region demand lease.
+Keep a live lease for each Chunk the project needs to remain available.
+Once the last demand and dependency release a Chunk, normal cleanup can unload
+its Scene.
 
 ## Host composition and shutdown
 
@@ -363,7 +340,7 @@ exposing mutable runtime ownership. It combines logical demand and revision
 state with desired/committed Tier and effective capabilities per Region and
 Chunk, participant phase and ownership role (`reused`, `candidate`, `retiring`,
 blocked, or fault-retained), dependency blockers, Content ID and Scope/Lease
-sequences, Temporal retention/dirty-flush state, degradation and faults, and
+sequences, degradation and faults, and
 old-plus-candidate peak ownership. The snapshot never exposes a raw
 `ContentScope`, `ContentLease`, candidate object, or Pool handle.
 

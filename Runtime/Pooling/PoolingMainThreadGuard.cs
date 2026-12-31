@@ -2,8 +2,10 @@ using System;
 using System.Threading;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+// Unity 初始化时记录主线程编号，供池运行时和作用域在操作实例前检查。
+namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     internal static class PoolingMainThreadGuard
     {
         private static int mainThreadId;
@@ -34,4 +36,5 @@ namespace CoCoFlow.Runtime.Pooling
             }
         }
     }
+    #endregion
 }

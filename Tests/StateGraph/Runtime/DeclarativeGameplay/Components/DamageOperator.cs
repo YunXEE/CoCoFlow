@@ -1,5 +1,5 @@
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 namespace CoCoFlow.Tests.GameplayBinding

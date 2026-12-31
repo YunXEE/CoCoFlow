@@ -2,9 +2,9 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -208,8 +208,6 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                     fixture.Scope.CaptureSnapshot().Entries.Single();
                 Assert.That(active.ActiveCount, Is.EqualTo(1));
                 Assert.That(active.InactiveCount, Is.Zero);
-                Assert.That(active.TemporalRetainedCount, Is.Zero);
-                Assert.That(active.QuarantineCount, Is.Zero);
                 Assert.That(active.PendingDestroyCount, Is.Zero);
 
                 Assert.That(
@@ -434,6 +432,10 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                         out CoCoDiagnostic invalidated),
                     Is.False);
                 Assert.That(invalidated.IsNone, Is.False);
+                Assert.That(handle.TryReturn(out _), Is.False);
+                Assert.That(
+                    instance.GetComponent<PoolLifecycleProbe>().LastReturnContext.Generation,
+                    Is.EqualTo(handle.Generation));
                 Assert.That(
                     PoolLifecycleProbe.Events.Count(
                         value =>
@@ -519,8 +521,6 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                     fixture.Scope.CaptureSnapshot().Entries.Single();
                 Assert.That(idle.ActiveCount, Is.Zero);
                 Assert.That(idle.InactiveCount, Is.EqualTo(1));
-                Assert.That(idle.TemporalRetainedCount, Is.Zero);
-                Assert.That(idle.QuarantineCount, Is.Zero);
                 PoolLifecycleProbe.ResetEvents();
 
                 UniTask<CoCoDiagnostic> shuttingDown =
@@ -617,8 +617,6 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                     fixture.Scope.CaptureSnapshot().Entries.Single();
                 Assert.That(pendingDestroy.ActiveCount, Is.Zero);
                 Assert.That(pendingDestroy.InactiveCount, Is.Zero);
-                Assert.That(pendingDestroy.TemporalRetainedCount, Is.Zero);
-                Assert.That(pendingDestroy.QuarantineCount, Is.Zero);
                 Assert.That(pendingDestroy.PendingDestroyCount, Is.EqualTo(1));
 
                 UniTask<CoCoDiagnostic> shuttingDown =

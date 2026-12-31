@@ -1,11 +1,11 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Unity.Collections.LowLevel.Unsafe;
 
 // 标准 Provider 按带配置与记忆标记的字段选择冻结器、记忆复制方式和项目工厂。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     /// <summary>扫描项目状态与依赖，向图编译器提供目录并向 Host 提供实例工厂。</summary>
     internal static class StateFieldBindings

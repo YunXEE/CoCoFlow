@@ -1,10 +1,12 @@
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Content;
+using CoCoFlow.Pooling;
 using UnityEditor;
 using UnityEngine;
 
+// Inspector 通过绘制器编辑池标识、预制体来源和容量设置，并显示配置校验结果。
 namespace CoCoFlow.Editor.Pooling
 {
+    #region Internal Logic
     [CustomPropertyDrawer(typeof(PoolId))]
     internal sealed class PoolIdDrawer : PropertyDrawer
     {
@@ -225,4 +227,5 @@ namespace CoCoFlow.Editor.Pooling
             return false;
         }
     }
+    #endregion
 }

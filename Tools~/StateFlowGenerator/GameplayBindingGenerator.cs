@@ -29,7 +29,7 @@ namespace CoCoFlow.Generators
                 var intent = type.Interfaces.FirstOrDefault(i => i.Interfaces.Contains(input, SymbolEqualityComparer.Default));
                 var operations = type.Interfaces.Where(i => i.AllInterfaces.Contains(output, SymbolEqualityComparer.Default)).ToArray();
                 if (intent == null && operations.Length == 0) continue;
-                var code = new StringBuilder("using CoCoFlow.Runtime.StateGraph;\nusing CoCoFlow.Runtime.Core;\n");
+                var code = new StringBuilder("using CoCoFlow.StateGraph;\nusing CoCoFlow.Core;\n");
                 bool scoped = !type.ContainingNamespace.IsGlobalNamespace;
                 if (scoped) code.AppendLine($"namespace {type.ContainingNamespace} {{");
                 code.AppendLine($"partial class @{type.Name} : " + (intent == null ? "IOperator" : $"IIntentFrameSource<{Name(intent)}>") + " {");
@@ -41,7 +41,7 @@ namespace CoCoFlow.Generators
         #endregion
 
         #region Internal Logic
-        private const string SG = "CoCoFlow.Runtime.StateGraph.";
+        private const string SG = "CoCoFlow.StateGraph.";
         private static string Name(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
         private sealed class Components : ISyntaxReceiver
@@ -81,11 +81,12 @@ namespace CoCoFlow.Generators
 
         private static string RequireArguments(INamedTypeSymbol operation)
         {
-            const string camera = "CoCoFlow.Runtime.Camera.Contracts";
-            const string locomotion = "CoCoFlow.Runtime.Locomotion.Contracts";
-            if (operation.ContainingAssembly.Name == camera && Name(operation) == "global::" + camera + ".CameraOperation")
+            if (operation.ContainingAssembly.Name != "CoCoFlow.Core") return "";
+            const string camera = "CoCoFlow.Camera";
+            const string locomotion = "CoCoFlow.Locomotion";
+            if (Name(operation) == "global::" + camera + ".CameraOperation")
                 return $"global::{camera}.CamContractIds.OperationId, global::{camera}.CamContractIds.Fingerprint";
-            if (operation.ContainingAssembly.Name == locomotion && Name(operation) == "global::" + locomotion + ".ILocomotionOperation")
+            if (Name(operation) == "global::" + locomotion + ".ILocomotionOperation")
                 return $"global::{locomotion}.LocoContractIds.OperationId, global::{locomotion}.LocoContractIds.OperationSemanticFingerprint";
             return "";
         }

@@ -1,11 +1,12 @@
 using System;
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 图资产检查器展示结构和要件，调用编译器分析资产并提供打开图编辑器的入口。
 namespace CoCoFlow.Editor.StateGraph
 {
     /// <summary>

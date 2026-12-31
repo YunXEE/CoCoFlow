@@ -1,6 +1,6 @@
-using CoCoFlow.Runtime.Input.Contracts;
-using CoCoFlow.Runtime.Locomotion.Contracts;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Input;
+using CoCoFlow.Locomotion;
+using CoCoFlow.StateGraph;
 
 namespace CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures
 {

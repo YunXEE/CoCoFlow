@@ -1,11 +1,10 @@
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Camera.Contracts;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine;
 
 // CameraOperator 把 State 本步启用的机位请求交给 CameraDirector，再将相机快照写入候选 Context。
 // 即使本步没有启用请求，也要记录场景中的变化。存档取最近提交的快照，读档时交回 CameraDirector 恢复。
-namespace CoCoFlow.Runtime.Camera
+namespace CoCoFlow.Camera
 {
     [DisallowMultipleComponent]
     [AddComponentMenu("CoCoFlow/Camera/Camera Operator")]

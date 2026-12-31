@@ -1,11 +1,13 @@
 using System;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using UnityEditor;
 using UnityEngine;
 
+// 对象池监视窗口通过此视图查看作用域、实例数和诊断，并可请求清理空闲实例。
 namespace CoCoFlow.Editor.Pooling
 {
+    #region Internal Logic
     /// <summary>
     /// Read-only projection of one immutable PoolRuntimeSnapshot plus an explicit
     /// manual idle-clear command.
@@ -156,8 +158,6 @@ namespace CoCoFlow.Editor.Pooling
                     "Instances",
                     "active " + entry.ActiveCount +
                     "    idle " + entry.InactiveCount +
-                    "    temporal retained " + entry.TemporalRetainedCount +
-                    "    quarantine " + entry.QuarantineCount +
                     "    destroy pending " + entry.PendingDestroyCount);
                 EditorGUILayout.LabelField(
                     "Retention",
@@ -188,7 +188,7 @@ namespace CoCoFlow.Editor.Pooling
                 "Clear inactive pooled instances?",
                 "Destroy " + entry.InactiveCount + " inactive instance(s) from Pool '" +
                 entry.PoolId.Value + "' in Scope " + scope.ScopeSequence +
-                ". Active and Temporal-retained instances are not touched. " +
+                ". Active instances are not touched. " +
                 "The pool remains Ready and does not auto-prewarm.",
                 "Clear Inactive",
                 "Cancel");
@@ -271,8 +271,7 @@ namespace CoCoFlow.Editor.Pooling
                     "State",
                     record.InstanceState +
                     "    active " + record.ActiveCount +
-                    "    idle " + record.InactiveCount +
-                    "    quarantine " + record.QuarantineCount);
+                    "    idle " + record.InactiveCount);
 
                 if (expandedDiagnosticSequence != record.Sequence)
                 {
@@ -324,4 +323,5 @@ namespace CoCoFlow.Editor.Pooling
         private static string EmptyAsPlaceholder(string value) =>
             string.IsNullOrEmpty(value) ? "<none>" : value;
     }
+    #endregion
 }

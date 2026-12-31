@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Editor.StateGraph;
 using CoCoFlow.Tests.StateGraphTransitiveDependencyAuthor;
 using NUnit.Framework;

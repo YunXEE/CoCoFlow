@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Pooling
+// 对象池记录实例和作用域事件，运行时把条目计数、状态及诊断复制给监视器。
+namespace CoCoFlow.Pooling
 {
+    #region Public API
     public enum PoolDiagnosticEventKind
     {
         ScopeCreated = 0,
@@ -25,10 +27,7 @@ namespace CoCoFlow.Runtime.Pooling
         InactiveCleared = 15,
         ScopeClosing = 16,
         ScopeClosed = 17,
-        ForcedShutdown = 18,
-        TemporalAdopted = 19,
-        TemporalStateChanged = 20,
-        TemporalReleased = 21
+        ForcedShutdown = 18
     }
 
     public readonly struct PoolEntrySnapshot
@@ -41,8 +40,6 @@ namespace CoCoFlow.Runtime.Pooling
             int maxRetained,
             int activeCount,
             int inactiveCount,
-            int temporalRetainedCount,
-            int quarantineCount,
             int pendingDestroyCount,
             long createdCount,
             long destroyedCount,
@@ -61,8 +58,6 @@ namespace CoCoFlow.Runtime.Pooling
             MaxRetained = maxRetained;
             ActiveCount = activeCount;
             InactiveCount = inactiveCount;
-            TemporalRetainedCount = temporalRetainedCount;
-            QuarantineCount = quarantineCount;
             PendingDestroyCount = pendingDestroyCount;
             CreatedCount = createdCount;
             DestroyedCount = destroyedCount;
@@ -82,8 +77,6 @@ namespace CoCoFlow.Runtime.Pooling
         public int MaxRetained { get; }
         public int ActiveCount { get; }
         public int InactiveCount { get; }
-        public int TemporalRetainedCount { get; }
-        public int QuarantineCount { get; }
         public int PendingDestroyCount { get; }
         public long CreatedCount { get; }
         public long DestroyedCount { get; }
@@ -133,7 +126,6 @@ namespace CoCoFlow.Runtime.Pooling
             PooledInstanceState instanceState,
             int activeCount,
             int inactiveCount,
-            int quarantineCount,
             CoCoDiagnostic diagnostic,
             string allocationStack,
             string releaseStack)
@@ -149,7 +141,6 @@ namespace CoCoFlow.Runtime.Pooling
             InstanceState = instanceState;
             ActiveCount = activeCount;
             InactiveCount = inactiveCount;
-            QuarantineCount = quarantineCount;
             Diagnostic = diagnostic;
             AllocationStack = allocationStack ?? string.Empty;
             ReleaseStack = releaseStack ?? string.Empty;
@@ -166,7 +157,6 @@ namespace CoCoFlow.Runtime.Pooling
         public PooledInstanceState InstanceState { get; }
         public int ActiveCount { get; }
         public int InactiveCount { get; }
-        public int QuarantineCount { get; }
         public CoCoDiagnostic Diagnostic { get; }
         public string AllocationStack { get; }
         public string ReleaseStack { get; }
@@ -192,7 +182,9 @@ namespace CoCoFlow.Runtime.Pooling
         public IReadOnlyList<PoolScopeSnapshot> Scopes { get; }
         public IReadOnlyList<PoolDiagnosticRecord> Diagnostics { get; }
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class PoolDiagnosticLedger
     {
         private readonly PoolDiagnosticRecord[] records;
@@ -215,7 +207,6 @@ namespace CoCoFlow.Runtime.Pooling
             PooledInstanceState instanceState,
             int activeCount,
             int inactiveCount,
-            int quarantineCount,
             CoCoDiagnostic diagnostic,
             string allocationStack = null,
             string releaseStack = null)
@@ -243,7 +234,6 @@ namespace CoCoFlow.Runtime.Pooling
                 instanceState,
                 activeCount,
                 inactiveCount,
-                quarantineCount,
                 diagnostic,
                 allocationStack,
                 releaseStack);
@@ -260,4 +250,5 @@ namespace CoCoFlow.Runtime.Pooling
             return snapshot;
         }
     }
+    #endregion
 }

@@ -2,15 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
+// 调试窗口跟踪目标宿主，展示已提交的活动路径和历史帧，并在场景视图中标记宿主位置。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>
     /// Serializable identity for a scene Host. The live component instance is
     /// intentionally not retained across Play Mode scene reloads.
@@ -1369,4 +1371,5 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 }

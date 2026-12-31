@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CoCoFlow.Editor.StateGraph;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;

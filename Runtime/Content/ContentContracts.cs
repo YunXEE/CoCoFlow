@@ -1,8 +1,10 @@
 using System;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Content
+// 调用方用 ContentReference 描述资源种类和来源，运行时用内容、所有者与后端标识区分请求。
+namespace CoCoFlow.Content
 {
+    #region Public API
     public enum ContentKind
     {
         Asset = 0,
@@ -271,4 +273,5 @@ namespace CoCoFlow.Runtime.Content
         public static bool operator ==(ContentReference left, ContentReference right) => left.Equals(right);
         public static bool operator !=(ContentReference left, ContentReference right) => !left.Equals(right);
     }
+    #endregion
 }

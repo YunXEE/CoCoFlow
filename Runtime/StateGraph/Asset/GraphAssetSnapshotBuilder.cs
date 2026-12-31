@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
 // Host 和编辑器调用快照构建器，将 Unity 图、节点和冻结后的配置转换为纯编译输入。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
     #region Internal Logic
     /// <summary>保存资产编译时使用的纯图输入、内容身份与构建诊断。</summary>

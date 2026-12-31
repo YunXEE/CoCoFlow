@@ -32,7 +32,7 @@ objects are ordinary C# objects, not components or extra Inspector assets.
 
 ### Migrating a 0.4.10 scene
 
-The Unity component is `CoCoFlow.Runtime.StateGraph.StateGraphHost`. Its script
+The Unity component is `CoCoFlow.StateGraph.StateGraphHost`. Its script
 and the `StateGraphAsset` script retain their original Unity GUIDs. The
 0.4.12 contracts remove old type and field aliases. Recompile, check Logic
 identities and source order, and rebind `actorContextBinding` as `hostContextBinding`.
@@ -63,8 +63,14 @@ project slot before replacing a catalog on which saved games depend.
 Project code derived from `EntityContext`, or declaring an `EntityIdentity`
 field, requires a source migration. Inspect serialized references to these
 types before resaving project assets. `PersistenceContext` owns its stable
-entity ID and prefab key. `LifecycleContext` retains its seven lifecycle values
-and transition rules.
+entity ID and prefab key.
+
+Version 0.4.13 removes `LifecycleContext` and `EntityLifecycleState` without
+aliases. Before resaving scenes, prefabs or other assets, find project scripts
+that serialize either type. Move the values and transition rules you still need
+into project-owned types, then rebuild precompiled dependencies.
+`RuntimeLifecycleState` describes only a graph instance, so do not map values by
+number: 2 meant `Active` for an entity and means `Suspended` for a graph.
 
 ### Standard binding startup
 
@@ -239,8 +245,8 @@ The example assumes a registered project `LifeIntent` with `IsDead`, an ordinary
 The Host explicitly binds that Intent source and the Locomotion Operator.
 
 ```csharp
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Locomotion.Contracts;
+using CoCoFlow.StateGraph;
+using CoCoFlow.Locomotion;
 
 [State("PlayerLifeAny")]
 public sealed class PlayerLifeAnyLogic : AnyStateLogic
@@ -538,8 +544,12 @@ does not change committed snapshot authority and its Trace cannot contain
 Context commit, final sequence, or publication entries.
 
 World-correction state does not itself reject debugger capture. At an otherwise
-idle committed boundary, the Host may copy its last committed Graph, Context,
-and Claims together with the current Fault, correction latch, and diagnostic.
+idle committed boundary, the Host copies the graph and instance IDs, schema
+version, content and catalog fingerprints, timeline and clock values, and
+the committed Context header, revision and origin. Each Layer contributes its
+active path with local time and action progress, plus the winning Transition ID.
+The snapshot also records the current lifecycle, Fault, correction flag and
+last diagnostic. It contains no Claims list.
 Capture does not invoke Actor/Graph bindings, advance Clock or Tick, append
 Trace, apply correction, clear Fault, or expose the failed candidate. Starting,
 advancing, Temporal operations, committed-event publication, active Preview,

@@ -1,4 +1,4 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 using NUnit.Framework;
 
 // 检查输入名称、采样顺序和重复动作的查找结果。

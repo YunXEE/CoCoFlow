@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 
+// 导入图资产时检查资产身份，对副本重建拓扑 ID，并安排保存需要更新的资产。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal sealed class StateGraphAssetIdentityPostprocessor : AssetPostprocessor
     {
         private static readonly HashSet<string> PendingSavePaths =
@@ -89,4 +91,5 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 }

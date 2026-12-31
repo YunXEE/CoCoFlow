@@ -1,8 +1,9 @@
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEngine.UIElements;
 
+// 图编辑器在这里把要件与编译诊断绘制成反馈列表，用户点击后可定位到相关元素。
 namespace CoCoFlow.Editor.StateGraph
 {
     internal sealed partial class StateGraphEditorWindow

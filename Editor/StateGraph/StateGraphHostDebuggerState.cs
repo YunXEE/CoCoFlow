@@ -2,14 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Persistence;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
+using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 调试窗口在这里刷新快照、匹配存档帧并生成显示行，刷新失败时区分保留数据与当前数据。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal enum DebuggerSnapshotFreshness
     {
         None = 0,
@@ -561,4 +563,5 @@ namespace CoCoFlow.Editor.StateGraph
 #endif
         }
     }
+    #endregion
 }

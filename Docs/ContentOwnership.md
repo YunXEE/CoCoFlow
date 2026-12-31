@@ -1,6 +1,6 @@
 # Content Acquisition and Ownership
 
-> Documentation baseline: `0.4.0` · Updated 2026-08-29
+> Documentation baseline: `0.4.0` · Updated 2026-12-30
 
 Content provides one Unity-facing acquisition and ownership boundary for content whose
 runtime lifetime must be explicit. It does not require every serialized Unity
@@ -55,11 +55,9 @@ The Direct backend is always registered by the Host:
   handle correlation API, so exact ownership is only guaranteed when Content is
   the sole authority for that path during its serialized load.
 
-The Addressables backend is an optional conditional assembly. It keeps raw
+The Addressables backend compiles alongside Direct. It keeps raw
 Addressables handles private and presents the same request/result/lease model as
-Direct. The package manifest does not force Addressables into Direct-only
-projects; the CoCoFlow Utility panel provides an explicit optional installation
-action.
+Direct. All projects install Addressables through the package manifest.
 The supported package range is `[2.9.1,3.0.0)`.
 
 ## Concurrency and failure
@@ -113,10 +111,10 @@ normally available in Editor/Development builds and disabled in Release builds.
   stable committed participant node for transient instances inside the Region,
   but that Scope cannot retain, release, or substitute the Scene lease.
 - One prepared Pool Entry owns exactly one Prefab Source `ContentLease` until
-  its idle, rented, pending-destroy, and Temporal-retained physical instances
-  are terminal. Pooling owns those instances and their generation-safe
-  `PooledHandle` values; it does not alter Content's backend release rules.
-- Direct and optional Addressables Prefab Sources enter Pooling through the
+  all idle, rented, and pending-destroy instances are terminal. Pooling owns
+  the instances and issues generation-safe `PooledHandle` values. Content
+  controls backend release.
+- Direct and Addressables Prefab Sources enter Pooling through the
   same Content request. Pooling never owns a raw Addressables handle.
 - A Pool runtime registers an internal shutdown dependency with its
   `ContentRuntime`. Content shutdown begins and awaits Pool's physical-instance
@@ -140,6 +138,6 @@ Content leases, Unity Objects, backend locators, and handles never enter
 StateFlow Frames, Temporal history, or Persistence documents.
 
 See [Object Pooling and Instance Ownership](ObjectPooling.md) for the instance
-ownership, reset, capacity, Scope-close, and Temporal-retention contracts. See
+ownership, reset, capacity, and Scope-close contracts. See
 [Map Region Fidelity](Module-Map.md) for Region/Chunk demand, cold-start Scene,
 and transactional participant ownership.

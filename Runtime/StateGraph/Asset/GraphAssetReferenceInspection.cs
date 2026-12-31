@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 
-namespace CoCoFlow.Runtime.StateGraph
+// 图资产编译时通过检查入口取得托管引用问题的位置，具体检查由编辑器安装。
+namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存一次托管引用检查的指纹、位置与诊断。</summary>
     internal sealed class GraphAssetReferenceInspection
     {
@@ -76,4 +78,5 @@ namespace CoCoFlow.Runtime.StateGraph
             return inspector?.Invoke(asset) ?? GraphAssetReferenceInspection.Empty;
         }
     }
+    #endregion
 }

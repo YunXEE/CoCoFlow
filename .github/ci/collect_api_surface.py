@@ -9,38 +9,41 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import api_overloads
+import check_stateflow_api
+
 HERE = Path(__file__).resolve().parent
-MODULES = {
-    "Camera": ("CoCoFlow.Runtime.Camera.Contracts", "CoCoFlow.Runtime.Camera"),
-    "Core": ("CoCoFlow.Runtime.Core", "CoCoFlow.Editor.Core"),
-    "StateGraph": (
-        "CoCoFlow.Runtime.StateGraph.Contracts", "CoCoFlow.Runtime.StateGraph",
-        "CoCoFlow.Editor.StateGraph", "CoCoFlow.Editor.PlayerMetadata",
-    ),
-}
+MODULES = {"Shared": ("CoCoFlow.Core", "CoCoFlow.Runtime", "CoCoFlow.Editor")}
 
 
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=HERE, text=True).strip()
 
 
+def match_response(host, name):
+    product = host / "Library/ScriptAssemblies" / (name + ".dll")
+    payload = product.read_bytes()
+    matches = [
+        path for path in (host / "Library/Bee/artifacts").glob(f"*.dag/{name}.rsp")
+        if path.with_suffix(".dll").is_file() and path.with_suffix(".dll").read_bytes() == payload
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"{name}: expected one Bee response matching the final Editor DLL, found {len(matches)}")
+    return matches[0]
+
+
 def collect(host, scripting, package, output, reader):
     output.mkdir(parents=True)
+    sources = api_overloads.inventory(package)
+    responses = {name: match_response(host, name) for name in sources}
     apis = {}
     compiler, = scripting.rglob("DotNetSdkRoslyn/csc.dll")
     runtime = compiler.parent.parent / "NetCoreRuntime"
     unity_dotnet = runtime / ("dotnet.exe" if (runtime / "dotnet.exe").exists() else "dotnet")
     for module, assemblies in MODULES.items():
         for name in assemblies:
+            original_rsp = responses[name]
             product = host / "Library/ScriptAssemblies" / (name + ".dll")
-            payload = product.read_bytes()
-            matches = [
-                path for path in (host / "Library/Bee/artifacts").glob(f"*.dag/{name}.rsp")
-                if path.with_suffix(".dll").is_file() and path.with_suffix(".dll").read_bytes() == payload
-            ]
-            if len(matches) != 1:
-                raise ValueError(f"{name}: expected one Bee response matching the final Editor DLL, found {len(matches)}")
-            original_rsp, = matches
             extra_rsp = original_rsp.with_suffix(".rsp2")
             with tempfile.TemporaryDirectory(prefix="cocoflow-api-replay-") as scratch:
                 scratch = Path(scratch)
@@ -73,6 +76,8 @@ def collect(host, scripting, package, output, reader):
         "sha": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
         "unity": version, "assemblies": apis,
     }
+    check_stateflow_api.collect(host, package, [unity_dotnet, 'exec', compiler], responses, output, provenance)
+    api_overloads.run(reader, host, package, responses, provenance, output)
     (output / "inputs.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
 
 

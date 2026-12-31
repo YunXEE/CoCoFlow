@@ -2,12 +2,8 @@
     "name": "CoCoFlow.Tests.Editor.StateGraph",
     "rootNamespace": "CoCoFlow.Tests.StateGraph",
     "references": [
-        "CoCoFlow.Editor.Core",
-        "CoCoFlow.Editor.StateGraph",
-        "CoCoFlow.Editor.PlayerMetadata",
-        "CoCoFlow.Runtime.Core",
-        "CoCoFlow.Runtime.StateGraph.Contracts",
-        "CoCoFlow.Runtime.StateGraph",
+        "CoCoFlow.Editor",
+        "CoCoFlow.Runtime",
         "CoCoFlow.Tests.StateGraphAuthoringDependencyFixtures",
         "CoCoFlow.Tests.StateGraphAuthoringFixtures",
         "CoCoFlow.Tests.StateGraphLegacyCoreDependencyFixtures",
@@ -15,7 +11,7 @@
         "CoCoFlow.Tests.StateGraphPlayerMetadataValues",
         "CoCoFlow.Tests.StateGraphTransitiveDependencyAuthor",
         "CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures",
-        "CoCoFlow.Runtime.Input.Contracts"
+        "CoCoFlow.Core"
     ],
     "includePlatforms": [
         "Editor"

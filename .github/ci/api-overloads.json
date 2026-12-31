@@ -1,0 +1,10 @@
+{
+  "id": "Microsoft.CodeAnalysis.PublicApiAnalyzers",
+  "version": "3.3.4",
+  "source": "https://api.nuget.org/v3-flatcontainer/microsoft.codeanalysis.publicapianalyzers/3.3.4/microsoft.codeanalysis.publicapianalyzers.3.3.4.nupkg",
+  "packageSha256": "5a61b7ae142ccabf2e47ad89e0c75f27d6fd2f1eda12ee802fd9cd4acd157611",
+  "path": "analyzers/dotnet/Microsoft.CodeAnalysis.PublicApiAnalyzers.dll",
+  "dllSha256": "59201c0ddb65181f8f769222f2b49dcc9709a40c8a9e3c321ad0f8421fd09eaa",
+  "analyzer": "Microsoft.CodeAnalysis.PublicApiAnalyzers.DeclarePublicApiAnalyzer",
+  "rules": {"RS0026": "Warning", "RS0027": "Warning"}
+}

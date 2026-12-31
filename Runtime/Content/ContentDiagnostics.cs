@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Content
+// ContentRuntime 记录条目状态和加载、释放事件，监视器通过快照读取这些记录。
+namespace CoCoFlow.Content
 {
+    #region Public API
     public enum ContentEntryState
     {
         Loading = 0,
@@ -129,7 +131,9 @@ namespace CoCoFlow.Runtime.Content
         public IReadOnlyList<ContentEntrySnapshot> Entries { get; }
         public IReadOnlyList<ContentDiagnosticRecord> Diagnostics { get; }
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class ContentDiagnosticLedger
     {
         private readonly ContentDiagnosticRecord[] records;
@@ -195,4 +199,5 @@ namespace CoCoFlow.Runtime.Content
             return snapshot;
         }
     }
+    #endregion
 }

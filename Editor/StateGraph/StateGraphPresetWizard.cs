@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
 using CoCoFlow.Editor.Core;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 向导按所选状态描述符组装预设图，先校验配置和拓扑，再创建供编辑器打开的资产。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal sealed class StateGraphPresetWizard : EditorWindow
     {
         private enum PresetKind
@@ -649,4 +651,5 @@ namespace CoCoFlow.Editor.StateGraph
             internal TransitionWindow Window { get; }
         }
     }
+    #endregion
 }

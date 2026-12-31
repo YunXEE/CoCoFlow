@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -291,6 +291,7 @@ namespace CoCoFlow.Tests.Runtime.Core
 
             foreach (string retiredTypeName in retiredTypeNames)
             {
+                Assert.IsNull(coreAssembly.GetType($"CoCoFlow.Core.{retiredTypeName}"), retiredTypeName);
                 Assert.IsNull(
                     coreAssembly.GetType($"CoCoFlow.Runtime.Core.{retiredTypeName}"),
                     retiredTypeName);

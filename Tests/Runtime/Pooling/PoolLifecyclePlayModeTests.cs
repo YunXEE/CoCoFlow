@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Linq;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -109,6 +109,7 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                     .Min(item => item.index);
                 Assert.That(lastRentIndex, Is.LessThan(firstEnableIndex));
 
+                instance.transform.localPosition = Vector3.one;
                 uint rentalGeneration = handle.Generation;
                 Assert.That(
                     handle.TryReturn(out CoCoDiagnostic returned),
@@ -140,6 +141,36 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                 Assert.That(snapshot.InactiveCount, Is.EqualTo(1));
                 Assert.That(snapshot.RentCount, Is.EqualTo(1));
                 Assert.That(snapshot.IdleHitCount, Is.EqualTo(1));
+
+                PoolLifecycleProbe.ResetEvents();
+                Assert.IsTrue(fixture.Scope.TryRent(
+                    fixture.Profile.Id, out PooledHandle next, out rent), rent.Message);
+                Assert.IsTrue(next.TryGetInstance(out GameObject reused, out resolve), resolve.Message);
+                Assert.AreSame(instance, reused);
+                Assert.AreNotEqual(rentalGeneration, next.Generation);
+                Assert.AreSame(fixture.Scope.RetentionRoot, reused.transform.parent);
+                Assert.AreEqual(fixture.Prefab.transform.localPosition, reused.transform.localPosition);
+                Assert.IsFalse(handle.TryReturn(out _));
+                reused.transform.SetParent(fixture.OwnerRoot.transform, false);
+                foreach (PoolLifecycleProbe probe in probes)
+                {
+                    probe.BoundValue = "rebound";
+                }
+
+                Assert.IsTrue(next.TryActivate(out activate), activate.Message);
+                Assert.IsTrue(next.TryReturn(out returned), returned.Message);
+                CollectionAssert.AreEqual(
+                    new[]
+                    {
+                        "rent:root-a:rebound:False",
+                        "rent:root-b:rebound:False",
+                        "rent:child:rebound:False",
+                        "return:child:ConsumerReturn:False",
+                        "return:root-b:ConsumerReturn:False",
+                        "return:root-a:ConsumerReturn:False"
+                    },
+                    PoolLifecycleProbe.Events.Where(value =>
+                        value.StartsWith("rent:") || value.StartsWith("return:")).ToArray());
             }
             finally
             {

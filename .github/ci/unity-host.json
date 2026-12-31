@@ -20,7 +20,6 @@
   },
   "defines": [
     "DOTWEEN",
-    "COCOFLOW_DOTWEEN_SUPPORT",
     "UNITASK_DOTWEEN_SUPPORT"
   ],
   "dotween": {

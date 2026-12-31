@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+// PoolHost 通过运行时分配池作用域、汇总快照，并在内容运行时关闭前收回资源。
+namespace CoCoFlow.Pooling
 {
+    #region Public API
     public sealed class PoolRuntime
     {
         private sealed class ContentShutdownParticipant :
@@ -200,7 +202,6 @@ namespace CoCoFlow.Runtime.Pooling
                 PooledInstanceState.Internal,
                 0,
                 0,
-                0,
                 CoCoDiagnostic.None);
             diagnostic = CoCoDiagnostic.None;
             return true;
@@ -314,7 +315,6 @@ namespace CoCoFlow.Runtime.Pooling
                 PooledInstanceState.Internal,
                 0,
                 0,
-                0,
                 PoolingErrors.ForcedShutdown());
             PoolScope[] liveScopes = CaptureScopes();
             foreach (PoolScope scope in liveScopes)
@@ -412,9 +412,7 @@ namespace CoCoFlow.Runtime.Pooling
                 PoolScopeSnapshot scopeSnapshot = scope.CaptureSnapshot();
                 foreach (PoolEntrySnapshot entry in scopeSnapshot.Entries)
                 {
-                    if (entry.ActiveCount != 0 ||
-                        entry.TemporalRetainedCount != 0 ||
-                        entry.QuarantineCount != 0)
+                    if (entry.ActiveCount != 0)
                     {
                         return true;
                     }
@@ -454,4 +452,5 @@ namespace CoCoFlow.Runtime.Pooling
             }
         }
     }
+    #endregion
 }

@@ -1,5 +1,5 @@
-using CoCoFlow.Runtime.Camera.Contracts;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Camera;
+using CoCoFlow.StateGraph;
 
 // 模拟外部玩法程序集读取相机位姿、写入机位请求和访问快照，验证这些操作只需引用纯契约。
 namespace CoCoFlow.CI

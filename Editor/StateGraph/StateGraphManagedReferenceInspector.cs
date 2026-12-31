@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine.Serialization;
 
 // 资产编辑器检查节点托管配置的实际引用，对丢失类型和不匹配的候选提供定位。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>识别图字段实际序列化的托管类型并为编辑器提供候选项。</summary>
     [InitializeOnLoad]
     internal static class StateGraphManagedReferenceInspector
@@ -332,4 +333,5 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 }

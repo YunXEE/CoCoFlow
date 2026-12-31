@@ -4,6 +4,12 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
+if (args is ["overloads", var request, var result])
+{
+    await ApiOverloads.Run(request, result);
+    return 0;
+}
+
 if (args.Length != 6)
 {
     Console.Error.WriteLine("Usage: ApiSurface host assembly original.dll replay.dll response.rsp output.json");
@@ -12,11 +18,8 @@ if (args.Length != 6)
 
 var host = Path.GetFullPath(args[0]);
 var assemblyName = args[1];
-var compiler = CSharpCommandLineParser.Default.Parse(
-    new[] { "/nostdlib", "@" + Path.GetFullPath(args[4]), "@" + Path.GetFullPath(args[4]) + "2" },
-    host, sdkDirectory: null);
-var references = compiler.MetadataReferences.Select(reference =>
-    MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, host), reference.Properties)).ToArray();
+var compiler = BeeCompiler.Parse(host, Path.GetFullPath(args[4]));
+var references = BeeCompiler.References(host, compiler);
 var options = compiler.CompilationOptions.WithMetadataImportOptions(MetadataImportOptions.All);
 var compiled = CSharpCompilation.Create("ApiSurfaceReader", references: references, options: options);
 var source = CSharpCompilation.Create(assemblyName,
@@ -136,18 +139,49 @@ Entry Describe(ISymbol symbol, string owner, string? path)
     {
         MethodKind: MethodKind.Ordinary or MethodKind.Constructor or MethodKind.UserDefinedOperator or MethodKind.Conversion
     } && declarations.ContainsKey(id);
-    var inherited = new SortedSet<string>(StringComparer.Ordinal);
-    if (needsDocs && symbol is IMethodSymbol own)
+    return new Entry(id, owner, signature, path, needsDocs, Entry.InheritedIds(symbol, needsDocs));
+}
+
+record Entry(string Id, string Owner, string Signature, string? Source, bool NeedsDocs, string Inherits)
+{
+    internal static string InheritedIds(ISymbol own, bool needsDocs)
     {
-        if (own.OverriddenMethod?.GetDocumentationCommentId() is string baseId)
+        static string? TargetId(ISymbol? target) => target?.OriginalDefinition.GetDocumentationCommentId();
+
+        if (own is INamedTypeSymbol type)
+        {
+            var parents = type.Interfaces.AsEnumerable();
+            if (type.TypeKind == TypeKind.Class && type.BaseType is { SpecialType: not SpecialType.System_Object } parent)
+                parents = parents.Prepend(parent);
+            return string.Join("\n", parents.Select(TargetId).Distinct().Order(StringComparer.Ordinal));
+        }
+        if (!needsDocs && own is not IPropertySymbol)
+            return "";
+
+        var inherited = new SortedSet<string>(StringComparer.Ordinal);
+        ISymbol? overridden = own switch
+        {
+            IMethodSymbol method => method.OverriddenMethod,
+            IPropertySymbol property => property.OverriddenProperty,
+            _ => null
+        };
+        if (TargetId(overridden) is string baseId)
             inherited.Add(baseId);
         foreach (var contract in own.ContainingType.AllInterfaces)
         foreach (var declaration in contract.GetMembers(own.Name))
             if (SymbolEqualityComparer.Default.Equals(own.ContainingType.FindImplementationForInterfaceMember(declaration), own) &&
-                declaration.GetDocumentationCommentId() is string interfaceId)
+                TargetId(declaration) is string interfaceId)
                 inherited.Add(interfaceId);
+        return string.Join("\n", inherited);
     }
-    return new Entry(id, owner, signature, path, needsDocs, string.Join("\n", inherited));
 }
 
-record Entry(string Id, string Owner, string Signature, string? Source, bool NeedsDocs, string Inherits);
+static class BeeCompiler
+{
+    public static CSharpCommandLineArguments Parse(string host, string response) =>
+        CSharpCommandLineParser.Default.Parse(["/nostdlib", "@" + response, "@" + response + "2"], host, null);
+
+    public static MetadataReference[] References(string host, CSharpCommandLineArguments compiler) =>
+        compiler.MetadataReferences.Select(reference =>
+            MetadataReference.CreateFromFile(Path.GetFullPath(reference.Reference, host), reference.Properties)).ToArray();
+}

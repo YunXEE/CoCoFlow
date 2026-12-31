@@ -2,8 +2,10 @@ using System.Threading;
 using UnityEngine;
 using System;
 
-namespace CoCoFlow.Runtime.StateGraph
+// 宿主和编辑器在主线程把图资产转换为快照，交给纯图编译器，并取得编译结果和资产诊断。
+namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>在主线程冻结图资产配置，按内容指纹复用编译结果。</summary>
     internal sealed class GraphAssetCompiler
     {
@@ -113,4 +115,5 @@ namespace CoCoFlow.Runtime.StateGraph
                 compilerResult);
         }
     }
+    #endregion
 }

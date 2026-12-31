@@ -2,8 +2,9 @@ using System;
 using UnityEngine;
 
 // 场景接线用组件身份与宿主类型检查归属，包括未激活的父物体和嵌套宿主。
-namespace CoCoFlow.Runtime.StateGraph
+namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>按最近的宿主组件界定一台 Host 管辖的层级。</summary>
     internal readonly struct HostComponentBoundary
     {
@@ -34,4 +35,5 @@ namespace CoCoFlow.Runtime.StateGraph
             return false;
         }
     }
+    #endregion
 }

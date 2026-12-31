@@ -1,33 +1,33 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEditor.Compilation;
 using UnityEngine;
 using UnityAssembly = UnityEditor.Compilation.Assembly;
 
+// 图分析与构建检查从目录记录的作者程序集出发，遍历依赖并报告违反纯代码边界的引用路径。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal static class StateGraphAuthoringDependencyClosureValidator
     {
         private static readonly string[] AllowedFrameworkAssemblies =
         {
-            "CoCoFlow.Runtime.Core",
-            "Unity.Mathematics",
-            "CoCoFlow.Runtime.StateGraph.Contracts"
+            "CoCoFlow.Core",
+            "Unity.Mathematics"
         };
 
         private static readonly string[] ForbiddenExactAssemblies =
         {
-            "CoCoFlow.Runtime.StateGraph"
+            "CoCoFlow.Runtime",
+            "CoCoFlow.Editor"
         };
 
         private static readonly string[] ForbiddenAssemblyPrefixes =
         {
-            "CoCoFlow.Editor",
-            "CoCoFlow.Runtime.Modules",
             "UnityEditor",
             "UnityEngine",
             "Unity."
@@ -447,4 +447,5 @@ namespace CoCoFlow.Editor.StateGraph
             public bool noEngineReferences;
         }
     }
+    #endregion
 }

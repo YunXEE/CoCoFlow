@@ -1,11 +1,13 @@
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
-namespace CoCoFlow.Runtime.Content
+// 场景组件通过 ContentHost 初始化内容后端、创建作用域，并在宿主销毁时关闭运行时。
+namespace CoCoFlow.Content
 {
+    #region Public API
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoContentHost")]
     public sealed class ContentHost : MonoBehaviour
@@ -107,4 +109,5 @@ namespace CoCoFlow.Runtime.Content
             if (diagnosticCapacity < 1) diagnosticCapacity = 1;
         }
     }
+    #endregion
 }

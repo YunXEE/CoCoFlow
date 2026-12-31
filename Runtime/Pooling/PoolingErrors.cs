@@ -1,7 +1,9 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Pooling
+// 池作用域和条目通过这里报告配置冲突、无效句柄、回调错误和关闭异常。
+namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     internal static class PoolingErrors
     {
         internal static CoCoDiagnostic InvalidId() =>
@@ -147,17 +149,8 @@ namespace CoCoFlow.Runtime.Pooling
                 CoCoDiagnosticCode.PoolForcedShutdown,
                 "The Pool Runtime required synchronous forced shutdown.");
 
-        internal static CoCoDiagnostic TemporalConflict(string reason) =>
-            Error(
-                CoCoDiagnosticCode.PoolTemporalConflict,
-                "Temporal Pool authority conflict. " + (reason ?? string.Empty));
-
-        internal static CoCoDiagnostic TemporalUnavailable(string reason) =>
-            Error(
-                CoCoDiagnosticCode.PoolTemporalEntityUnavailable,
-                "The temporal pooled instance is unavailable. " + (reason ?? string.Empty));
-
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Pooling, code, message);
     }
+    #endregion
 }

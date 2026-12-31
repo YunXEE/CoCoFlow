@@ -1,7 +1,9 @@
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 
-namespace CoCoFlow.Runtime.Content
+// 加载后端和运行时通过这里生成带错误码的内容诊断，随操作结果返回给请求方。
+namespace CoCoFlow.Content
 {
+    #region Internal Logic
     internal static class ContentErrors
     {
         internal static CoCoDiagnostic InvalidReference(string message) =>
@@ -62,4 +64,5 @@ namespace CoCoFlow.Runtime.Content
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Content, code, message);
     }
+    #endregion
 }

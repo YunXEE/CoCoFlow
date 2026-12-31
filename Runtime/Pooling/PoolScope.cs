@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+// 使用方在同一作用域内准备、预热和租借对象，作用域按池标识把操作交给对应条目。
+namespace CoCoFlow.Pooling
 {
+    #region Public API
     public sealed class PoolScope : IDisposable
     {
         private readonly PoolRuntime runtime;
@@ -378,54 +380,6 @@ namespace CoCoFlow.Runtime.Pooling
             TryCompleteClose();
         }
 
-        internal bool TryAdoptTemporal(
-            in PooledHandle handle,
-            out PoolTemporalToken token,
-            out CoCoDiagnostic diagnostic)
-        {
-            token = default;
-            if (!PoolingMainThreadGuard.IsMainThread)
-            {
-                diagnostic = PoolingErrors.MainThreadRequired();
-                return false;
-            }
-
-            if (State != PoolScopeState.Open ||
-                !ReferenceEquals(handle.Scope, this) ||
-                !entries.TryGetValue(handle.PoolId, out PoolEntry entry))
-            {
-                diagnostic = PoolingErrors.TemporalConflict(
-                    "The handle does not belong to an open Pool Scope.");
-                return false;
-            }
-
-            return entry.TryAdoptTemporal(handle, out token, out diagnostic);
-        }
-
-        internal bool TryGetTemporalEntry(
-            in PoolTemporalToken token,
-            out PoolEntry entry,
-            out CoCoDiagnostic diagnostic)
-        {
-            entry = null;
-            if (!PoolingMainThreadGuard.IsMainThread)
-            {
-                diagnostic = PoolingErrors.MainThreadRequired();
-                return false;
-            }
-
-            if (!ReferenceEquals(token.Scope, this) ||
-                !entries.TryGetValue(token.PoolId, out entry))
-            {
-                diagnostic = PoolingErrors.TemporalUnavailable(
-                    "The token does not belong to this Pool Scope.");
-                return false;
-            }
-
-            diagnostic = CoCoDiagnostic.None;
-            return true;
-        }
-
         private bool TryGetOperationalEntry(
             PoolId poolId,
             out PoolEntry entry,
@@ -492,4 +446,5 @@ namespace CoCoFlow.Runtime.Pooling
             return await task;
         }
     }
+    #endregion
 }

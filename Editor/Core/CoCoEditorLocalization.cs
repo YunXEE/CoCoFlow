@@ -1,6 +1,7 @@
 using System;
 using UnityEditor;
 
+// 编辑器控件按语言偏好选择中英文文案，语言切换后通知已订阅的窗口刷新。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>

@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.StateGraph
+// 图资产按状态 ID 保存节点的局部坐标，画布的平移和缩放由编辑器会话保存。
+namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存图编辑器的视口与状态节点位置。</summary>
     [Serializable]
     internal sealed class GraphAssetLayout
@@ -187,4 +189,5 @@ namespace CoCoFlow.Runtime.StateGraph
             set => localPosition = value;
         }
     }
+    #endregion
 }

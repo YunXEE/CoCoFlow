@@ -6,6 +6,7 @@ using UnityEditor.PackageManager.Requests;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// Setup 窗口展示依赖、模块和编译符号的检查结果，经用户确认后调用对应的配置操作。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>
@@ -80,8 +81,8 @@ namespace CoCoFlow.Editor.Core
         internal const string OpenUpmRegistryName = "package.openupm.com";
         internal const string OpenUpmRegistryUrl = "https://package.openupm.com";
         internal const string UniTaskScope = "com.cysharp.unitask";
-        internal const string UniTaskDefine = "COCOFLOW_UNITASK_SUPPORT";
-        internal const string DotweenDefine = "COCOFLOW_DOTWEEN_SUPPORT";
+        internal const string LegacyUniTaskDefine = "COCOFLOW_UNITASK_SUPPORT";
+        internal const string DotweenDefine = "DOTWEEN";
         internal const string UniTaskDotweenDefine = "UNITASK_DOTWEEN_SUPPORT";
         internal const string UniTaskSupportedRange = CoCoUniTaskVersionPolicy.SupportedRange;
 
@@ -267,7 +268,7 @@ namespace CoCoFlow.Editor.Core
             optionalRow.style.flexDirection = FlexDirection.Row;
             optionalRow.style.alignItems = Align.FlexStart;
 
-            _addressablesButton = new Button(InstallOptionalAddressables)
+            _addressablesButton = new Button(InstallAddressables)
             {
                 text = CoCoEditorLocalization.Text(
                     "Install Supported Addressables " + RecommendedAddressablesVersion,
@@ -276,8 +277,8 @@ namespace CoCoFlow.Editor.Core
             _addressablesButton.style.minWidth = 220f;
 
             var addressablesNote = new Label(CoCoEditorLocalization.Text(
-                "Adds the optional project dependency only; no global support define is written.",
-                "仅添加可选项目依赖；不写入任何全局 support define。"));
+                "Pins Addressables in the project manifest. No global define is written.",
+                "在项目清单中指定 Addressables 版本，不写入全局宏。"));
             addressablesNote.AddToClassList("ccflow-muted");
             addressablesNote.style.whiteSpace = WhiteSpace.Normal;
             addressablesNote.style.flexGrow = 1f;
@@ -353,7 +354,6 @@ namespace CoCoFlow.Editor.Core
             {
                 case DependencyRowState.Error: return CoCoEditorBadgeKind.Error;
                 case DependencyRowState.Warning: return CoCoEditorBadgeKind.Warning;
-                case DependencyRowState.InfoOptional: return CoCoEditorBadgeKind.Info;
                 default: return CoCoEditorBadgeKind.Success;
             }
         }
@@ -396,7 +396,7 @@ namespace CoCoFlow.Editor.Core
 
         /// <summary>
         /// 徽章（实例级居中修正：文本 MiddleCenter、容器定高、行内垂直居中；
-        /// 不修改冻结的 Editor/Common USS——中文标签与文字基线对齐问题的最小修复）。
+        /// 只调整当前实例，保留 Editor/Core/CoCoEditorCommon.uss 中的共享样式）。
         /// </summary>
         private static VisualElement CreateCenteredBadge(CoCoEditorBadgeKind kind, string text = null)
         {
@@ -432,7 +432,7 @@ namespace CoCoFlow.Editor.Core
                 _status.UniTaskMessage,
                 _status.UniTaskState));
             _dependenciesRows.Add(BuildStatusRow(
-                CoCoEditorLocalization.Text("Addressables (Optional)", "Addressables（可选）"),
+                CoCoEditorLocalization.Text("Addressables", "Addressables"),
                 _status.AddressablesMessage,
                 _status.AddressablesState));
             _dependenciesRows.Add(BuildStatusRow(
@@ -488,12 +488,10 @@ namespace CoCoFlow.Editor.Core
 
             var target = _status.ActiveTargetName;
             var on = 0;
-            var auto = 0;
             var off = 0;
 
             foreach (var define in new[]
                      {
-                         CoCoFlowUtility.UniTaskDefine,
                          CoCoFlowUtility.DotweenDefine,
                          CoCoFlowUtility.UniTaskDotweenDefine
                      })
@@ -501,65 +499,23 @@ namespace CoCoFlow.Editor.Core
                 var semantic = ClassifyDefineRow(define, out var message);
                 SemanticToBadge(semantic, out var kind, out var badgeText);
                 if (semantic == DefineRowSemantic.On) on++;
-                else if (semantic == DefineRowSemantic.Automatic) auto++;
                 else off++;
                 _definesRows.Add(BuildDefineRow(define, target, kind, badgeText, message));
             }
 
             _definesSummary.text = CoCoEditorLocalization.Text(
-                $"3 macros · {on} on · {(auto > 0 ? auto + " automatic · " : "")}{off} off" +
-                $" (target: {target})",
-                $"共 3 个宏 · 已开启 {on} · " +
-                (auto > 0 ? $"自动管理 {auto} · " : "") +
-                $"未开启 {off}（目标：{target}）");
+                $"2 macros · {on} on · {off} off (target: {target})",
+                $"共 2 个宏 · 已开启 {on} · 未开启 {off}（目标：{target}）");
         }
 
         private enum DefineRowSemantic
         {
             On,
-            Automatic,
-            Off,
-            LegacyCleanup,
-            Blocked
+            Off
         }
 
         private DefineRowSemantic ClassifyDefineRow(string define, out CoCoSetupModuleCatalog.BilingualText message)
         {
-            message = default;
-
-            // UniTask 宏：UPM 形态 = versionDefines 自动管理（D-02）。
-            if (define == UniTaskDefine)
-            {
-                if (_status.UniTaskVersionBlocked)
-                {
-                    message = new CoCoSetupModuleCatalog.BilingualText(
-                        "UniTask UPM version is outside " + UniTaskSupportedRange +
-                        "; linked assemblies stay disabled. Fix the dependency version first.",
-                        "UniTask UPM 版本超出 " + UniTaskSupportedRange +
-                        "；关联程序集保持禁用。请先修正依赖版本。");
-                    return DefineRowSemantic.Blocked;
-                }
-
-                if (_status.UniTaskDefineAutomatic)
-                {
-                    if (_status.LegacyUniTaskManualDefinePresent)
-                    {
-                        message = new CoCoSetupModuleCatalog.BilingualText(
-                            "Legacy manual macro detected; versionDefines is the single authority. " +
-                            "Apply will remove it (current target only).",
-                            "检测到遗留手工宏；versionDefines 为唯一权威。Apply 将清理（仅当前目标）。");
-                        return DefineRowSemantic.LegacyCleanup;
-                    }
-
-                    message = new CoCoSetupModuleCatalog.BilingualText(
-                        "Managed automatically by asmdef versionDefines " + UniTaskSupportedRange +
-                        " according to the resolved UniTask version.",
-                        "由 asmdef versionDefines " + UniTaskSupportedRange +
-                        " 按解析到的 UniTask 版本自动控制。");
-                    return DefineRowSemantic.Automatic;
-                }
-            }
-
             var present = _status.DefinePresentOnActiveTarget(define);
             if (present)
             {
@@ -570,17 +526,7 @@ namespace CoCoFlow.Editor.Core
             }
 
             // 未开启：给出对应原因与出路。
-            if (define == UniTaskDefine)
-            {
-                message = _status.UniTaskInstalled
-                    ? new CoCoSetupModuleCatalog.BilingualText(
-                        "Not enabled. UniTask (unitypackage) is detected; Apply adds the manual macro.",
-                        "未开启。检测到 UniTask（unitypackage）；Apply 将添加手动宏。")
-                    : new CoCoSetupModuleCatalog.BilingualText(
-                        "Not enabled. UniTask is missing; Apply installs the recommended dependency first.",
-                        "未开启。UniTask 缺失；Apply 将先安装推荐依赖。");
-            }
-            else if (define == DotweenDefine)
+            if (define == DotweenDefine)
             {
                 message = new CoCoSetupModuleCatalog.BilingualText(
                     "Not enabled. Install DOTween (with DOTween.Modules), then Apply.",
@@ -596,7 +542,7 @@ namespace CoCoFlow.Editor.Core
             return DefineRowSemantic.Off;
         }
 
-        /// <summary>define 行：宏名 + 明确语义徽章（已开启/自动管理/未开启/遗留需清理/受阻）+ 原因说明。</summary>
+        /// <summary>显示当前构建目标的第三方集成宏及诊断。</summary>
         private VisualElement BuildDefineRow(
             string define,
             string target,
@@ -642,18 +588,6 @@ namespace CoCoFlow.Editor.Core
                 case DefineRowSemantic.On:
                     kind = CoCoEditorBadgeKind.Success;
                     badgeText = CoCoEditorLocalization.Text("On", "已开启");
-                    return;
-                case DefineRowSemantic.Automatic:
-                    kind = CoCoEditorBadgeKind.Info;
-                    badgeText = CoCoEditorLocalization.Text("Auto", "自动管理");
-                    return;
-                case DefineRowSemantic.LegacyCleanup:
-                    kind = CoCoEditorBadgeKind.Warning;
-                    badgeText = CoCoEditorLocalization.Text("Legacy", "遗留清理");
-                    return;
-                case DefineRowSemantic.Blocked:
-                    kind = CoCoEditorBadgeKind.Error;
-                    badgeText = CoCoEditorLocalization.Text("Blocked", "受阻");
                     return;
                 default:
                     kind = CoCoEditorBadgeKind.Warning;
@@ -751,8 +685,8 @@ namespace CoCoFlow.Editor.Core
                         "Request the recommended UniTask Git URL via Package Manager (may replace a non-recommended source).",
                         "经 Package Manager 请求推荐 UniTask Git URL（可能替换现有非推荐来源）。"),
                     CoCoEditorLocalization.Text(
-                        "Add or remove support defines of the active build target (UPM form also cleans the legacy manual UniTask define).",
-                        "增删 active 构建目标的 support define（UPM 形态同时清理遗留手工 UniTask 宏）。")
+                        "Apply DOTWEEN and UNITASK_DOTWEEN_SUPPORT when available and remove the legacy UniTask define for UPM on the active target.",
+                        "在当前目标按依赖配置 DOTWEEN 和 UNITASK_DOTWEEN_SUPPORT，UPM 安装同时清理遗留手工 UniTask 宏。")
                 },
                 ApplyRecommendedDependencies);
         }
@@ -841,11 +775,9 @@ namespace CoCoFlow.Editor.Core
 
         #endregion
 
-        #region Install Optional Addressables
+        #region Install Addressables
 
-        // 动作：Install Optional Addressables（直接执行；单一加性写入 + 卡内披露，invariant #9）
-
-        private void InstallOptionalAddressables()
+        private void InstallAddressables()
         {
             if (_isBusy)
                 return;
@@ -856,8 +788,8 @@ namespace CoCoFlow.Editor.Core
                 _addressablesRequest = Client.Add(RecommendedAddressablesPackage);
                 _isBusy = true;
                 AddLog(
-                    "Requested optional Addressables dependency: " + RecommendedAddressablesPackage,
-                    "已请求可选 Addressables 依赖：" + RecommendedAddressablesPackage);
+                    "Requested Addressables dependency: " + RecommendedAddressablesPackage,
+                    "已请求 Addressables 依赖：" + RecommendedAddressablesPackage);
                 EditorApplication.update -= TickAddressablesPackageRequest;
                 EditorApplication.update += TickAddressablesPackageRequest;
             }
@@ -865,9 +797,9 @@ namespace CoCoFlow.Editor.Core
             {
                 _isBusy = false;
                 AddLog(
-                    "ERROR: Failed to start optional Addressables install. " + ex.Message,
-                    "错误：启动可选 Addressables 安装失败。" + ex.Message);
-                Debug.LogError(ConsoleLogPrefix + "Failed to start optional Addressables install:\n" + ex);
+                    "ERROR: Failed to start Addressables install. " + ex.Message,
+                    "错误：启动 Addressables 安装失败。" + ex.Message);
+                Debug.LogError(ConsoleLogPrefix + "Failed to start Addressables install:\n" + ex);
                 RefreshStatus();
             }
 
@@ -888,16 +820,16 @@ namespace CoCoFlow.Editor.Core
                     ? _addressablesRequest.Error.message
                     : "Unknown Package Manager error.";
                 AddLog(
-                    "ERROR: Optional Addressables install failed. " + message,
-                    "错误：可选 Addressables 安装失败。" + message);
-                Debug.LogError(ConsoleLogPrefix + "Optional Addressables install failed: " + message);
+                    "ERROR: Addressables install failed. " + message,
+                    "错误：Addressables 安装失败。" + message);
+                Debug.LogError(ConsoleLogPrefix + "Addressables install failed: " + message);
                 RefreshStatus();
                 return;
             }
 
             AddLog(
-                "Optional Addressables dependency installed.",
-                "可选 Addressables 依赖已安装。");
+                "Addressables dependency installed.",
+                "Addressables 依赖已安装。");
             AssetDatabase.Refresh();
             RefreshStatus();
         }
@@ -951,11 +883,6 @@ namespace CoCoFlow.Editor.Core
             bool uniTaskDotweenAvailable)
         {
             var defines = new List<string>();
-            if (uniTaskAvailable)
-            {
-                defines.Add(UniTaskDefine);
-            }
-
             if (dotweenAvailable)
             {
                 defines.Add(DotweenDefine);

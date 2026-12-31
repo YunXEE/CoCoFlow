@@ -1,10 +1,12 @@
 using System;
 using System.Runtime.CompilerServices;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using UnityEngine;
 
-namespace CoCoFlow.Runtime.Pooling
+// 租借成功后，调用方凭句柄访问、激活或归还实例，由所属作用域核对本次租借身份。
+namespace CoCoFlow.Pooling
 {
+    #region Public API
     public readonly struct PooledHandle :
         IDisposable,
         IEquatable<PooledHandle>
@@ -113,4 +115,5 @@ namespace CoCoFlow.Runtime.Pooling
         public static bool operator !=(PooledHandle left, PooledHandle right) =>
             !left.Equals(right);
     }
+    #endregion
 }

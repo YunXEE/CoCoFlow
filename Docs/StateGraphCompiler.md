@@ -47,9 +47,10 @@ ID-derived sort position.
 
 ## Constrained Editor and presentation state
 
-The Editor edits one Layer and one recursive State scope at a time. It supports Layer,
-State, and Transition creation, deletion, reordering, Window/Priority
-editing, breadcrumb navigation, validation, search, and layout. It is not an
+The Editor shows the selected Layer's entire State hierarchy on one canvas.
+You can collapse or expand subtrees, reorder Layers and States, and add or
+delete Layers, States and Transitions. The Editor supports Window and Priority
+editing, validation, search and layout. It is not an
 unrestricted visual-scripting surface: an ordinary leaf or AnyState can be the
 source; the target must be an ordinary leaf in the selected Layer. There is no Completion, Interrupt, or
 cross-Layer communication entry point.
@@ -69,7 +70,8 @@ copy, ID remapping, Undo, and Redo, but are presentation-only: the authoring
 snapshot does not read them, runtime schema remains version 1, and layout changes
 do not contribute to the content fingerprint or compilation-cache key.
 
-Selected Layer, State breadcrumb/foldout, pan/zoom, search, and selection are
+The selected Layer, foldouts, collapsed subtrees, pan and zoom for each
+Layer, search text and selection are
 session state keyed by Asset GUID and stable identities. They survive Domain
 Reload only, do not enter the Asset, and do not affect any fingerprint.
 Diagnostics are recomputed after reload; only a still-valid selected location
@@ -228,8 +230,9 @@ descriptors. The Host creates Logic, Memory and Reducer instances and discovers
 
 Descriptor logic, Freezers, and token implementations must live in
 `noEngineReferences` author assemblies whose complete dependency closure is
-engine-independent. It may depend on the BCL, Core, StateGraph and pure
-gameplay helpers. Host, Editor, Unity and engine-facing modules are forbidden. Runtime registration retains its direct-reference
+engine-independent. Use the BCL, `CoCoFlow.Core`, approved math types and pure
+gameplay helpers. References to `CoCoFlow.Runtime`, `CoCoFlow.Editor` and engine
+assemblies are forbidden. Runtime registration retains its direct-reference
 guard as a fast boundary check. Editor Analyze and the Player build preflight
 then walk the complete resolved assembly dependency graph from every registered
 Logic, Config, Schema, Memory, Freezer, Intent, Reducer, Factory,

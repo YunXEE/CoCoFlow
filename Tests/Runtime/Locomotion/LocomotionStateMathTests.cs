@@ -1,8 +1,7 @@
 using System;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Locomotion.Contracts;
-using CoCoFlow.Runtime.Modules.Locomotion;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
+using CoCoFlow.Locomotion;
 using NUnit.Framework;
 using UnityEngine;
 

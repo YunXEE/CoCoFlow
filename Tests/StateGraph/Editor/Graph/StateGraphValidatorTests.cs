@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using CoCoFlow.Runtime.Core.StateGraph.Tests.Fixtures;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.StateGraph;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.StateGraph

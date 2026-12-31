@@ -1,7 +1,7 @@
 # CoCoFlow Documentation
 
 This is the Unity Package Manager documentation entry point for CoCoFlow
-`0.4.12`.
+`0.4.13`.
 
 The mature Runtime surfaces are the Core Engine, Camera, Persistence, and UI.
 Here, mature means stable public Runtime APIs, proven project use, and documented
@@ -55,9 +55,8 @@ configuration.
   Entity saves use the Host's durable context frame. Legacy provider/adapter
   records are unsupported. `PersistenceContext.StableEntityId` and the
   separate container save section remain available.
-- Rebuild callers of `LifecycleContext` against
-  `CoCoFlow.Runtime.StateGraph.EntityLifecycleState`. Existing serialized
-  state values retain their numeric mapping from 0 through 6.
+- Version 0.4.13 removes `LifecycleContext` and `EntityLifecycleState`. Follow
+  the [migration steps](../Docs/StateGraphRuntime.md) before resaving assets.
 
 - [StateGraph Asset and Compiler](../Docs/StateGraphCompiler.md)
 - [StateGraph Runtime and Host](../Docs/StateGraphRuntime.md)
@@ -151,9 +150,9 @@ A failed recovery keeps its original recovery purpose for world correction.
 Correcting a normal Tick fault requires enabled recovery for every bound Operator.
 Scene recovery uses the components configured on the Host.
 
-Locomotion sources now live under `Runtime/Modules/Locomotion`. Its pure C#
-contracts remain in the separate `CoCoFlow.Runtime.Locomotion.Contracts` assembly,
-in `Runtime/Locomotion/Contracts/LocomotionContract.cs`; existing type names remain unchanged.
+Locomotion sources now live under `Runtime/Locomotion`. Its pure C#
+contracts live in `Runtime/Core/Locomotion`. Reference `CoCoFlow.Core` and
+import `CoCoFlow.Locomotion` for those types.
 
 ## StateLogic properties
 

@@ -1,5 +1,5 @@
 /* CoCoFlow StateGraph Editor 专用视觉（sg-）。
- * 语义组件一律复用 Editor/Common 的 ccflow-（P02 冻结）；此处只承载
+ * 语义组件复用 Editor/Core/CoCoEditorCommon.uss 中的 ccflow- 样式，此处只承载
  * StateGraph 特有的画布/节点/布局样式。深色（Pro）主题唯一支持形态（P02 D15 继承）。 */
 
 /* ── 窗口骨架 ─────────────────────────────────────── */

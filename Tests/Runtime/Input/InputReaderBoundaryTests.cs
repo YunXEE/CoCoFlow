@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Core;
+using CoCoFlow.Input;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -28,6 +28,9 @@ namespace CoCoFlow.Tests.Runtime.Input
             Assert.IsNull(inputAssembly.GetType(
                 "CoCoFlow.Runtime.Modules.Input.InputMapType"));
 
+            Assert.IsNull(inputAssembly.GetType("CoCoFlow.Input.InputRuntime"));
+            Assert.IsNull(inputAssembly.GetType("CoCoFlow.Input.InputMapType"));
+
             string[] retiredCoreInputTypes =
             {
                 "CoCoInputIntent",
@@ -38,6 +41,7 @@ namespace CoCoFlow.Tests.Runtime.Input
             };
             foreach (string retiredTypeName in retiredCoreInputTypes)
             {
+                Assert.IsNull(coreAssembly.GetType($"CoCoFlow.Core.{retiredTypeName}"), retiredTypeName);
                 Assert.IsNull(coreAssembly.GetType(
                     $"CoCoFlow.Runtime.Core.{retiredTypeName}"),
                     retiredTypeName);

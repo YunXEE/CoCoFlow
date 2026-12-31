@@ -1,8 +1,8 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 
 // 外部纯玩法程序集通过这个样例编译状态、输入和输出属性，持续验证公开合同。
 namespace CoCoFlow.CI

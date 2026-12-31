@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Unity.Cinemachine;
 using UnityEngine;
 
 // CameraRig 管理一个机位下的虚拟相机，用模式名选择当前相机。
 // 机位启用时可向 CameraDirector 注册。切换模式、替换相机或调整优先级后，已注册的机位会通知调度器重新选择。
-namespace CoCoFlow.Runtime.Camera
+namespace CoCoFlow.Camera
 {
     [Serializable]
     public sealed class CameraRigCameraEntry

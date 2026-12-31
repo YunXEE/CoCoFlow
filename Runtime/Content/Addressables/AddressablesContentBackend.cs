@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using CoCoFlow.Runtime.Core;
+using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
@@ -8,8 +8,10 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.ResourceManagement.ResourceProviders;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Content
+// ContentRuntime 选中 Addressables 后端时，按地址加载资源或附加场景，并把对应句柄的释放操作交给运行时。
+namespace CoCoFlow.Content
 {
+    #region Public API
     /// <summary>
     /// Optional Addressables adapter. Addressables operation handles remain owned by
     /// the backend resource's private release closure and never cross the Content API.
@@ -377,4 +379,5 @@ namespace CoCoFlow.Runtime.Content
             }
         }
     }
+    #endregion
 }

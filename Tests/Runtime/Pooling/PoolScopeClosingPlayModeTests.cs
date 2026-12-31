@@ -1,8 +1,8 @@
 using System.Collections;
 using System.Linq;
-using CoCoFlow.Runtime.Content;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Pooling;
+using CoCoFlow.Content;
+using CoCoFlow.Core;
+using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -54,9 +54,10 @@ namespace CoCoFlow.Tests.Runtime.Pooling
                 Assert.That(
                     fixture.Scope.TryRent(
                         fixture.Profile.Id,
-                        out _,
+                        out PooledHandle rejectedHandle,
                         out CoCoDiagnostic rejected),
                     Is.False);
+                AssertRejectedRent(rejectedHandle, rejected, CoCoDiagnosticSeverity.Information);
                 Assert.That(
                     rejected.Code,
                     Is.EqualTo(CoCoDiagnosticCode.PoolScopeClosing));
@@ -93,6 +94,47 @@ namespace CoCoFlow.Tests.Runtime.Pooling
             {
                 await fixture.CleanupAsync();
             }
+        }
+
+        [UnityTest]
+        public IEnumerator RentDistinguishesUnpreparedPoolFromMissingPrefabSource() =>
+            UniTask.ToCoroutine(RunRentFailuresAsync);
+
+        private static async UniTask RunRentFailuresAsync()
+        {
+            var fixture = PoolingTestFixture.Create(prewarmCount: 0, maxRetained: 1);
+            try
+            {
+                PoolId id = fixture.Profile.Id;
+                Assert.That(id.IsValid, Is.True);
+                Assert.That(fixture.Scope.TryRent(id, out var handle, out var diagnostic), Is.False);
+                AssertRejectedRent(handle, diagnostic, CoCoDiagnosticSeverity.Error);
+                Assert.That(diagnostic.Code, Is.EqualTo(CoCoDiagnosticCode.PoolNotReady));
+
+                PoolPrepareResult prepared = await fixture.Scope.PrepareAsync(fixture.Profile);
+                Assert.That(prepared.Succeeded, Is.True, prepared.Diagnostic.Message);
+                // 零预热保证下次借用必须创建实例。只销毁本例在运行时创建的源对象。
+                Object.Destroy(fixture.Prefab);
+                await UniTask.NextFrame();
+                Assert.That(fixture.Prefab == null, Is.True);
+                Assert.That(fixture.Scope.TryRent(id, out handle, out diagnostic), Is.False);
+                AssertRejectedRent(handle, diagnostic, CoCoDiagnosticSeverity.Error);
+                Assert.That(diagnostic.Code, Is.EqualTo(CoCoDiagnosticCode.PoolInstanceCreateFailed));
+            }
+            finally
+            {
+                await fixture.CleanupAsync();
+            }
+        }
+
+        private static void AssertRejectedRent(
+            PooledHandle handle, CoCoDiagnostic diagnostic, CoCoDiagnosticSeverity severity)
+        {
+            Assert.That(handle.IsValid, Is.False);
+            Assert.That(diagnostic.Domain, Is.EqualTo(CoCoDiagnosticDomain.Pooling));
+            Assert.That(diagnostic.Severity, Is.EqualTo(severity));
+            Assert.That(diagnostic.IsError, Is.EqualTo(severity == CoCoDiagnosticSeverity.Error));
+            Assert.That(diagnostic.Message, Is.Not.Empty);
         }
 
         private static async UniTask WaitUntilContentEmptyAsync(

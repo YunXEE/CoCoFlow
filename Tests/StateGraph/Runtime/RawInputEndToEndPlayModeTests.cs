@@ -1,9 +1,8 @@
-using CoCoFlow.Runtime.Input.Contracts;
+using CoCoFlow.Input;
 using System.Collections;
 using System.Collections.Generic;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.StateGraph;
-using CoCoFlow.Runtime.Modules.Input;
+using CoCoFlow.Core;
+using CoCoFlow.StateGraph;
 using CoCoFlow.Tests.Runtime.StateGraphHost.Fixtures;
 using NUnit.Framework;
 using UnityEngine;

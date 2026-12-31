@@ -31,29 +31,23 @@ namespace CoCoFlow.Tests.StateGraph
       <method signature=""System.Void .ctor()"" />
     </type>
   </assembly>
-  <assembly fullname=""CoCoFlow.Runtime.StateGraph.Contracts"">
-    <type fullname=""CoCoFlow.Runtime.StateGraph.ContextFrameArena"" preserve=""nothing"">
+  <assembly fullname=""CoCoFlow.Core"">
+    <type fullname=""CoCoFlow.StateGraph.ContextFrameArena"" preserve=""nothing"">
       <property name=""Capacity"" />
     </type>
-    <type fullname=""CoCoFlow.Runtime.StateGraph.ContextFrameStorage"" preserve=""nothing"">
+    <type fullname=""CoCoFlow.StateGraph.ContextFrameStorage"" preserve=""nothing"">
       <property name=""Buffer"" />
       <property name=""RetainCount"" />
     </type>
-    <type fullname=""CoCoFlow.Runtime.StateGraph.TemporalHistory"" preserve=""nothing"">
+    <type fullname=""CoCoFlow.StateGraph.TemporalHistory"" preserve=""nothing"">
       <property name=""MaxEncodedSize"" />
       <property name=""AllocatedPayloadBytes"" />
     </type>
-    <type fullname=""CoCoFlow.Runtime.StateGraph.TemporalHistory/Entry"" preserve=""nothing"">
+    <type fullname=""CoCoFlow.StateGraph.TemporalHistory/Entry"" preserve=""nothing"">
       <property name=""Payload"" />
     </type>
-    <type fullname=""CoCoFlow.Runtime.StateGraph.ContextFrameLayout"" preserve=""nothing"">
+    <type fullname=""CoCoFlow.StateGraph.ContextFrameLayout"" preserve=""nothing"">
       <property name=""ByteSize"" />
-    </type>
-  </assembly>
-  <assembly fullname=""CoCoFlow.Runtime.Modules.Map.Temporal"">
-    <type fullname=""CoCoFlow.Runtime.Modules.Map.Temporal.RegionTemporalRuntime/RegionTemporalFrame"" preserve=""nothing"">
-      <property name=""Info"" />
-      <property name=""Regions"" />
     </type>
   </assembly>
 </linker>");

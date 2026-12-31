@@ -4,13 +4,37 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-namespace CoCoFlow.Runtime.Modules.Map.Tests
+namespace CoCoFlow.Map.Tests
 {
     public sealed class RegionContractTests
     {
         private const string ColdStartFixtureScenePath =
             "Packages/com.yunxee.cocoflow/Tests/Runtime/Map/" +
             "Fixtures/WildernessColdStartChunk.unity";
+
+        [Test]
+        public void BuiltInCatalogResolvesAttachmentConfigurationsByTypeAndMode()
+        {
+            var catalog = new RegionParticipantCatalog();
+            Assert.IsTrue(RegionBuiltInParticipants.TryRegisterAll(catalog, out var diagnostic),
+                diagnostic.Message);
+
+            Check<RegionAnimatorParticipantConfig>(
+                RegionAnimatorParticipant.TypeId, RegionAnimatorParticipant.ModeId);
+            Check<RegionParticleParticipantConfig>(
+                RegionParticleParticipant.TypeId, RegionParticleParticipant.ModeId);
+            Check<RegionRendererParticipantConfig>(
+                RegionRendererParticipant.TypeId, RegionRendererParticipant.ModeId);
+            Check<RegionBehaviourParticipantConfig>(
+                RegionBehaviourParticipant.TypeId, RegionBehaviourParticipant.ModeId);
+
+            void Check<T>(RegionParticipantTypeId type, RegionParticipantModeId mode)
+            {
+                Assert.IsTrue(catalog.TryGetRegistration(type, mode, out var registration),
+                    typeof(T).Name);
+                Assert.AreEqual(typeof(T), registration.ConfigurationType);
+            }
+        }
 
         [Test]
         public void ProfileAndTierIdsAreStableValueObjects()
@@ -146,9 +170,9 @@ namespace CoCoFlow.Runtime.Modules.Map.Tests
                 Assert.IsFalse(anchor.TryValidateColdStart(
                     anchor.RegionId,
                     anchor.ChunkId,
-                    out CoCoFlow.Runtime.Core.CoCoDiagnostic diagnostic));
+                    out CoCoFlow.Core.CoCoDiagnostic diagnostic));
                 Assert.AreEqual(
-                    CoCoFlow.Runtime.Core.CoCoDiagnosticCode
+                    CoCoFlow.Core.CoCoDiagnosticCode
                         .RegionSceneContractViolation,
                     diagnostic.Code);
                 StringAssert.Contains(

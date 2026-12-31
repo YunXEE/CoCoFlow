@@ -3,8 +3,8 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using CoCoFlow.Fixtures.ExternalMapTa;
-using CoCoFlow.Runtime.Core;
-using CoCoFlow.Runtime.Modules.Map;
+using CoCoFlow.Core;
+using CoCoFlow.Map;
 using NUnit.Framework;
 
 namespace CoCoFlow.Tests.Runtime.Map.PublicSdk

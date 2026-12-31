@@ -1,6 +1,6 @@
 # Object Pooling and Instance Ownership
 
-> **Maturity: Immature** · `0.4.0` implementation snapshot · Updated 2026-08-29
+> **Maturity: Immature** · `0.4.0` implementation snapshot · Updated 2026-12-30
 >
 > The current implementation is usable, but its public APIs, configuration, and
 > serialized structures are not compatibility-guaranteed and may change during
@@ -26,16 +26,15 @@ ContentReference
 - Content decides how a Prefab Source is acquired and when its backend ownership
   can be released.
 - One prepared Pool Entry retains exactly one Prefab Source `ContentLease` while
-  any idle, rented, or Temporal-retained physical instance still exists.
+  any idle, rented, or pending-destroy instance still exists.
 - A readonly `PooledHandle` identifies one Pool, Scope, physical-instance
   sequence, and rental generation. The raw GameObject is not return authority.
-- Returning or transferring a generation invalidates all copied handles for
-  that generation. Duplicate, stale, and cross-Scope returns are diagnostics,
-  not permission to mutate the current rental.
+- Returning an instance invalidates every copy of that generation's handle.
+  Duplicate, stale, and cross-Scope returns produce diagnostics and leave
+  the current rental unchanged.
 
-Direct and optional Addressables sources use the same Content path. Pooling
-never stores an Addressables handle and does not add Addressables to
-`package.json`.
+Direct and Addressables sources use the same Content path. CoCoFlow installs
+Addressables for both. Pooling never stores an Addressables handle.
 
 ## Explicit composition
 
@@ -139,7 +138,7 @@ the same generation-safe return path:
 
 The baseline is the prefab root's local position, rotation, and scale captured
 when the physical instance is created under the Retention Root. Every successful
-normal Return and Temporal return to retention restores those root-local values.
+Return restores those root-local values.
 Nested transforms and domain-specific state remain the responsibility of
 `IPoolable`; Pooling does not infer a deep object reset.
 
@@ -174,10 +173,9 @@ pending preparation, and destroys idle instances. Active instances may still
 return, but a late return is reset and destroyed instead of entering idle
 retention.
 
-The Scope releases an Entry's Prefab Source lease only after every idle, rented,
-pending-destroy, and Temporal-retained physical instance reaches a terminal
-state. A requested Unity destruction is not terminal by itself: Pooling waits
-for its physical-destruction observer before releasing the source lease. It
+The Scope releases an Entry's Prefab Source lease only after every physical
+instance reaches a terminal state. Pooling waits for its destruction observer
+to confirm that Unity has destroyed the last instance. It
 disposes its Content Scope after all Entries finish. This order keeps source
 ownership valid through the physical instance's final destruction callbacks.
 
@@ -198,90 +196,17 @@ released. Repeated Disable, Destroy, explicit shutdown, or Content-first
 fallback therefore converge on one terminal task rather than force-closing the
 shared Pool runtime more than once.
 
-For Temporal records, Host stop first uses the normal state-aware release path.
-An active record owns one matched Rent callback lease and therefore receives
-exactly one reverse Return. A pending `TemporalInactive` record has not received
-Rent and releases without Return; a quarantined record was already reset and
-also releases without another Return. Force Destroy is reserved for unavailable
-physical identity, reset/reparent failure, or callback re-entry.
+Pooling registers a shutdown dependency with its `ContentRuntime`.
+When Content shuts down first, Pooling checks each Entry for outstanding
+rentals. An instance leased before activation counts as an outstanding rental.
+If any remain, Pooling invalidates their handles, attempts a reverse reset,
+and reports `PoolForcedShutdown`. Idle instances and pending destruction alone
+allow graceful shutdown. Both paths wait for physical destruction before
+releasing source ownership.
 
-Pooling also registers an internal dependency drain with its `ContentRuntime`.
-If Content shutdown begins first, Pooling synchronously checks every Entry. A
-runtime with no active, Temporal-retained, or quarantined ownership uses the
-normal graceful shutdown path and returns no forced-shutdown warning. Idle,
-pending-destroy, and cancelled-Prepare cleanup still waits for physical
-termination before releasing source ownership. If any active or Temporal
-ownership remains, Pooling uses forced shutdown, reports
-`PoolForcedShutdown`, and preserves the same physical terminal barrier.
-Correct ownership therefore does not depend on `MonoBehaviour.OnDisable` or
-`OnDestroy` ordering.
-
-## Temporal retained entities
-
-`CoCoFlow.Runtime.Pooling.Temporal` is an explicit, Host-scoped sidecar. It is
-used only when the same physical GameObject must remain available while a
-`StateGraphHost` history can still project that entity as present.
-
-```text
-TryRent inactive handle
-  -> bind entity data
-  -> TryAdopt(TemporalEntityId, ref handle)
-  -> TryActivate(entityId)
-  -> TryDespawn(entityId)
-```
-
-Successful adoption transfers rental authority to `PoolTemporalRuntime` and
-invalidates every copied consumer handle for the old generation. Consumers keep
-the pure-value `TemporalEntityId` and may resolve the currently projected
-GameObject for observation; they do not regain Return authority.
-
-A despawned physical instance that remains reachable from retained history is
-deactivated, reset, and quarantined. It cannot return to normal idle reuse.
-Ring overwrite, branch-future discard, history clear, or Host stop releases it
-only after the last historical reference expires.
-
-Each adopted live record remembers its most recent activation parent. Scene
-Root is an explicit parent state rather than an ambiguous null: replay performs
-`SetParent(null, false)`. A live Transform parent is restored only while that
-exact Transform remains available. The record refreshes the presentation parent
-whenever `TemporalActive` exits, so a consumer reparent performed during the
-active interval becomes the next replay target. A destroyed parent, destroyed
-GameObject, or failed `SetParent` produces a structured failure and terminal
-physical cleanup rather than a `MissingReferenceException`. The Transform
-reference belongs to the live record only; it is cleared at terminal release
-and never enters the Temporal ring or a Host snapshot.
-
-`PoolTemporalBinding` composes Pool presence projection into the Host's one
-synchronous Context restore slot. When Map retention is enabled, the complete
-decorator chain is `Map -> optional Pool -> project restore binding`.
-`IPoolTemporalApply` provides a separate, synchronous hook for reapplying entity
-presentation after Context projection.
-
-Before the StateGraph Host starts, its internal decorator introspection walks
-the exact downstream component chain and rejects self-reference or an indirect
-cycle such as `Map -> Pool -> Map`. This validation stays inside the Host-facing
-adapter contracts and does not create a Map-to-Pool product dependency.
-
-Each decorator freezes its exact downstream identity at Host attachment.
-Identity, Unity liveness, Host boundary, and callback reentry are checked before
-Pool mutation, before the downstream call, and after it returns. Rejection,
-exception, replacement, destruction, or boundary escape stops after-restore
-activation and uses the Host's existing world-correction contract; Pooling does
-not claim an unprovable Unity transaction rollback.
-
-Temporal history stores only entity and physical identity values. It never
-stores a GameObject, Component, `PooledHandle`, `ContentLease`, backend handle,
-or arbitrary world snapshot.
-
-If a projected-only entity loses its physical instance while current authority
-already requires it absent, the same Cancel or Correction may treat physical
-absence as the desired result and finish Preview. A historical Preview or
-Confirm that still requires that entity present continues to fail. Loss of an
-authority-present entity remains a world-correction fault.
-
-This sidecar is not multi-Actor or whole-world rollback. It does not reverse
-physics, animation, navigation, already delivered side effects, or
-durable persistence.
+Actor history reserves no pooled instances. After Return, a later Rent may
+issue the same GameObject with a new generation, even during Actor preview.
+The previous handle stays invalid when the Actor restores an earlier frame.
 
 ## Consumer fit
 
@@ -302,7 +227,7 @@ module or project explicitly adopts Pooling.
 ## Diagnostics
 
 Runtime snapshots and the fixed-capacity ledger contain Pool/Scope/instance
-identity, lifecycle state, capacity, active/idle/Temporal counts, hit/miss
+identity, lifecycle state, capacity, active and idle counts, hit/miss
 counts, creation/destruction totals, and structured diagnostics. They never
 retain Unity objects, source leases, handles, delegates, backend handles, or
 exception objects.
@@ -320,7 +245,7 @@ measuring the Ready idle-hit allocation path.
 - automatic migration of UI, Enemy, or permanent scene objects;
 - automatic Map pooling without an explicit participant/profile contract;
 - multi-Actor or whole-world rollback;
-- durable Temporal reconstruction or reflection-driven automatic cleanup.
+- reflection-driven automatic cleanup.
 
 See [Content Acquisition and Ownership](ContentOwnership.md) for source
 ownership and [Temporal Rewind](TemporalRewind.md) for Host history and

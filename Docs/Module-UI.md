@@ -61,15 +61,17 @@ show and hide transitions through UniTask and DOTween. Derived panels can use
 
 `UIWidgetBase` requires a `CanvasGroup`, discovers its owning `UIPanelBase` or
 `UISceneBase`, resets on enable, and exposes a consistent interactable state.
-The package includes button, slider, selector, indicator, and panel examples.
+The package provides button, slider, and selector widgets, plus
+`UIIndicatorBase` for custom indicators. Derive your project's panels from
+`UIPanelBase` and configure the pause panel source on `UIManager`.
 
 `UISceneBase` represents world-space or scene UI that does not participate in
 the panel stack. `UIWidgetContainer` provides deterministic row, column, and
 grid placement plus an Editor preview; its Dynamic mode reserves layout slots
 but does not create a virtualized data source.
 
-Localization UI and Input prompt integrations live in separate optional
-assemblies. They extend the widget surface without changing panel navigation or
+Localization UI and Input prompts ship in `CoCoFlow.Runtime`.
+They extend the widget surface without changing panel navigation or
 ownership.
 
 ## Efficiency boundaries
@@ -90,9 +92,9 @@ inserted into UI.
 
 ## Dependencies and boundaries
 
-The UI assembly is enabled only when its UniTask and DOTween support defines
-are present. It also integrates with Content, Input System, and TextMeshPro.
-Raw Addressables handles are not exposed by UI; optional Addressables sources
+UI requires UniTask, DOTween.Modules and UniTask.DOTween at import time.
+It also integrates with Content, Input System, and TextMeshPro.
+Content owns the raw Addressables handles. Addressables sources
 enter through `ContentReference`.
 
 “Mature” applies to the existing Runtime API and documented behavior. It does
