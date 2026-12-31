@@ -5,6 +5,7 @@ using CoCoFlow.Core;
 // 实例为每个激活分配候选和已提交的 Memory，图状态生产方通过绑定读取和恢复这些值。
 namespace CoCoFlow.StateGraph
 {
+    #region Public API
     /// <summary>为一次激活承载候选与提交间复制的玩法数据，每个对象由一个实例持有。</summary>
     public abstract class StateActivationMemory
     {
@@ -63,4 +64,5 @@ namespace CoCoFlow.StateGraph
             return true;
         }
     }
+    #endregion
 }

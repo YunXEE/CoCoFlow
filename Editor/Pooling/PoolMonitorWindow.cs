@@ -4,8 +4,10 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 窗口跟随目标池宿主，定期刷新并把池运行时交给监视视图。
 namespace CoCoFlow.Editor.Pooling
 {
+    #region Internal Logic
     [MovedFrom(true, sourceClassName: "CoCoPoolMonitorWindow")]
     internal sealed class PoolMonitorWindow : EditorWindow
     {
@@ -114,4 +116,5 @@ namespace CoCoFlow.Editor.Pooling
                 messageType);
         }
     }
+    #endregion
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CoCoFlow.StateGraph;
 using UnityEngine;
 
+// 宿主检查器按组件归属和接口筛选输入源、执行者与上下文候选，排除已分配的组件。
 namespace CoCoFlow.Editor.StateGraph
 {
     internal static class StateGraphHostBindingCandidates

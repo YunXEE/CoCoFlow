@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
+// 注册表扫描已标记的结构体，向编辑器提供有效类型，并按存档中的类型标识解析运行时类型。
 namespace CoCoFlow.Persistence
 {
+    #region Internal Logic
     internal static class PersistenceDataTypeRegistry
     {
         private static Dictionary<string, Type> _types;
@@ -53,4 +55,5 @@ namespace CoCoFlow.Persistence
             catch (ReflectionTypeLoadException exception) { return exception.Types; }
         }
     }
+    #endregion
 }

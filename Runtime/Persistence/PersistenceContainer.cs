@@ -1,8 +1,10 @@
 using System;
 using UnityEngine;
 
+// 业务对象启用时按数据类型和 ID 向全局容器宿主登记，业务脚本通过句柄访问对应行。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     [DisallowMultipleComponent, DefaultExecutionOrder(10000)]
     public sealed class PersistenceContainer : MonoBehaviour
     {
@@ -86,4 +88,5 @@ namespace CoCoFlow.Persistence
             _host = null;
         }
     }
+    #endregion
 }

@@ -6,6 +6,7 @@ using UnityEngine;
 // 候选提交从这里采集图与场景状态；场景组件只取得本次回调的写入权限。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>验证场景所有者及写入权限，在同一份候选 Context 上采集或准备恢复。</summary>
     internal sealed class HostContextCapture :
         IStateGraphContextRuntime,
@@ -930,5 +931,6 @@ namespace CoCoFlow.StateGraph
             internal StateBlockHandle Block { get; }
         }
     }
+    #endregion
 
 }

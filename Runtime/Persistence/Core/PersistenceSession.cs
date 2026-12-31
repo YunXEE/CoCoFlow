@@ -1,4 +1,5 @@
 
+// 会话把实体与容器数据合成存档文档，加载后保留待应用文档和令牌供当前及后续注册者使用。
 namespace CoCoFlow.Persistence
 {
     public static class PersistenceSession

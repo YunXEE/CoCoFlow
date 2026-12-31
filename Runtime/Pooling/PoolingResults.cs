@@ -1,7 +1,9 @@
 using CoCoFlow.Core;
 
+// 准备与预热操作把完成状态、创建数量和诊断返回给调用方，预热结果还给出空闲实例数。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     public enum PoolOperationStatus
     {
         None = 0,
@@ -116,4 +118,5 @@ namespace CoCoFlow.Pooling
                 inactiveCount,
                 diagnostic);
     }
+    #endregion
 }

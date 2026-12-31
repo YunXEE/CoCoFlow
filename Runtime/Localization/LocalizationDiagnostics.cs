@@ -1,7 +1,9 @@
 using System;
 
+// 本地化文本控件用诊断码和消息向调用方说明翻译缺失或加载失败的原因。
 namespace CoCoFlow.Localization
 {
+    #region Public API
     public enum LocalizationDiagnosticCode
     {
         None = 0,
@@ -58,4 +60,5 @@ namespace CoCoFlow.Localization
 
         public static LocalizationDiagnostic None => default;
     }
+    #endregion
 }

@@ -7,8 +7,10 @@ using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
+// 控件监听语言及译文变化，用调用方提供的参数更新文本，加载失败时显示回退内容并记录诊断。
 namespace CoCoFlow.Localization
 {
+    #region Public API
     [DisallowMultipleComponent]
     public sealed class UIWidgetLocalizedText : UIWidgetBase
     {
@@ -334,4 +336,5 @@ namespace CoCoFlow.Localization
             DiagnosticChanged?.Invoke(next);
         }
     }
+    #endregion
 }

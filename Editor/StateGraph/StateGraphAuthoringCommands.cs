@@ -7,6 +7,7 @@ using UnityEngine;
 // 图编辑器根据当前选择复制、粘贴或删除子树，以稳定 ID 重连需要保留的父子关系和边。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>记录删除所选图元素时涉及的子节点与转换，供编辑器预览。</summary>
     internal readonly struct StateGraphDeleteImpact
     {
@@ -55,7 +56,9 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 
+    #region Public API
     /// <summary>通过稳定 ID 修改图资产，并为编辑器维护 Undo 和拓扑一致性。</summary>
     public static partial class StateGraphAuthoringOperations
     {
@@ -1308,4 +1311,5 @@ namespace CoCoFlow.Editor.StateGraph
             return false;
         }
     }
+    #endregion
 }

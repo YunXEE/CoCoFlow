@@ -4,8 +4,10 @@ using CoCoFlow.Pooling;
 using UnityEditor;
 using UnityEngine;
 
+// 对象池宿主的 Inspector 校验场景配置，展示运行状态和诊断，并提供监视器入口。
 namespace CoCoFlow.Editor.Pooling
 {
+    #region Internal Logic
     [CustomEditor(typeof(PoolHost))]
     internal sealed class PoolHostEditor : UnityEditor.Editor
     {
@@ -148,4 +150,5 @@ namespace CoCoFlow.Editor.Pooling
                 messageType);
         }
     }
+    #endregion
 }

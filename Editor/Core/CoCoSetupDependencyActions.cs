@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 
+// Setup 按检查结果调整项目清单和当前构建目标的编译符号，写入前校验清单内容。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>

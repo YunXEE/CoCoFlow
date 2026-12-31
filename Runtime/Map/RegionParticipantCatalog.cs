@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CoCoFlow.Core;
 
+// 目录提供方登记支持的能力、配置冻结器和候选工厂，编译器与运行时按参与者标识查找它们。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public interface IRegionParticipantCatalogProvider
     {
         bool TryGetCatalog(
@@ -386,4 +388,5 @@ namespace CoCoFlow.Map
             }
         }
     }
+    #endregion
 }

@@ -7,8 +7,11 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// PoolScope 为每种池配置维护一个条目，负责取得预制体、预热实例并处理租借与归还。
+// 条目跟踪实例编号和租借代次，防止旧句柄操作已再次借出的实例。
 namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     internal sealed class PoolInstanceRecord
     {
         internal PoolInstanceRecord(
@@ -1769,4 +1772,5 @@ namespace CoCoFlow.Pooling
             }
         }
     }
+    #endregion
 }

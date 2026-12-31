@@ -1,8 +1,10 @@
 ﻿using UnityEditor;
 using CoCoFlow.UI;
 
+// 滑块检查器绑定滑块和数值文本，指定文本后可设置格式及百分比显示。
 namespace CoCoFlow.Editor.UI
 {
+    #region Public API
     [CustomEditor(typeof(UIWidgetSlider))]
     public class UIWidgetSliderEditor : UnityEditor.Editor
     {
@@ -27,4 +29,5 @@ namespace CoCoFlow.Editor.UI
             serializedObject.ApplyModifiedProperties();
         }
     }
+    #endregion
 }

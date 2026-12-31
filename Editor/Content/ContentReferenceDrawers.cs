@@ -2,8 +2,10 @@ using CoCoFlow.Content;
 using UnityEditor;
 using UnityEngine;
 
+// Inspector 通过这些绘制器编辑内容和所有者标识，按来源显示引用字段与校验提示。
 namespace CoCoFlow.Editor.Content
 {
+    #region Internal Logic
     [CustomPropertyDrawer(typeof(ContentId))]
     internal sealed class ContentIdDrawer : PropertyDrawer
     {
@@ -338,4 +340,5 @@ namespace CoCoFlow.Editor.Content
         private static bool IsCanonical(string value) =>
             !string.IsNullOrWhiteSpace(value) && value == value.Trim();
     }
+    #endregion
 }

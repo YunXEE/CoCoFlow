@@ -7,8 +7,10 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 使用方在同一作用域内准备、预热和租借对象，作用域按池标识把操作交给对应条目。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     public sealed class PoolScope : IDisposable
     {
         private readonly PoolRuntime runtime;
@@ -444,4 +446,5 @@ namespace CoCoFlow.Pooling
             return await task;
         }
     }
+    #endregion
 }

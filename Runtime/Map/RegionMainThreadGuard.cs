@@ -2,8 +2,10 @@ using System;
 using System.Threading;
 using UnityEngine;
 
+// Unity 初始化时记录主线程编号，供区域运行时和需求作用域检查调用线程。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal static class RegionMainThreadGuard
     {
         private static int mainThreadId;
@@ -36,4 +38,5 @@ namespace CoCoFlow.Map
             }
         }
     }
+    #endregion
 }

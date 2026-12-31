@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// InputReader 按设备布局和控件路径查找提示图标，精确匹配失败时再查找兼容的基础布局。
 namespace CoCoFlow.Input
 {
+    #region Public API
     [CreateAssetMenu(
         fileName = "InputGlyphCatalog",
         menuName = "CoCoFlow/Input/Glyph Catalog")]
@@ -87,4 +89,5 @@ namespace CoCoFlow.Input
             return false;
         }
     }
+    #endregion
 }

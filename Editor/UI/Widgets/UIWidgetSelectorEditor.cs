@@ -1,8 +1,10 @@
 ﻿using UnityEditor;
 using CoCoFlow.UI;
 
+// 选择器检查器为左右切换按钮和选项文本提供引用入口。
 namespace CoCoFlow.Editor.UI
 {
+    #region Public API
     [CustomEditor(typeof(UIWidgetSelector))]
     public class UIWidgetSelectorEditor : UnityEditor.Editor
     {
@@ -21,4 +23,5 @@ namespace CoCoFlow.Editor.UI
             serializedObject.ApplyModifiedProperties();
         }
     }
+    #endregion
 }

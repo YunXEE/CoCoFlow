@@ -4,8 +4,10 @@ using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
+// 地图检查器和构建检查从已登记的提供方或场景宿主解析参与者目录，再用该目录校验区域绑定。
 namespace CoCoFlow.Editor.Map
 {
+    #region Public API
     /// <summary>
     /// Explicit Editor-only provider seam used by authoring and Player build validation.
     /// Project Editor code may assign these delegates during domain initialization.
@@ -18,7 +20,9 @@ namespace CoCoFlow.Editor.Map
         public static Func<IRegionAddressableSceneResolver>
             AddressableSceneResolverProvider { get; set; }
     }
+    #endregion
 
+    #region Internal Logic
     internal static class MapAuthoringContext
     {
         internal static bool TryCompile(
@@ -309,4 +313,5 @@ namespace CoCoFlow.Editor.Map
             return path;
         }
     }
+    #endregion
 }

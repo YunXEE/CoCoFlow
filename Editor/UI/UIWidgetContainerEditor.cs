@@ -2,8 +2,10 @@
 using UnityEditor;
 using UnityEngine;
 
+// 容器检查器按数据模式显示受管控件或预览占位数，再按布局类型显示对齐、尺寸和间距选项。
 namespace CoCoFlow.Editor.UI
 {
+    #region Public API
     [CustomEditor(typeof(UIWidgetContainer))]
     public class UIWidgetContainerEditor : UnityEditor.Editor
     {
@@ -104,4 +106,5 @@ namespace CoCoFlow.Editor.UI
             }
         }
     }
+    #endregion
 }

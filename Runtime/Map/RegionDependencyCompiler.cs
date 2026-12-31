@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 
+// 绑定编译器在这里检查跨区域目标、能力和依赖环，把有效引用编成带指纹的规则。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal static class RegionDependencyCompiler
     {
         internal static bool TryCompile(
@@ -629,4 +631,5 @@ namespace CoCoFlow.Map
             }
         }
     }
+    #endregion
 }

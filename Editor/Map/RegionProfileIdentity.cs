@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Map;
 using UnityEditor;
 
+// 编辑器导入或复制区域配置资产后，用资产 GUID 同步 RegionProfile 标识。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [InitializeOnLoad]
     internal sealed class RegionProfileIdentity : AssetPostprocessor
     {
@@ -88,4 +90,5 @@ namespace CoCoFlow.Editor.Map
             }
         }
     }
+    #endregion
 }

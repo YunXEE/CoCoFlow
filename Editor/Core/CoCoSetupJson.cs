@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
+// Setup 扫描和修改项目清单时，用这里的 JSON 解析器读取字段，再把修改后的文档写回文本。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>Setup manifest 文档句柄：解析后的根对象 + 变更标记（自窗口私有嵌套迁出，原样）。</summary>

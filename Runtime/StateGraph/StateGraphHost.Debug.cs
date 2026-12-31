@@ -1,6 +1,8 @@
 using System;
 using CoCoFlow.Core;
 
+// 调试器仅在宿主空闲的提交边界复制状态，先核对图、时钟和 Context 是否对应同一次提交。
+// 本分部还提供历史和存档帧的调试读取，以及健康宿主挂起时的单步入口。
 namespace CoCoFlow.StateGraph
 {
     public sealed partial class StateGraphHost

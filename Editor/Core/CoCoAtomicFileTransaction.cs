@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.Text;
 
+// Setup 写回清单时，先在同目录校验临时文件，再替换原文件并返回备份路径或失败原因。
 namespace CoCoFlow.Editor.Core
 {
     internal static class CoCoAtomicFileTransaction

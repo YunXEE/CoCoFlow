@@ -4,8 +4,10 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 场景通过 PoolHost 接入 ContentHost 来初始化对象池，向使用方提供作用域并负责关闭运行时。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoPoolHost")]
     public sealed class PoolHost : MonoBehaviour
@@ -110,4 +112,5 @@ namespace CoCoFlow.Pooling
             if (diagnosticCapacity < 1) diagnosticCapacity = 1;
         }
     }
+    #endregion
 }

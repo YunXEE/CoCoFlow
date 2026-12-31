@@ -8,6 +8,7 @@ using CoCoFlow.Core;
 using CoCoFlow.Input;
 using UnityEngine.InputSystem;
 
+// 场景中的 UIManager 接收面板请求和输入事件，加载面板来源并按栈顺序切换显示与交互。
 namespace CoCoFlow.UI
 {
     public enum UILayer

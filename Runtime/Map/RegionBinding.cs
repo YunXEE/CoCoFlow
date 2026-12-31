@@ -4,8 +4,10 @@ using CoCoFlow.Content;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 区域绑定资产把 RegionProfile 中的参与者槽位关联到具体区块、场景和片段，同时声明跨区域依赖。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionParticipantSlotBinding
     {
@@ -64,4 +66,5 @@ namespace CoCoFlow.Map
             (IReadOnlyList<RegionDependencyRule>)
             Array.Empty<RegionDependencyRule>();
     }
+    #endregion
 }

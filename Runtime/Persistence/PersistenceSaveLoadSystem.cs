@@ -1,5 +1,6 @@
 using UnityEngine;
 
+// 存取入口校验槽位，保存时把会话快照写入文件，读取时把文档交给会话应用。
 namespace CoCoFlow.Persistence
 {
     public static class PersistenceSaveLoadSystem

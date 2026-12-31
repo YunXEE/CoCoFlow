@@ -2,8 +2,10 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+// 界面按动作和绑定 ID 启动交互式改键，结束时恢复动作启用状态并通知订阅者。
 namespace CoCoFlow.Input
 {
+    #region Public API
     [DisallowMultipleComponent]
     public sealed class InputRebindController : MonoBehaviour
     {
@@ -173,4 +175,5 @@ namespace CoCoFlow.Input
             _wasEnabled = false;
         }
     }
+    #endregion
 }

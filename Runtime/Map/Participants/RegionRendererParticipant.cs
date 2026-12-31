@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 渲染参与者将片段范围和可见性设置编成计划，提交时切换匹配的 Renderer。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionRendererParticipantConfig :
         RegionParticipantConfig
@@ -141,4 +143,5 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 }

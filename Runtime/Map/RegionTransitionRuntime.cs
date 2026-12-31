@@ -7,8 +7,11 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 区域目标变化后，这里按依赖准备和提交参与者候选，清理被替换的资源并回报就绪状态。
+// 同一区域的后续需求、失败重试和关闭请求由切换循环协调。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal sealed class RegionTransitionRuntime :
         IRegionDemandTransitionSink
     {
@@ -4108,4 +4111,5 @@ namespace CoCoFlow.Map
                         .RuntimeHelpers.GetHashCode(candidate);
         }
     }
+    #endregion
 }

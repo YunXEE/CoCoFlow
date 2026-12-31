@@ -4,8 +4,10 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 
+// 注册表和编解码器通过这里递归检查结构体字段与集合元素，拒绝不支持的存档类型。
 namespace CoCoFlow.Persistence
 {
+    #region Internal Logic
     internal static class PersistenceDataTypeValidator
     {
         private static readonly Dictionary<Type, FieldInfo[]> Fields = new Dictionary<Type, FieldInfo[]>();
@@ -98,4 +100,5 @@ namespace CoCoFlow.Persistence
             ValidateStruct(type, path, visiting);
         }
     }
+    #endregion
 }

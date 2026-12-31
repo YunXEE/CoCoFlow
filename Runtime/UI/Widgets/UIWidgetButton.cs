@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
 
+// 按钮按配置将点击转交 UIManager 打开或关闭面板，或调用自定义事件。
 namespace CoCoFlow.UI
 {
     // 定义按钮的内置行为类型

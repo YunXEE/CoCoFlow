@@ -4,10 +4,12 @@ using System.Globalization;
 using CoCoFlow.Core;
 using CoCoFlow.StateGraph;
 
+// 编辑器调试器通过这里查找实体最近的存档帧，只解码来源信息，不把存档应用到运行中的图。
 namespace CoCoFlow.Persistence
 {
     using StateGraphHost = global::CoCoFlow.StateGraph.StateGraphHost;
 
+    #region Internal Logic
     /// <summary>Metadata copied from one successfully decoded on-disk save record.</summary>
     internal readonly struct PersistedFrameDebugInfo
     {
@@ -149,5 +151,6 @@ namespace CoCoFlow.Persistence
             return info.IsValid;
         }
     }
+    #endregion
 }
 #endif

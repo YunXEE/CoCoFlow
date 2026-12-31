@@ -6,8 +6,10 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using UnityEngine;
 
+// 绑定编译器在接受冻结计划前遍历其字段，拒绝可变集合等不能安全保留的引用。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal static class RegionPlanPurityValidator
     {
         internal static bool TryValidate(
@@ -326,4 +328,5 @@ namespace CoCoFlow.Map
                 RuntimeHelpers.GetHashCode(value);
         }
     }
+    #endregion
 }

@@ -3,8 +3,10 @@ using CoCoFlow.Content;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 池配置把标识关联到预制体来源、预热量和保留上限，租还回调通过上下文读取本次操作信息。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     [Serializable]
     public struct PoolId : IEquatable<PoolId>
     {
@@ -206,4 +208,5 @@ namespace CoCoFlow.Pooling
         bool TryOnRent(in PoolRentContext context, out CoCoDiagnostic diagnostic);
         bool TryOnReturn(in PoolReturnContext context, out CoCoDiagnostic diagnostic);
     }
+    #endregion
 }

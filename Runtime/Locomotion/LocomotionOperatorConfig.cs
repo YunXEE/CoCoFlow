@@ -1,7 +1,9 @@
 using UnityEngine;
 
+// 移动 Operator 通过 ToConfig 读取资产中的重力、地面检测和转向参数。
 namespace CoCoFlow.Locomotion
 {
+    #region Public API
     /// <summary>
     /// Authored locomotion configuration (CL serialized fields, verbatim).
     /// </summary>
@@ -35,4 +37,5 @@ namespace CoCoFlow.Locomotion
             RotationSmoothTime = rotationSmoothTime,
         };
     }
+    #endregion
 }

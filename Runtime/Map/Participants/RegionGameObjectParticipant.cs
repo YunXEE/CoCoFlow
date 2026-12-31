@@ -4,8 +4,11 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 区域候选在提交时改变片段的激活状态，组件参与者复用本文件的基类管理各自的启用状态。
+// 移除时恢复原值，被新候选替换时保留已提交的状态。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionGameObjectParticipantConfig :
         RegionParticipantConfig
@@ -260,7 +263,9 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class RegionEnabledComponentPlan :
         IRegionParticipantPlan
     {
@@ -474,4 +479,5 @@ namespace CoCoFlow.Map
             }
         }
     }
+    #endregion
 }

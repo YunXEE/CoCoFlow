@@ -3,6 +3,7 @@ using System;
 // Host 调试器读取上一次提交的活动层和节点状态，界面刷新不会推进执行器。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存上一次成功提交时一个活动节点的身份和进度。</summary>
     internal readonly struct StateGraphCommittedDebugActiveState
     {
@@ -96,4 +97,5 @@ namespace CoCoFlow.StateGraph
 
         internal StateGraphCommittedDebugLayer GetLayer(int index) => _layers[index];
     }
+    #endregion
 }

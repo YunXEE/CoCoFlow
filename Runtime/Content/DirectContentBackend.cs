@@ -7,8 +7,10 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+// 直接引用的资源由此后端校验类型并返回，附加场景则按构建设置中的路径加载和卸载。
 namespace CoCoFlow.Content
 {
+    #region Internal Logic
     internal sealed class DirectContentBackend : IContentBackend
     {
         private readonly struct ResolvedSceneLocation
@@ -328,4 +330,5 @@ namespace CoCoFlow.Content
             return id;
         }
     }
+    #endregion
 }

@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using CoCoFlow.Content;
 using CoCoFlow.Core;
 
+// 对象池记录实例和作用域事件，运行时把条目计数、状态及诊断复制给监视器。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     public enum PoolDiagnosticEventKind
     {
         ScopeCreated = 0,
@@ -180,7 +182,9 @@ namespace CoCoFlow.Pooling
         public IReadOnlyList<PoolScopeSnapshot> Scopes { get; }
         public IReadOnlyList<PoolDiagnosticRecord> Diagnostics { get; }
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class PoolDiagnosticLedger
     {
         private readonly PoolDiagnosticRecord[] records;
@@ -246,4 +250,5 @@ namespace CoCoFlow.Pooling
             return snapshot;
         }
     }
+    #endregion
 }

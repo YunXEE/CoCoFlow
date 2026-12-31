@@ -1,7 +1,9 @@
 using CoCoFlow.Core;
 
+// 区域编译和切换流程通过这里生成带领域与错误码的诊断，交给调用方或监视器。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal static class RegionErrors
     {
         internal static CoCoDiagnostic InvalidIdentifier(string message) =>
@@ -74,4 +76,5 @@ namespace CoCoFlow.Map
                 code,
                 message);
     }
+    #endregion
 }

@@ -4,8 +4,10 @@ using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 存档宿主的 Inspector 编辑槽位与目录，预览解析结果，运行时显示活动宿主实际使用的路径。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Public API
     [CustomEditor(typeof(PersistenceHost))]
     public sealed class PersistenceHostEditor : UnityEditor.Editor
     {
@@ -31,7 +33,7 @@ namespace CoCoFlow.Editor.Persistence
                     EditorGUILayout.PropertyField(serializedObject.FindProperty("saveDirectory"), new GUIContent("Save Directory"));
                 EditorGUILayout.LabelField(debugMode.boolValue
                     ? "Editor only: saves and loads use Assets/DebugSaves. Save Directory is retained for normal mode and builds. Files are created when saving; existing saves are not moved."
-                    : "Empty uses the default location. Relative folders go under it; absolute paths use that location directly.", EditorStyles.wordWrappedMiniLabel);
+                    : "Leave blank to use Application.persistentDataPath. Relative paths start there. A path like ../SharedSaves can point outside that directory. Absolute paths are used directly.", EditorStyles.wordWrappedMiniLabel);
             }
             serializedObject.ApplyModifiedProperties();
 
@@ -101,4 +103,5 @@ namespace CoCoFlow.Editor.Persistence
             }
         }
     }
+    #endregion
 }

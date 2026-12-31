@@ -5,6 +5,7 @@ using CoCoFlow.Core;
 // 存放一个实例的运行绑定和输入游标，场景 Host 选择提交或丢弃的时点。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>持有一次 Host 启动的输入、槽布局和图绑定，保留重试所需的输入帧。</summary>
     internal sealed class HostRuntimeBindings : IDisposable
     {
@@ -198,5 +199,6 @@ namespace CoCoFlow.StateGraph
                    result == IntentSourceSampleResult.NoValue;
         }
     }
+    #endregion
 
 }

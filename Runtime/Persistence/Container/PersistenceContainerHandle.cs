@@ -1,7 +1,9 @@
 using System;
 
+// 业务脚本凭类型和 ID 从所属宿主取得对应行的引用，直接读写这行数据。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     /// <summary>A fixed type/ID key; resolve Value again after loading a save.</summary>
     public readonly struct PersistenceContainerHandle<T> where T : struct
     {
@@ -25,4 +27,5 @@ namespace CoCoFlow.Persistence
             Id = id;
         }
     }
+    #endregion
 }

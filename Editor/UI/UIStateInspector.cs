@@ -4,8 +4,10 @@ using UnityEditor;
 using UnityEngine;
 using CoCoFlow.UI;
 
+// UI 监视窗口在运行时读取面板栈、场景 UI 和独立指示器，展示当前界面状态。
 namespace CoCoFlow.Editor.UI
 {
+    #region Public API
     public class UIStateMonitor : EditorWindow
     {
         private Vector2 _scrollPosition;
@@ -231,4 +233,5 @@ namespace CoCoFlow.Editor.UI
             }
         }
     }
+    #endregion
 }

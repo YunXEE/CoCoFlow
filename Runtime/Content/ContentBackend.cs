@@ -3,8 +3,11 @@ using System.Threading;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
+// ContentRuntime 向后端传入引用和目标类型，后端返回带释放操作的资源或失败诊断。
+// 加载失败若仍有资源待清理，运行时通过结果领取一次清理权。
 namespace CoCoFlow.Content
 {
+    #region Public API
     public readonly struct ContentBackendRequest
     {
         internal ContentBackendRequest(ContentReference reference, Type valueType)
@@ -49,7 +52,9 @@ namespace CoCoFlow.Content
                 ? UniTask.FromResult(CoCoDiagnostic.None)
                 : releaseAsync();
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class ContentBackendFailureCleanup
     {
         private Func<UniTask<CoCoDiagnostic>> cleanupAsync;
@@ -91,7 +96,9 @@ namespace CoCoFlow.Content
             Interlocked.Exchange(ref cleanupAsync, null);
         }
     }
+    #endregion
 
+    #region Public API
     public readonly struct ContentBackendLoadResult
     {
         private ContentBackendLoadResult(
@@ -178,4 +185,5 @@ namespace CoCoFlow.Content
                 nameof(diagnostic));
         }
     }
+    #endregion
 }

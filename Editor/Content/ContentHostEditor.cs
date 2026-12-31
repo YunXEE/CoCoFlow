@@ -5,8 +5,10 @@ using CoCoFlow.Core;
 using UnityEditor;
 using UnityEngine;
 
+// 内容宿主的 Inspector 校验后端配置，展示运行状态与诊断，并提供监视器入口。
 namespace CoCoFlow.Editor.Content
 {
+    #region Internal Logic
     [CustomEditor(typeof(ContentHost))]
     internal sealed class ContentHostEditor : UnityEditor.Editor
     {
@@ -220,4 +222,5 @@ namespace CoCoFlow.Editor.Content
                 messageType);
         }
     }
+    #endregion
 }

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 
+// 容器宿主为每种结构体建立一张按 ID 索引的表，句柄访问和存档捕获都从表中取值。
 namespace CoCoFlow.Persistence
 {
+    #region Internal Logic
     internal sealed class PersistenceContainerTable
     {
         private readonly Type _dataType;
@@ -51,4 +53,5 @@ namespace CoCoFlow.Persistence
         public object BoxedValue => Value;
         internal PersistenceContainerCell(T value) { Value = value; }
     }
+    #endregion
 }

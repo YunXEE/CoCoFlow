@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 场景组件通过宿主启动、步进或停止图实例，宿主把输入、图求值、场景执行与提交串联起来。
 namespace CoCoFlow.StateGraph
 {
     #region Internal Logic

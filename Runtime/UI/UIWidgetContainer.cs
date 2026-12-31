@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 
+// 容器按布局、对齐和间距计算每个位置的矩形，供控件排布和编辑器预览使用。
 namespace CoCoFlow.UI
 {
     public enum UIWidgetContainerLayout { Column, Row, Grid }

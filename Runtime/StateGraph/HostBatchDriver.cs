@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
+// 批处理驱动按 Update 和 FixedUpdate 将宿主分组，在主线程准备输入，待并行求值后按实例顺序收尾。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>Session-local scheduling for the two opt-in Unity callbacks.</summary>
     internal sealed class HostBatchDriver : IDisposable
     {
@@ -147,4 +149,5 @@ namespace CoCoFlow.StateGraph
             _fixed.BySize.Clear();
         }
     }
+    #endregion
 }

@@ -3,8 +3,8 @@
 > **Maturity: Mature** · Documentation baseline: `0.4.4` · Updated 2026-10-18
 >
 > The module originated in 0.3.9. The current Runtime API is stable and supports
-> schema v2, typed data Containers, and StateGraph ContextFrame persistence. The older
-> `ICoCoContext` adapter path remains supported for compatibility.
+> schema v2, typed data Containers, and StateGraph ContextFrame persistence.
+> Containers can be saved independently of entity ContextFrames.
 
 Persistence writes local JSON save slots. A save document contains slot
 metadata, per-entity Context records, and the active Container section.
@@ -93,8 +93,9 @@ objects or resolve the optional Prefab Key by itself.
 
 ## StateGraph ContextFrame path
 
-When `PersistenceContext` finds a `StateGraphHost` on the same GameObject,
-StateGraph is the preferred capture path:
+Place `PersistenceContext` and `StateGraphHost` on the same GameObject.
+Without that Host, `TryCapture` returns `false` (the internal result is
+`Unsupported`) and applying an existing, valid ContextFrame record fails.
 
 1. `TryCapturePersistencePayload` captures the committed ContextFrame payload.
 2. The payload is stored in a record discriminated as
@@ -123,18 +124,6 @@ Contexts that register later check the pending section and apply their matching
 record. StateGraph records may additionally wait for a Created or Stopped Host
 to enter a live lifecycle. Call `PersistenceSession.ClearPendingDocument()`
 when the project no longer wants late registrants to consume the loaded save.
-
-## Compatibility Context adapters
-
-If no `StateGraphHost` is present, `PersistenceContext` tries the registered
-`IPersistenceContextAdapter` implementations against an `ICoCoContext` on the
-same object. The package supplies no built-in Character or Item adapter.
-Projects implement `IPersistenceContextAdapter` and register their adapters
-through `PersistenceContextAdapterRegistry.Register`.
-
-This path remains supported. It captures selected typed facts into
-`PersistenceContextRecord`; it is not treated as deprecated or as an API that
-must be replaced.
 
 ## Containers
 
@@ -166,9 +155,12 @@ same existing static flow, slots, and Session.
 
 `PersistenceHost` stores the scene/prefab configuration: **Container Host**,
 **Max Save Slots** (default 3), **Initial Slot** (default 0), and **Save Directory**.
-The directory may be empty for `Application.persistentDataPath`, a relative
-folder under that location, or an absolute path. Its Inspector shows the resolved
-absolute directory and slot-file path, with **Open Folder** and **Copy Path**.
+Leave **Save Directory** blank to use `Application.persistentDataPath`.
+Relative paths start there and are normalized, so `..` can take a save outside
+that directory. For example, if the default is `…/Game`, `Saves` resolves to
+`…/Game/Saves` and `../SharedSaves` resolves to `…/SharedSaves`. Absolute paths
+are used directly. The Inspector shows the resolved directory and slot-file
+path, with **Open Folder** and **Copy Path**.
 Previewing paths does not create directories. Configuration fields are locked
 during Play; runtime values and the connected ContainerHost remain visible.
 

@@ -1,7 +1,9 @@
 using System;
 
+// 依赖编译器把触发能力、目标区域和覆盖范围写入规则，切换时按当前能力判断规则是否生效。
 namespace CoCoFlow.Map
 {
+    #region Public API
     /// <summary>
     /// Immutable cross-Region dependency data produced by
     /// <see cref="RegionBindingCompiler"/>.
@@ -44,4 +46,5 @@ namespace CoCoFlow.Map
                 other.Fingerprint,
                 StringComparison.Ordinal);
     }
+    #endregion
 }

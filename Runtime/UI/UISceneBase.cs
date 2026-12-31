@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using CoCoFlow.Core;
 
+// 场景 UI 为子控件提供独立于面板栈的宿主，在启用和停用时管理事件订阅。
 namespace CoCoFlow.UI
 {
     /// <summary>

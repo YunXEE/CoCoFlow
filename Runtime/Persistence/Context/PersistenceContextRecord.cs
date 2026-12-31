@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 
+// 实体记录保存稳定 ID 和上下文类型，StateGraph 通过专用载荷字段传递持久帧。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     [Serializable]
     public struct PersistenceVector3Data
     {
@@ -93,4 +95,5 @@ namespace CoCoFlow.Persistence
             return true;
         }
     }
+    #endregion
 }

@@ -1,8 +1,10 @@
 using System;
 using UnityEngine.Pool;
 
+// PoolEntry 通过此适配器取出、归还和清空 Unity 对象池中的实例记录。
 namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     internal sealed class UnityObjectPoolAdapter : IDisposable
     {
         private readonly PoolEntry entry;
@@ -80,4 +82,5 @@ namespace CoCoFlow.Pooling
             pool.Dispose();
         }
     }
+    #endregion
 }

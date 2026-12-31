@@ -6,8 +6,10 @@ using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 
+// 编辑器加载或用户要求重新扫描时，从项目程序集构建标准目录，供图编辑和校验使用。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>
     /// Feeds the graph authoring window's descriptor lists from the standard
     /// catalog. Rebuilds on domain reload and on demand via Rescan().
@@ -55,5 +57,6 @@ namespace CoCoFlow.Editor.StateGraph
                     : "[CoCoFlow] no State-attributed classes found.");
         }
     }
+    #endregion
 }
 #endif

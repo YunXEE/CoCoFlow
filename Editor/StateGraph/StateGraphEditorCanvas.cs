@@ -6,15 +6,17 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 图编辑器在同一画布绘制所选层的谱系与转换，把卡片拖动、折叠和连线操作交给控制器处理。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>
     /// StateGraph 自研画布（P03 重做，D2：不迁 GraphView）。
     /// 指针语义与既有交互测试逐条锚定：中键平移、滚轮缩放(0.25–2)、
     /// 卡片拖动（错误指针忽略/取消还原/捕获丢失还原/单次提交）、
     /// 过渡拖拽（捕获/取消/恰完成一次）、右键上下文菜单。
     /// D8：边呈现照搬 Animator——中心锚定、双向平行偏移、方向三角、
-    /// 自环回环、点击线选中 Transition、双击 Composite 下钻。
+    /// 自环回环、点击线选中 Transition。所选层共用一张画布，复合节点可折叠或展开子树。
     /// </summary>
     internal sealed class StateGraphEditorCanvas : VisualElement, IDisposable
     {
@@ -167,7 +169,7 @@ namespace CoCoFlow.Editor.StateGraph
 
         internal event Action<Vector2> ContextRequested;
 
-        /// <summary>卡片右键（无拖拽位移）：请求该 State 的上下文菜单（建子级/下钻入口）。</summary>
+        /// <summary>右键单击卡片时，请求显示该节点的上下文菜单，用于添加子状态。</summary>
         internal event Action<SerializedId128> CardContextRequested;
 
         /// <summary>当前边命中几何数（重绘后更新；测试/诊断用）。</summary>
@@ -1641,7 +1643,7 @@ namespace CoCoFlow.Editor.StateGraph
                     out StateId sourceId) ||
                 !StateId.TryCreate(targetStateId.High, targetStateId.Low, out StateId targetId))
             {
-                // 维护者反馈：右键未拖拽（位移≈0）时弹卡片菜单（建子级/下钻），
+                // 松开右键时，若指针位移在阈值内则请求卡片菜单，
                 // 而不是静默取消。
                 if ((endPanelPosition - transitionDragStartPanel).sqrMagnitude <= 25f)
                 {
@@ -2172,4 +2174,5 @@ namespace CoCoFlow.Editor.StateGraph
             return false;
         }
     }
+    #endregion
 }

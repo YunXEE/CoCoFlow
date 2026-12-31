@@ -2,8 +2,10 @@ using System;
 using System.Threading;
 using UnityEngine;
 
+// Unity 初始化时记录主线程编号，供 ContentRuntime 核对调用线程。
 namespace CoCoFlow.Content
 {
+    #region Internal Logic
     internal static class ContentMainThreadGuard
     {
         private static int mainThreadId;
@@ -36,4 +38,5 @@ namespace CoCoFlow.Content
             }
         }
     }
+    #endregion
 }

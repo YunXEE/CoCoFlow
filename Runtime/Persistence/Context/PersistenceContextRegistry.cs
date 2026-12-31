@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// 会话按已注册实体捕获记录，加载时按稳定 ID 匹配，稍后注册的实体也会检查待应用文档。
 namespace CoCoFlow.Persistence
 {
     public static class PersistenceContextRegistry

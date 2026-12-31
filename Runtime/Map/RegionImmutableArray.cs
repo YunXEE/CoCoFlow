@@ -2,8 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 
+// 参与者冻结计划时复制集合中的元素，使用方只能按索引或枚举读取这份副本。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public sealed class RegionImmutableArray<T> :
         IReadOnlyList<T>
     {
@@ -42,4 +44,5 @@ namespace CoCoFlow.Map
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
+    #endregion
 }

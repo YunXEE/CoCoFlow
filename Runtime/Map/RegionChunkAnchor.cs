@@ -5,8 +5,10 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Scripting.APIUpdating;
 
+// 场景加载后，参与者通过锚点核对区块身份和受管根节点的初始状态，再按片段路径定位对象。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoRegionChunkAnchor")]
     public sealed class RegionChunkAnchor :
@@ -248,4 +250,5 @@ namespace CoCoFlow.Map
             return true;
         }
     }
+    #endregion
 }

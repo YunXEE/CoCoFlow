@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CoCoFlow.Content;
 
+// 绑定编译器把层级、区块场景、参与者节点和依赖规则汇入区域计划，供需求解析与切换使用。
+// 内部蓝图保留 RegionProfile 的编译结果，供绑定阶段补入具体场景和片段信息。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public readonly struct RegionCompiledSceneReference :
         IEquatable<RegionCompiledSceneReference>
     {
@@ -410,7 +413,9 @@ namespace CoCoFlow.Map
             return false;
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal sealed class RegionCompiledProfileBlueprint
     {
         internal RegionCompiledProfileBlueprint(
@@ -550,4 +555,5 @@ namespace CoCoFlow.Map
         internal RegionCapabilitySet EffectiveCapabilities { get; }
         internal RegionParticipantRegistration Registration { get; }
     }
+    #endregion
 }

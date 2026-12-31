@@ -3,8 +3,10 @@ using System.Collections.ObjectModel;
 using CoCoFlow.Content;
 using CoCoFlow.Core;
 
+// 运行时把区域切换中的参与者、依赖关系和需求状态复制到快照，供地图监视器展示。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal enum RegionMonitorParticipantRole
     {
         Committed = 0,
@@ -197,4 +199,5 @@ namespace CoCoFlow.Map
         internal IReadOnlyList<RegionTransitionMonitorRegionSnapshot>
             TransitionRegions => transitionRegions;
     }
+    #endregion
 }

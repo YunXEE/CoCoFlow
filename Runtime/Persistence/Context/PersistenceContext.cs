@@ -10,6 +10,8 @@ using UnityEditor.SceneManagement;
 using UnityEngine.SceneManagement;
 #endif
 
+// 实体按稳定 ID 注册，捕获和应用 ContextFrame 时都从同一对象取得 StateGraphHost。
+// 宿主处于 Created 或 Stopped 时可延后应用，加载令牌防止同一次读档重复消费记录。
 namespace CoCoFlow.Persistence
 {
     using StateGraphHost = global::CoCoFlow.StateGraph.StateGraphHost;

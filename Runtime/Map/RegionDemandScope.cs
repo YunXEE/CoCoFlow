@@ -5,8 +5,11 @@ using System.Threading.Tasks;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
+// 调用方在作用域内取得需求租约，通过租约更新需求、等待对应修订就绪或撤销需求。
+// 作用域关闭时一并释放仍归它管理的租约。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public sealed class RegionDemandScope : IDisposable
     {
         private readonly RegionRuntime runtime;
@@ -526,4 +529,5 @@ namespace CoCoFlow.Map
             return await waiter.Task;
         }
     }
+    #endregion
 }

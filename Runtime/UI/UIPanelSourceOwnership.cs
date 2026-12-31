@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Content;
 using UnityEngine;
 
+// 面板绑定预制体来源的租约和作用域，销毁时先释放租约再关闭作用域。
 namespace CoCoFlow.UI
 {
+    #region Internal Logic
     [AddComponentMenu("")]
     [DisallowMultipleComponent]
     internal sealed class UIPanelSourceOwnership : MonoBehaviour
@@ -35,4 +37,5 @@ namespace CoCoFlow.UI
             _isBound = false;
         }
     }
+    #endregion
 }

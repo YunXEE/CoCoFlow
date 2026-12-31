@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 
+// 控件在父级查找所属面板或场景 UI，启用时让子类重置状态，通过 CanvasGroup 控制交互。
 namespace CoCoFlow.UI
 {
     [RequireComponent(typeof(CanvasGroup))]

@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-// 允许图绑定、编辑器与包测试使用本程序集的框架入口，普通玩法程序集通过公开合同接入。
+// CoCoFlow.Runtime 向 CoCoFlow.Editor 和下列包测试程序集开放内部成员。
 [assembly: InternalsVisibleTo("CoCoFlow.Editor")]
 [assembly: InternalsVisibleTo("CoCoFlow.Tests.Editor.Content")]
 [assembly: InternalsVisibleTo("CoCoFlow.Tests.Editor.Map")]

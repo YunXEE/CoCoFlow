@@ -4,8 +4,10 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 区域候选对片段中的粒子系统执行播放、暂停或停止操作，移除时按原播放状态恢复。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public enum RegionParticleAction
     {
         Play = 0,
@@ -398,4 +400,5 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 }

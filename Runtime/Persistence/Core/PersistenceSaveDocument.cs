@@ -1,7 +1,9 @@
 using System;
 
+// 会话用带版本的文档封装槽位元数据、实体和容器记录，读取旧文档时按版本迁移。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     [Serializable]
     public sealed class PersistenceSaveDocument
     {
@@ -56,4 +58,5 @@ namespace CoCoFlow.Persistence
             return document;
         }
     }
+    #endregion
 }

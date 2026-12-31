@@ -4,8 +4,10 @@ using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
+// RegionProfile 的 Inspector 用矩阵编辑各参与者在不同层级的设置，并显示身份与编译诊断。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [CustomEditor(typeof(RegionProfile))]
     internal sealed class RegionProfileEditor : UnityEditor.Editor
     {
@@ -479,4 +481,5 @@ namespace CoCoFlow.Editor.Map
             internal RegionCompileDiagnostic Diagnostic { get; }
         }
     }
+    #endregion
 }
