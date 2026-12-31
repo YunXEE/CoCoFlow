@@ -5,8 +5,10 @@ using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
+// 区域绑定的 Inspector 编辑区块、槽位和依赖，重新编译后显示覆盖范围及配置错误。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [CustomEditor(typeof(RegionBinding))]
     internal sealed class RegionBindingEditor : UnityEditor.Editor
     {
@@ -370,4 +372,5 @@ namespace CoCoFlow.Editor.Map
                     : MessageType.Info;
         }
     }
+    #endregion
 }

@@ -5,6 +5,7 @@ using CoCoFlow.Core;
 // 图资产编译和缓存共用这个结果，保留准确的资产诊断及纯图指纹。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>汇总资产预检、快照适配及图编译产生的诊断和只读图。</summary>
     internal sealed class GraphAssetCompileResult
     {
@@ -146,4 +147,5 @@ namespace CoCoFlow.StateGraph
             return false;
         }
     }
+    #endregion
 }

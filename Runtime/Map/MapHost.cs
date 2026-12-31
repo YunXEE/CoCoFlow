@@ -7,8 +7,10 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 场景通过 MapHost 编译区域绑定并接入内容运行时，调用方可创建需求作用域、重试切换和读取监视快照。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [DisallowMultipleComponent]
     [MovedFrom(true, sourceClassName: "CoCoMapHost")]
     public sealed class MapHost : MonoBehaviour
@@ -359,4 +361,5 @@ namespace CoCoFlow.Map
                 "One or more bootstrap Region Bindings did not compile.");
         }
     }
+    #endregion
 }

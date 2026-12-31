@@ -4,6 +4,7 @@ using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 
+// 宿主检查器从恢复根节点沿下游引用生成预览，标出断点并为候选组件规划接线顺序。
 namespace CoCoFlow.Editor.StateGraph
 {
     internal static class StateGraphHostRestoreChain

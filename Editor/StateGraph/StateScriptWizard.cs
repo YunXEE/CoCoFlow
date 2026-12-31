@@ -6,8 +6,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
+// 节点详情面板传入状态名，向导生成带状态标记的逻辑脚本，在目录没有程序集归属时补建定义。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     /// <summary>
     /// Generates a fully compilable state logic script from a name:
     /// State attribute and an editable class shell
@@ -233,6 +235,7 @@ namespace CoCoFlow.Editor.StateGraph
         }
 
             }
+    #endregion
 
 }
 #endif

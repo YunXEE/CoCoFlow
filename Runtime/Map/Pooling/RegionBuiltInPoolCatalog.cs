@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CoCoFlow.Core;
 
+// 项目显式提供池绑定后，通过此入口把池参与者登记到区域目录，并可读取构建需保留的类型。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public static class RegionBuiltInPoolCatalog
     {
         public const string ParticipantTypeValue = "cocoflow.pool-scope";
@@ -85,4 +87,5 @@ namespace CoCoFlow.Map
             return new ReadOnlyCollection<Type>(types);
         }
     }
+    #endregion
 }

@@ -5,8 +5,10 @@ using CoCoFlow.Map;
 using UnityEditor;
 using UnityEngine;
 
+// 此视图从地图宿主读取快照，展开需求、区域、参与者和依赖，定位未就绪的环节。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     internal sealed class RegionRuntimeMonitorView
     {
         private readonly HashSet<string> expandedRegions =
@@ -500,4 +502,5 @@ namespace CoCoFlow.Editor.Map
                 type);
         }
     }
+    #endregion
 }

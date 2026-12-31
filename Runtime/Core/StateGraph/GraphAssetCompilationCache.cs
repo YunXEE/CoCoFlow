@@ -6,6 +6,7 @@ using System.Threading;
 // 多个 Host 可复用同一图版本的编译结果；失败条目允许重新编译。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>用图身份、内容、Catalog 及编译器版本标识一次编译输入。</summary>
     internal readonly struct GraphAssetCompilationCacheKey :
         IEquatable<GraphAssetCompilationCacheKey>
@@ -124,4 +125,5 @@ namespace CoCoFlow.StateGraph
                 Lazy<GraphAssetCompileResult>>>)entries).Remove(entry);
         }
     }
+    #endregion
 }

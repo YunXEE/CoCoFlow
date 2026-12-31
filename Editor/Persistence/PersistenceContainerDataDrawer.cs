@@ -6,8 +6,10 @@ using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 容器检查器按结构体字段类型递归绘制初始值，分别处理基本值和集合元素。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Internal Logic
     internal static class PersistenceContainerDataDrawer
     {
         internal static object Draw(Type type, object value, string label)
@@ -78,4 +80,5 @@ namespace CoCoFlow.Editor.Persistence
             return list;
         }
     }
+    #endregion
 }

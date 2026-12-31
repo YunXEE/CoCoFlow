@@ -8,8 +8,10 @@ using CoCoFlow.Pooling;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 区域编译时冻结池配置，候选在准备阶段取得池作用域并预热，清理时交还所持资源。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionPoolProfileBinding
     {
@@ -649,4 +651,5 @@ namespace CoCoFlow.Map
                 Task<RegionParticipantCleanupResult> task) =>
             await task;
     }
+    #endregion
 }

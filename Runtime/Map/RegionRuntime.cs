@@ -6,8 +6,11 @@ using CoCoFlow.Content;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
+// MapHost 把需求交给区域运行时，运行时按区域和区块汇总租约，计算目标能力并请求切换。
+// 调用方通过修订号和快照区分当前需求与已经生效的状态。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public readonly struct RegionDemandRuntimeSnapshot
     {
         internal RegionDemandRuntimeSnapshot(
@@ -187,7 +190,9 @@ namespace CoCoFlow.Map
         public IReadOnlyList<RegionRuntimeRegionState> Regions => regions;
         public CoCoDiagnostic LastDiagnostic { get; }
     }
+    #endregion
 
+    #region Internal Logic
     internal readonly struct RegionDemandLeaseSnapshot
     {
         internal RegionDemandLeaseSnapshot(
@@ -308,7 +313,9 @@ namespace CoCoFlow.Map
 
         void ForceShutdown();
     }
+    #endregion
 
+    #region Public API
     public sealed class RegionRuntime
     {
         private sealed class ContentShutdownParticipant :
@@ -1530,4 +1537,5 @@ namespace CoCoFlow.Map
             return await task;
         }
     }
+    #endregion
 }

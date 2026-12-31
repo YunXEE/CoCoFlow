@@ -1,8 +1,10 @@
 using System;
 using UnityEngine;
 
+// InputReader 把动作、绑定文本、设备路径、图标和回退状态一起交给提示控件。
 namespace CoCoFlow.Input
 {
+    #region Public API
     public enum InputPromptFallbackState : byte
     {
         None = 0,
@@ -43,4 +45,5 @@ namespace CoCoFlow.Input
                                BindingIndex >= 0 &&
                                HasBindingDisplay;
     }
+    #endregion
 }

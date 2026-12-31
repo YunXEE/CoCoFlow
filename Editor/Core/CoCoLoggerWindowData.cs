@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using CoCoFlow.Core;
 
+// 日志窗口把事件交给这里缓存，按模块筛选可见记录，并为模块分配显示颜色。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>按收到的日志保存窗口列表、模块可见性和级别筛选状态。</summary>

@@ -3,8 +3,10 @@ using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 存档窗口显示当前目录和槽位文件，把手动存取和清理请求交给存档系统及文件存储。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Public API
     public sealed class PersistenceSaveEditor : EditorWindow
     {
         private int _slotIndex;
@@ -57,4 +59,5 @@ namespace CoCoFlow.Editor.Persistence
             GUI.backgroundColor = Color.white;
         }
     }
+    #endregion
 }

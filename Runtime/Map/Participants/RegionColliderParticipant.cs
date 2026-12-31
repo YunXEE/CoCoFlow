@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 区域配置决定是否遍历子节点，候选提交时切换目标片段中 Collider 的启用状态。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionColliderParticipantConfig :
         RegionParticipantConfig
@@ -141,4 +143,5 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 }

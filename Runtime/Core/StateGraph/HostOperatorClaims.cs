@@ -5,6 +5,7 @@ using CoCoFlow.Core;
 // Operator 运行前按整组争用规则选出所有者；变更随 Context 提交，读档时按恢复的激活号重建。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>维护一次 Host 运行中 Operator 的资源占用、候选所有者和恢复状态。</summary>
     internal sealed class HostOperatorClaims : IDisposable
     {
@@ -942,4 +943,5 @@ namespace CoCoFlow.StateGraph
         }
 
     }
+    #endregion
 }

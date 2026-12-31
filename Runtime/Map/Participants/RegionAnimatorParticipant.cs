@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 区域编译时冻结片段范围和开关设置，候选提交时将设置应用到匹配的 Animator。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionAnimatorParticipantConfig :
         RegionParticipantConfig
@@ -141,4 +143,5 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 }

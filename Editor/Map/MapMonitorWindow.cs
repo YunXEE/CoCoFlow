@@ -3,8 +3,10 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 地图监视窗口跟随选中的宿主，定期刷新并将宿主交给视图绘制。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [MovedFrom(true, sourceClassName: "CoCoMapMonitorWindow")]
     internal sealed class MapMonitorWindow :
         EditorWindow
@@ -94,4 +96,5 @@ namespace CoCoFlow.Editor.Map
                     MapHost>(true);
         }
     }
+    #endregion
 }

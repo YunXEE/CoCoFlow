@@ -4,8 +4,10 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 窗口跟随当前选择或指定的内容宿主，定期刷新窗口并把宿主的运行时交给监视视图。
 namespace CoCoFlow.Editor.Content
 {
+    #region Internal Logic
     [MovedFrom(true, sourceClassName: "CoCoContentMonitorWindow")]
     internal sealed class ContentMonitorWindow : EditorWindow
     {
@@ -114,4 +116,5 @@ namespace CoCoFlow.Editor.Content
                 messageType);
         }
     }
+    #endregion
 }

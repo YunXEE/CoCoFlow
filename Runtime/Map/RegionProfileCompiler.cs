@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using CoCoFlow.Core;
 
+// 绑定编译器通过这里检查 RegionProfile 的层级、能力和参与者依赖，生成可供绑定的蓝图。
 namespace CoCoFlow.Map
 {
+    #region Internal Logic
     internal sealed class RegionProfileCompiler
     {
         private static readonly RegionCapabilityId[] StandardCapabilities =
@@ -772,4 +774,5 @@ namespace CoCoFlow.Map
             diagnostics.Add(
                 new RegionCompileDiagnostic(path, diagnostic));
     }
+    #endregion
 }

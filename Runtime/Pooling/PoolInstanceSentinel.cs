@@ -1,7 +1,9 @@
 using UnityEngine;
 
+// 池实例销毁时，哨兵用实例序号通知所属条目，解除绑定后不再回调。
 namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     [DisallowMultipleComponent]
     internal sealed class PoolInstanceSentinel : MonoBehaviour
     {
@@ -29,4 +31,5 @@ namespace CoCoFlow.Pooling
             callback?.OnSentinelDestroyed(sequence);
         }
     }
+    #endregion
 }

@@ -8,8 +8,10 @@ using UnityEditor.Compilation;
 using UnityEngine;
 using UnityAssembly = UnityEditor.Compilation.Assembly;
 
+// 图分析与构建检查从目录记录的作者程序集出发，遍历依赖并报告违反纯代码边界的引用路径。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal static class StateGraphAuthoringDependencyClosureValidator
     {
         private static readonly string[] AllowedFrameworkAssemblies =
@@ -445,4 +447,5 @@ namespace CoCoFlow.Editor.StateGraph
             public bool noEngineReferences;
         }
     }
+    #endregion
 }

@@ -1,7 +1,9 @@
 using CoCoFlow.Core;
 
+// 池作用域和条目通过这里报告配置冲突、无效句柄、回调错误和关闭异常。
 namespace CoCoFlow.Pooling
 {
+    #region Internal Logic
     internal static class PoolingErrors
     {
         internal static CoCoDiagnostic InvalidId() =>
@@ -150,4 +152,5 @@ namespace CoCoFlow.Pooling
         private static CoCoDiagnostic Error(CoCoDiagnosticCode code, string message) =>
             CoCoDiagnostic.Error(CoCoDiagnosticDomain.Pooling, code, message);
     }
+    #endregion
 }

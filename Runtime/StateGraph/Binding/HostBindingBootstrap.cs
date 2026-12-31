@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// Unity 加载场景前后检查项目绑定，若尚未显式安装则扫描已加载的项目程序集并尝试安装标准绑定。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>在场景加载前后发现项目状态并安装绑定，保留先行显式安装的 Provider。</summary>
     internal static class HostBindingBootstrap
     {
@@ -63,4 +65,5 @@ namespace CoCoFlow.StateGraph
             }
         }
     }
+    #endregion
 }

@@ -10,8 +10,10 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.Compilation;
 using UnityEditor.UnityLinker;
 
+// 类型选择器按 Player 程序集筛选可用的容器数据类型，构建时为链接器生成保留清单。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Internal Logic
     /// <summary>Preserves only the marked Player data types and their field dependencies.</summary>
     internal static class PersistenceContainerPlayerMetadata
     {
@@ -74,7 +76,9 @@ namespace CoCoFlow.Editor.Persistence
             foreach (FieldInfo field in PersistenceDataTypeValidator.GetFields(type)) Collect(field.FieldType, types);
         }
     }
+    #endregion
 
+    #region Public API
     public sealed class PersistenceContainerLinkerProcessor : IUnityLinkerProcessor
     {
         public int callbackOrder => 0;
@@ -92,4 +96,5 @@ namespace CoCoFlow.Editor.Persistence
             return path;
         }
     }
+    #endregion
 }

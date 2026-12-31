@@ -6,8 +6,10 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
+// 实体检查器通过这里查找预制体 ID 冲突，区分继承和自有标识，确认归属后才允许重建。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Internal Logic
     internal static class PersistenceContextPrefabIds
     {
         internal sealed class Entry
@@ -132,4 +134,5 @@ namespace CoCoFlow.Editor.Persistence
             return false;
         }
     }
+    #endregion
 }

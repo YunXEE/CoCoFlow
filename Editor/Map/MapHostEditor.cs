@@ -5,8 +5,10 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
 
+// 地图宿主的 Inspector 展示绑定编译诊断，并提供构建检查和运行时监视入口。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [CustomEditor(typeof(MapHost))]
     internal sealed class MapHostEditor :
         UnityEditor.Editor
@@ -180,4 +182,5 @@ namespace CoCoFlow.Editor.Map
                         : MessageType.Info);
         }
     }
+    #endregion
 }

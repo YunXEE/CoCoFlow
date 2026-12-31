@@ -14,8 +14,11 @@ using UnityEditor.UnityLinker;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+// 构建前检查区域计划、参与者程序集和区块的冷启动状态，向链接器提供需保留的类型。
+// 收到 Player 场景列表后，再核对直接引用的区块场景路径。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     internal static class MapBuildValidation
     {
         private const string LinkerDirectory =
@@ -640,7 +643,9 @@ namespace CoCoFlow.Editor.Map
                 buildPlayerContext.BuildPlayerOptions.scenes);
         }
     }
+    #endregion
 
+    #region Public API
     public sealed class MapBuildPreprocessor :
         IPreprocessBuildWithReport
     {
@@ -693,7 +698,9 @@ namespace CoCoFlow.Editor.Map
                 "before UnityLinker.");
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal static class MapLinkerState
     {
         private static readonly object Sync = new object();
@@ -750,4 +757,5 @@ namespace CoCoFlow.Editor.Map
                    report.summary.outputPath;
         }
     }
+    #endregion
 }

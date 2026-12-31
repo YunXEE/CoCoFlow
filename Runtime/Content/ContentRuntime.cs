@@ -5,13 +5,18 @@ using System.Threading.Tasks;
 using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 
+// 作用域把请求交给运行时选择后端，兼容的请求共享同一条目，最后一份租约归还后由运行时安排释放。
+// 关闭前先通知已登记的参与者释放持有的内容。
 namespace CoCoFlow.Content
 {
+    #region Internal Logic
     internal interface IContentRuntimeShutdownParticipant
     {
         UniTask<CoCoDiagnostic> DrainBeforeContentShutdownAsync();
     }
+    #endregion
 
+    #region Public API
     public sealed class ContentRuntime
     {
         private readonly struct RequestKey : IEquatable<RequestKey>
@@ -1330,4 +1335,5 @@ namespace CoCoFlow.Content
 
         private bool IsMainThread => Environment.CurrentManagedThreadId == mainThreadId;
     }
+    #endregion
 }

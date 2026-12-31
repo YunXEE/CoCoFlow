@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// 区域绑定用此规则声明哪种能力会触发对另一片区域的需求，并指定目标能力和覆盖区块。
 namespace CoCoFlow.Map
 {
+    #region Public API
     /// <summary>
     /// Declares a make-before-break demand from one Region to another.
     /// The rule is activated when the source Region's resolved effective
@@ -51,4 +53,5 @@ namespace CoCoFlow.Map
             return false;
         }
     }
+    #endregion
 }

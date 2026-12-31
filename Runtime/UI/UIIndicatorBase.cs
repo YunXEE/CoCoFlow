@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using CoCoFlow.Core;
 
+// 独立指示器在启用时绑定事件，停用时清理订阅，编辑器可查看最近收到的数据。
 namespace CoCoFlow.UI
 {
     /// <summary>

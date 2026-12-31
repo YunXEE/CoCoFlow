@@ -2,8 +2,10 @@ using System;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 区域候选按配置查找片段中的 Behaviour，记录各组件原值后在提交时统一设置启用状态。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionBehaviourParticipantConfig :
         RegionParticipantConfig
@@ -141,4 +143,5 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 }

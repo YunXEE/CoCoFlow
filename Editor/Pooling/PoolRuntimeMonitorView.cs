@@ -4,8 +4,10 @@ using CoCoFlow.Pooling;
 using UnityEditor;
 using UnityEngine;
 
+// 对象池监视窗口通过此视图查看作用域、实例数和诊断，并可请求清理空闲实例。
 namespace CoCoFlow.Editor.Pooling
 {
+    #region Internal Logic
     /// <summary>
     /// Read-only projection of one immutable PoolRuntimeSnapshot plus an explicit
     /// manual idle-clear command.
@@ -321,4 +323,5 @@ namespace CoCoFlow.Editor.Pooling
         private static string EmptyAsPlaceholder(string value) =>
             string.IsNullOrEmpty(value) ? "<none>" : value;
     }
+    #endregion
 }

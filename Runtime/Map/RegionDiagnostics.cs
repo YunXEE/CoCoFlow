@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using CoCoFlow.Core;
 
+// 区域编译器用结果对象一起返回产物和带位置的诊断，供宿主与编辑器定位配置问题。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public readonly struct RegionCompileDiagnostic
     {
         public RegionCompileDiagnostic(
@@ -47,4 +49,5 @@ namespace CoCoFlow.Map
             return false;
         }
     }
+    #endregion
 }

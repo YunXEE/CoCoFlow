@@ -6,6 +6,7 @@ using UnityEditor.PackageManager.Requests;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// Setup 窗口展示依赖、模块和编译符号的检查结果，经用户确认后调用对应的配置操作。
 namespace CoCoFlow.Editor.Core
 {
     /// <summary>
@@ -395,7 +396,7 @@ namespace CoCoFlow.Editor.Core
 
         /// <summary>
         /// 徽章（实例级居中修正：文本 MiddleCenter、容器定高、行内垂直居中；
-        /// 不修改冻结的 Editor/Common USS——中文标签与文字基线对齐问题的最小修复）。
+        /// 只调整当前实例，保留 Editor/Core/CoCoEditorCommon.uss 中的共享样式）。
         /// </summary>
         private static VisualElement CreateCenteredBadge(CoCoEditorBadgeKind kind, string text = null)
         {

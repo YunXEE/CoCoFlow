@@ -1,8 +1,11 @@
 using System;
 using CoCoFlow.Core;
 
+// 宿主将已提交的图标识、时钟、各层活动路径和 Context 摘要复制到快照，并记录捕获时的宿主状态。
+// 编辑器通过历史快照读取当前帧和历史环中各帧的元数据。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存调试快照中一个活动节点的身份。</summary>
     internal readonly struct HostDebugActiveState
     {
@@ -183,4 +186,5 @@ namespace CoCoFlow.StateGraph
             _current.GetLayer(index);
     }
 #endif
+    #endregion
 }

@@ -4,8 +4,11 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// 参与者实现这些接口，将配置冻结为计划，再按区域切换请求创建、准备、提交和清理候选。
+// 各阶段通过上下文取得片段解析等能力，并将失败原因交还切换流程。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public enum RegionParticipantCleanupReason
     {
         CandidateCancelled = 0,
@@ -44,7 +47,9 @@ namespace CoCoFlow.Map
             out IRegionParticipantPlan plan,
             out CoCoDiagnostic diagnostic);
     }
+    #endregion
 
+    #region Internal Logic
     /// <summary>
     /// Internal adapter contract for participants whose owned resources must be
     /// released before the Chunk's authoritative Content lease.
@@ -59,7 +64,9 @@ namespace CoCoFlow.Map
         long ContentScopeSequence { get; }
         long ContentLeaseSequence { get; }
     }
+    #endregion
 
+    #region Public API
     public interface IRegionParticipantFactory
     {
         Type CandidateType { get; }
@@ -101,12 +108,16 @@ namespace CoCoFlow.Map
         /// </summary>
         void ForceCleanupNoFail();
     }
+    #endregion
 
+    #region Internal Logic
     internal interface IRegionParticipantTerminalCleanupInterrupt
     {
         void InterruptPendingCleanupForTerminalFallback();
     }
+    #endregion
 
+    #region Public API
     public interface IRegionFragmentResolver
     {
         bool TryResolveGameObject(
@@ -245,4 +256,5 @@ namespace CoCoFlow.Map
             CoCoDiagnostic diagnostic) =>
             new RegionParticipantCleanupResult(false, diagnostic);
     }
+    #endregion
 }

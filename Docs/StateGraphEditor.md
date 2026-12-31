@@ -23,8 +23,8 @@ The Editor works on one `StateGraphAsset` and one selected Layer at a time:
 ```text
 Graph Asset
   -> selected Layer
-    -> current recursive State scope
-      -> leaf States and same-Layer Transitions
+    -> one canvas for the entire State hierarchy and its Transitions
+      -> collapse or expand individual subtrees
 ```
 
 The left header labels Graph and Layer on separate full-width rows, with a compact
@@ -237,8 +237,8 @@ The following view state uses Unity session storage keyed by Asset GUID and
 stable element identities:
 
 - selected Layer;
-- State breadcrumb and foldout state;
-- pan and zoom for the current recursive scope;
+- tree foldouts and independently collapsed canvas subtrees
+- pan and zoom for each Layer's canvas
 - search text;
 - current selection and selected diagnostic location.
 
@@ -336,9 +336,11 @@ cancelled Tick cannot appear as committed snapshot authority and cannot contain
 Trace commit, sequence, or publication entries.
 
 A Faulted Host whose Unity world requires correction remains eligible for a
-snapshot when it is otherwise at an idle committed boundary. That snapshot
-copies the last committed Graph/Context/Claims together with the current Fault,
-correction latch, and diagnostic; capture performs no correction, binding,
+snapshot at an otherwise idle committed boundary. The snapshot contains the
+committed graph and instance IDs, clock, Context header, revision and origin,
+and each Layer's active path and winning Transition. It also records the Host's
+lifecycle, Fault, correction flag and last diagnostic at capture time.
+It contains no Claims list. Capture performs no correction, binding,
 Tick, Trace, or publication work. Temporal Preview and every unresolved
 candidate/transaction boundary remain ineligible.
 

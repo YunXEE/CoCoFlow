@@ -5,8 +5,10 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 创建向导把默认模板复制到项目中的指定路径，再用新资产的 GUID 同步区域配置标识。
 namespace CoCoFlow.Editor.Map
 {
+    #region Internal Logic
     [MovedFrom(true, sourceClassName: "CoCoRegionProfileTemplateWizard")]
     internal sealed class RegionProfileTemplateWizard : EditorWindow
     {
@@ -151,4 +153,5 @@ namespace CoCoFlow.Editor.Map
             }
         }
     }
+    #endregion
 }

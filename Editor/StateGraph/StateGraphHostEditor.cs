@@ -8,6 +8,7 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 宿主检查器组织配置、接线和运行状态，展示恢复链检查结果并提供调试窗口入口。
 namespace CoCoFlow.Editor.StateGraph
 {
     /// <summary>

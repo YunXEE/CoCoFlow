@@ -5,8 +5,10 @@ using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+// 实体存档检查器显示稳定 ID 和锁定状态，提供冲突扫描及在所属预制体上重新生成 ID 的入口。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Internal Logic
     [CustomEditor(typeof(PersistenceContext))]
     internal sealed class PersistenceContextEditor : UnityEditor.Editor
     {
@@ -63,4 +65,5 @@ namespace CoCoFlow.Editor.Persistence
             }
         }
     }
+    #endregion
 }

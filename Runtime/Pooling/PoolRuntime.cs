@@ -6,8 +6,10 @@ using CoCoFlow.Core;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
+// PoolHost 通过运行时分配池作用域、汇总快照，并在内容运行时关闭前收回资源。
 namespace CoCoFlow.Pooling
 {
+    #region Public API
     public sealed class PoolRuntime
     {
         private sealed class ContentShutdownParticipant :
@@ -450,4 +452,5 @@ namespace CoCoFlow.Pooling
             }
         }
     }
+    #endregion
 }

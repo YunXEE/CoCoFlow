@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
+// 滑块值变化时更新数值文本，并把新值交给调用方的回调。
 namespace CoCoFlow.UI
 {
     public sealed class UIWidgetSlider : UIWidgetBase

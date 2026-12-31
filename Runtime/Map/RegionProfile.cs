@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Scripting.APIUpdating;
 
+// 编辑器用 RegionProfile 保存区域层级和参与者定义，层级调整时按标识同步参与者的逐层设置。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [CreateAssetMenu(
         fileName = "RegionProfile",
         menuName = "CoCoFlow/Map/Region Profile")]
@@ -78,4 +80,5 @@ namespace CoCoFlow.Map
             return defaults;
         }
     }
+    #endregion
 }

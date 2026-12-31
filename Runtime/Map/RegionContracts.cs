@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
 
+// 调用方用区域标识、能力集合和区块覆盖范围描述需求，通过修订号和就绪结果跟踪处理进度。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public struct RegionProfileId : IEquatable<RegionProfileId>
     {
@@ -683,7 +685,9 @@ namespace CoCoFlow.Map
         public CoCoFlow.Core.CoCoDiagnostic Diagnostic { get; }
         public bool IsReady => Status == RegionReadinessStatus.Ready;
     }
+    #endregion
 
+    #region Internal Logic
     internal static class RegionIdentifierRules
     {
         internal static string Normalize(string value) =>
@@ -725,4 +729,5 @@ namespace CoCoFlow.Map
                    value.IndexOf("..", StringComparison.Ordinal) < 0;
         }
     }
+    #endregion
 }

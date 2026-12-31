@@ -2,8 +2,10 @@ using System;
 using System.IO;
 using UnityEngine;
 
+// 场景宿主启用时应用槽位和目录配置，把存取请求转交存档系统，停用时恢复先前设置。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     /// <summary>Scene-facing entry point into the existing shared save/load flow.</summary>
     [DisallowMultipleComponent, DefaultExecutionOrder(-9000)]
     public sealed class PersistenceHost : MonoBehaviour
@@ -14,7 +16,7 @@ namespace CoCoFlow.Persistence
         [SerializeField, Min(0)] private int initialSlotIndex;
         [SerializeField, Tooltip("Editor only. Save and load under Assets/DebugSaves instead of Save Directory.")]
         private bool debugMode;
-        [SerializeField, Tooltip("Empty uses Application.persistentDataPath. Relative folders go under it; absolute paths are used directly.")]
+        [SerializeField, Tooltip("Leave blank to use Application.persistentDataPath. Relative paths start there. A path like ../SharedSaves can point outside that directory. Absolute paths are used directly.")]
         private string saveDirectory = string.Empty;
         private int _previousMaxSlots;
         private int _previousSlot;
@@ -97,4 +99,5 @@ namespace CoCoFlow.Persistence
             initialSlotIndex = ConfiguredInitialSlot;
         }
     }
+    #endregion
 }

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 
+// 存档文档用此节汇集实体记录，注册表按稳定 ID 查找或替换其中的记录。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     [Serializable]
     public sealed class PersistenceContextSection
     {
@@ -40,4 +42,5 @@ namespace CoCoFlow.Persistence
             records.Add(record);
         }
     }
+    #endregion
 }

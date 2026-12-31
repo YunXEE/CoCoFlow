@@ -544,8 +544,12 @@ does not change committed snapshot authority and its Trace cannot contain
 Context commit, final sequence, or publication entries.
 
 World-correction state does not itself reject debugger capture. At an otherwise
-idle committed boundary, the Host may copy its last committed Graph, Context,
-and Claims together with the current Fault, correction latch, and diagnostic.
+idle committed boundary, the Host copies the graph and instance IDs, schema
+version, content and catalog fingerprints, timeline and clock values, and
+the committed Context header, revision and origin. Each Layer contributes its
+active path with local time and action progress, plus the winning Transition ID.
+The snapshot also records the current lifecycle, Fault, correction flag and
+last diagnostic. It contains no Claims list.
 Capture does not invoke Actor/Graph bindings, advance Clock or Tick, append
 Trace, apply correction, clear Fault, or expose the failed candidate. Starting,
 advancing, Temporal operations, committed-event publication, active Preview,

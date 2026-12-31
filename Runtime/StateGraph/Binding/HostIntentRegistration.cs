@@ -3,6 +3,7 @@ using System.Reflection;
 using CoCoFlow.Core;
 using UnityEngine;
 
+// 标准绑定提供方在目录中登记输入类型和归并方式，再把匹配的场景来源绑定到对应输入句柄。
 namespace CoCoFlow.StateGraph
 {
     #region Internal Logic

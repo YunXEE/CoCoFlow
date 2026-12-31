@@ -5,8 +5,10 @@ using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 容器宿主的 Inspector 展示运行中的数据表及行数，便于核对已登记的数据。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Public API
     [CustomEditor(typeof(PersistenceContainerHost))]
     public sealed class PersistenceContainerHostEditor : UnityEditor.Editor
     {
@@ -51,4 +53,5 @@ namespace CoCoFlow.Editor.Persistence
 
         public override bool RequiresConstantRepaint() => Application.isPlaying;
     }
+    #endregion
 }

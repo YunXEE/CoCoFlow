@@ -5,6 +5,7 @@ using CoCoFlow.Editor.Core;
 using CoCoFlow.StateGraph;
 using UnityEngine;
 
+// 宿主检查器用这些规则识别组件能力、检测重复引用，并为各绑定位置生成提示。
 namespace CoCoFlow.Editor.StateGraph
 {
     /// <summary>装配期提示级别（N6：authoring hints，非启动权威）。</summary>

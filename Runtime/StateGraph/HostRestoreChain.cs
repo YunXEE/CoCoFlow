@@ -5,6 +5,7 @@ using UnityEngine;
 // 在开始恢复前检查完整组件链，防止跨宿主写入或重复应用同一组件。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>提供按顺序接收恢复值的下游场景组件。</summary>
     internal interface IHostRestoreDecorator
     {
@@ -72,4 +73,5 @@ namespace CoCoFlow.StateGraph
                 CoCoDiagnosticCode.InvalidHostConfiguration,
                 message);
     }
+    #endregion
 }

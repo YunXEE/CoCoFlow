@@ -8,8 +8,11 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
+// 区块的内容参与者通过租约加载附加场景，校验并登记锚点，清理时释放对应场景。
+// 默认目录在这里登记内置参与者，其他参与者据此解析区块中的片段。
 namespace CoCoFlow.Map
 {
+    #region Public API
     [Serializable]
     public sealed class RegionContentParticipantConfig :
         RegionParticipantConfig
@@ -509,7 +512,9 @@ namespace CoCoFlow.Map
                 out diagnostic);
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal static class RegionBuiltInParticipants
     {
         public static bool TryRegisterAll(
@@ -545,7 +550,9 @@ namespace CoCoFlow.Map
             return true;
         }
     }
+    #endregion
 
+    #region Public API
     [DisallowMultipleComponent]
     public sealed class DefaultRegionCatalogProvider :
         MonoBehaviour,
@@ -569,7 +576,9 @@ namespace CoCoFlow.Map
             return true;
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal interface IRegionContentParticipantRuntime
     {
         bool TryCreateContentScope(
@@ -828,4 +837,5 @@ namespace CoCoFlow.Map
                 "The built-in Region capabilities are invalid.");
         }
     }
+    #endregion
 }

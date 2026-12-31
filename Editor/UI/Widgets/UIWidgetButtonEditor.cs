@@ -1,7 +1,9 @@
 ﻿using UnityEditor;
 
+// 按钮检查器按点击行为显示目标面板来源或自定义事件，供运行时按配置分发点击。
 namespace CoCoFlow.Editor.UI
 {
+    #region Public API
     [CustomEditor(typeof(CoCoFlow.UI.UIWidgetButton))]
     public class UIWidgetButtonEditor : UnityEditor.Editor
     {
@@ -27,4 +29,5 @@ namespace CoCoFlow.Editor.UI
             serializedObject.ApplyModifiedProperties();
         }
     }
+    #endregion
 }

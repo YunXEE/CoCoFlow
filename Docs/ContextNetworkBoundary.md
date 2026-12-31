@@ -2,8 +2,8 @@
 
 > Runtime contract baseline: `0.4.0` · Operation and event contracts: `0.4.12`
 >
-> This is the authoritative Core Engine data-flow and cross-object communication
-> boundary for Contracts, StateFlow, StateGraph, and StateGraphHost.
+> This document covers data flow and cross-object communication in `CoCoFlow.Core`
+> and the `StateGraphHost` component in `CoCoFlow.Runtime`.
 
 ## 目标
 
@@ -342,8 +342,9 @@ StateLogic 保持纯 C#。玩法程序集可引用 Core 的事件接口、回信
 
 Editor Analyze 与 Player build preflight 会从 Catalog 记录的全部作者类型 root
 遍历完整已解析程序集依赖闭包。每个可达自定义程序集都必须有 asmdef 且
-`noEngineReferences:true`；命中 Unity、Editor、StateGraphHost、
-Modules，或遇到无法证明安全的自定义 precompiled dependency 时失败关闭。
+`noEngineReferences:true`。检查允许引用 `CoCoFlow.Core` 和 `Unity.Mathematics`，
+拒绝 `CoCoFlow.Runtime`、`CoCoFlow.Editor`、以 `UnityEngine`、`UnityEditor` 或
+`Unity.` 开头的其他程序集，以及无法验证的自定义预编译依赖。
 Runtime 的 direct-reference guard 只是快速防线，不代替闭包验证；纯 Compiler 本身不
 扫描程序集。
 
@@ -351,7 +352,8 @@ Host 沿用串行和并行调度。纯数值路径与字符串、集合的复制
 
 ## 10. 0.4 Core 边界
 
-- Core、StateGraph 和 StateGraphHost 构成本次成熟的 Core Engine。
+- 纯玩法引用 `CoCoFlow.Core`。场景组件 `CoCoFlow.StateGraph.StateGraphHost`
+  位于 `CoCoFlow.Runtime` 程序集。编辑器工具位于 `CoCoFlow.Editor` 程序集。
 - StateGraph Editor 是当前可用工具，但不属于 Runtime API 成熟保证。
 - Persistence 通过 Durable Context projection 接入 Host；它独立负责 schema v2、
   StableEntityId、Container 和文件生命周期。

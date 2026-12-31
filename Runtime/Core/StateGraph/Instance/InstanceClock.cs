@@ -4,6 +4,7 @@ using CoCoFlow.Core;
 // Host 预览实例的下一步时间。仅在整步接受或完成恢复时应用对应的时钟凭据。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     /// <summary>保存一次时钟恢复所验证的目标位置，供整步确认时应用。</summary>
     internal readonly struct PreparedInstanceClockRestore
     {
@@ -443,4 +444,5 @@ namespace CoCoFlow.StateGraph
                 CoCoDiagnosticCode.InvalidLifecycleTransition,
                 message);
     }
+    #endregion
 }

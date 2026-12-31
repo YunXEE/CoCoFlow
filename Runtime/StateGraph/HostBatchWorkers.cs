@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 
+// 批处理驱动把宿主分给工作线程执行候选步进，等待各线程结束本轮写入后才把控制权交回主线程。
 namespace CoCoFlow.StateGraph
 {
+    #region Internal Logic
     // One session owns the four lanes. Only the main thread assigns work or changes membership.
     internal sealed class HostBatchWorkers : IDisposable
     {
@@ -125,4 +127,5 @@ namespace CoCoFlow.StateGraph
             }
         }
     }
+    #endregion
 }

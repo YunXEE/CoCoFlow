@@ -1,5 +1,6 @@
 using System;
 
+// Setup 在这里区分 UniTask 的安装形式，并分别检查 UniTask 和 Addressables 版本是否在支持范围内。
 namespace CoCoFlow.Editor.Core
 {
     internal enum AddressablesVersionCompatibility

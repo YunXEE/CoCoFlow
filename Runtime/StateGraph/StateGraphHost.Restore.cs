@@ -1,6 +1,7 @@
 using System;
 using CoCoFlow.Core;
 
+// 宿主在这里校验并应用历史预览、确认、取消和存档恢复请求，必要时根据已提交状态纠正场景。
 namespace CoCoFlow.StateGraph
 {
     public sealed partial class StateGraphHost

@@ -6,8 +6,10 @@ using UnityEditor;
 using UnityEditor.IMGUI.Controls;
 using UnityEngine;
 
+// 容器检查器通过弹窗筛选业务结构体，用户选择后把类型交回检查器。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Internal Logic
     internal sealed class PersistenceContainerTypePicker : PopupWindowContent
     {
         internal sealed class Entry
@@ -192,4 +194,5 @@ namespace CoCoFlow.Editor.Persistence
         private static bool NamespaceEndsWith(Type type, string suffix) =>
             (type.Namespace ?? "Global") == suffix || (type.Namespace ?? "Global").EndsWith("." + suffix, StringComparison.Ordinal);
     }
+    #endregion
 }

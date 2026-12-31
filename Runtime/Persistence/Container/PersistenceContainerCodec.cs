@@ -7,8 +7,10 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
+// 容器宿主和编辑器共用编解码规则，在业务结构体、初始值和存档记录之间转换数据。
 namespace CoCoFlow.Persistence
 {
+    #region Internal Logic
     internal static class PersistenceContainerCodec
     {
         private static readonly JsonSerializer LeafSerializer = new JsonSerializer
@@ -185,4 +187,5 @@ namespace CoCoFlow.Persistence
             writer.WriteEndObject();
         }
     }
+    #endregion
 }

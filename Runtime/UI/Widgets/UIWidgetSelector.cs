@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
+// 选择器把左右按钮操作转换为选项索引，刷新文本并向订阅者报告选择。
 namespace CoCoFlow.UI
 {
     public sealed class UIWidgetSelector : UIWidgetBase

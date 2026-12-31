@@ -5,6 +5,7 @@ using DG.Tweening;
 using Cysharp.Threading.Tasks; // 引入 UniTask
 using CoCoFlow.Core;
 
+// UIManager 通过面板的显示和隐藏流程调用子类钩子，面板负责交互状态和来源绑定。
 namespace CoCoFlow.UI
 {
     [Flags]

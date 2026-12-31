@@ -3,6 +3,7 @@ using System.IO;
 using Newtonsoft.Json;
 using UnityEngine;
 
+// 存档系统通过这里解析槽位路径、读写文档并管理替换文件时的备份，编辑器也用它查询现有存档。
 namespace CoCoFlow.Persistence
 {
     public static class PersistenceFileStore

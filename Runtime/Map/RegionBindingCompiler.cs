@@ -5,8 +5,11 @@ using System.Text;
 using CoCoFlow.Content;
 using CoCoFlow.Core;
 
+// MapHost 和编辑器通过编译器校验场景、槽位及参与者配置，生成运行时可执行的区域计划。
+// 批量编译时再核对区块场景的归属和跨区域依赖。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public interface IRegionAddressableSceneResolver
     {
         bool TryResolveUniqueScene(
@@ -1483,4 +1486,5 @@ namespace CoCoFlow.Map
             }
         }
     }
+    #endregion
 }

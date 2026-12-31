@@ -14,8 +14,10 @@ using UnityEditor.UnityLinker;
 using SystemAssembly = System.Reflection.Assembly;
 using UnityAssembly = UnityEditor.Compilation.Assembly;
 
+// 构建流程在这里验证图资产及作者程序集依赖，扫描 Player 中的操作类型并生成链接器保留信息。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Internal Logic
     internal static class StateGraphBuildValidation
     {
         internal static bool HasStateGraphAssets() =>
@@ -902,7 +904,9 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 
+    #region Public API
     public sealed class StateGraphBuildPreprocessor : IPreprocessBuildWithReport
     {
         public int callbackOrder => -1000;
@@ -987,7 +991,9 @@ namespace CoCoFlow.Editor.StateGraph
                 "Player Operation Section metadata was not prepared before UnityLinker.");
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal static class StateGraphOperationLinkerState
     {
         private static readonly object Sync = new object();
@@ -1039,4 +1045,5 @@ namespace CoCoFlow.Editor.StateGraph
             return $"{report.summary.platform}|{report.summary.outputPath}";
         }
     }
+    #endregion
 }

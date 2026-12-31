@@ -3,8 +3,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
+// 收到 InputReader 的提示变更后，用当前绑定刷新图标和本地化文本，查询失败时清空显示。
 namespace CoCoFlow.Input
 {
+    #region Public API
     [DisallowMultipleComponent]
     public sealed class InputPromptPresenter : MonoBehaviour
     {
@@ -66,4 +68,5 @@ namespace CoCoFlow.Input
             }
         }
     }
+    #endregion
 }

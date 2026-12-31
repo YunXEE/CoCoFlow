@@ -3,8 +3,10 @@ using CoCoFlow.Persistence;
 using UnityEditor;
 using UnityEngine;
 
+// 容器检查器让使用者选择可存档的业务类型，编辑 ID 和初始值，并把数据编码回组件。
 namespace CoCoFlow.Editor.Persistence
 {
+    #region Public API
     [CustomEditor(typeof(PersistenceContainer))]
     public sealed class PersistenceContainerEditor : UnityEditor.Editor
     {
@@ -77,4 +79,5 @@ namespace CoCoFlow.Editor.Persistence
             data.ApplyModifiedProperties();
         }
     }
+    #endregion
 }

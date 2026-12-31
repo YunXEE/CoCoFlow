@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// RegionProfile 用这些定义描述每个层级的能力，以及各参与者的执行阶段、必选条件和逐层配置。
 namespace CoCoFlow.Map
 {
+    #region Public API
     public enum RegionParticipantRequirement
     {
         Required = 0,
@@ -187,7 +189,9 @@ namespace CoCoFlow.Map
             tierSettings = synchronized;
         }
     }
+    #endregion
 
+    #region Internal Logic
     internal static class RegionDefaultTiers
     {
         internal static readonly RegionTierId[] Ids =
@@ -223,4 +227,5 @@ namespace CoCoFlow.Map
             }
         };
     }
+    #endregion
 }

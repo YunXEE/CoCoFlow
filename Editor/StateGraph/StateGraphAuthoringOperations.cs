@@ -4,8 +4,10 @@ using CoCoFlow.StateGraph;
 using UnityEditor;
 using UnityEngine;
 
+// 图编辑器和预设向导通过这里增建层、状态和转换，复制层或子树时为新节点分配 ID 并重连引用。
 namespace CoCoFlow.Editor.StateGraph
 {
+    #region Public API
     public static partial class StateGraphAuthoringOperations
     {
         /// <summary>向图资产添加一个使用新标识的层，记录撤销并返回该层标识。</summary>
@@ -582,4 +584,5 @@ namespace CoCoFlow.Editor.StateGraph
             }
         }
     }
+    #endregion
 }

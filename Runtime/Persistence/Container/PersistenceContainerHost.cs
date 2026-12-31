@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+// 全局宿主按结构体类型管理数据表，为容器分配行并向存档会话提供整段数据的捕获与应用。
 namespace CoCoFlow.Persistence
 {
+    #region Public API
     [DisallowMultipleComponent, DefaultExecutionOrder(-10000)]
     public sealed class PersistenceContainerHost : MonoBehaviour
     {
@@ -159,4 +161,5 @@ namespace CoCoFlow.Persistence
             if (ActiveHost == this) ActiveHost = null;
         }
     }
+    #endregion
 }
