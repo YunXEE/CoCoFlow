@@ -1,17 +1,18 @@
 ![CoCoFlow](.github/assets/cocoflow-banner.svg)
 
-> **版本**：0.4.12 · **Unity**：6000+
+> **版本**：0.4.13 · **Unity**：6000+
 >
 > [English](README.md)
 
 CoCoFlow 是面向 Unity 6 的状态流框架，核心包括类型化输入、分层
 StateGraph、事务式 Context 提交、Temporal 恢复和显式 Runtime ownership。
 
-## 0.4.12 更新
+## 0.4.13 更新
 
-StateGraph 新增实验性的多 Host 并行求值，优化了画布拖动和缩放。
-Intent 和 Operation 绑定现在可由接口自动生成。部分旧存档可能无法载入，
-升级前请查看[事件与 Camera 迁移说明](CHANGELOG.md#0412---2026-12-21)。
+CoCoFlow 的生产程序集已归并为 `CoCoFlow.Core`、`CoCoFlow.Runtime` 和
+`CoCoFlow.Editor`。请更新程序集引用和命名空间后重新编译。角色仍可回溯，
+恢复历史帧时不会重新加载地图区块，也不会取回已归还的池对象。部分 0.4.12 存档
+可能无法载入。重新保存资产前，请查看[迁移说明](CHANGELOG.md#0413---2026-12-31)。
 
 ## “成熟”的定义
 
@@ -67,7 +68,7 @@ Schema；两者不是同一种 Wire Format。
 在 Unity Package Manager 中使用 Git URL：
 
 ```text
-https://github.com/YunXEE/CoCoFlow.git#v0.4.12
+https://github.com/YunXEE/CoCoFlow.git#v0.4.13
 ```
 
 或在 `Packages/manifest.json` 中加入：
@@ -75,7 +76,7 @@ https://github.com/YunXEE/CoCoFlow.git#v0.4.12
 ```json
 {
   "dependencies": {
-    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.12"
+    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.13"
   }
 }
 ```

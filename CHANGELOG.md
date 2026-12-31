@@ -6,6 +6,33 @@ The earlier release-candidate and pre-release lines are preserved in the history
 below. The 0.4 line targets new projects and does not include an automatic
 migration runtime for 0.3.9 projects.
 
+## [0.4.13] - 2026-12-31
+
+### Compatibility
+
+- Update [assembly references](Docs/DependencyMatrix.md#core-engine-assembly-boundary)
+  and namespaces for `CoCoFlow.Core`, `CoCoFlow.Runtime` and `CoCoFlow.Editor`.
+  UPM now installs Addressables and uGUI even for Direct-only projects.
+  Set up [UniTask and DOTween](Docs/DependencyMatrix.md#required-integrations)
+  before importing the package.
+- Recompile and check serialized types, graph layouts and map bindings before
+  resaving assets. Test existing saves on a backup. Some 0.4.12 saves may fail
+  to load, and this release provides no automatic conversion.
+- [Migrate](Docs/StateGraphRuntime.md#migrating-a-0410-scene) the removed
+  `LifecycleContext` and `EntityLifecycleState` to project-owned types.
+  The same numeric values mean different things in `RuntimeLifecycleState`.
+- Map and Pooling rewind extensions have been removed. Keep the regions and
+  objects needed for [Actor rewind](Docs/TemporalRewind.md#actor-history-and-resource-ownership)
+  available until the history that uses them expires.
+- Replace `UIPanelPause` and `UIPanelSettings` with your own `UIPanelBase`
+  components. Use `RegionBindingCompiler.Compile` in place of
+  `RegionProfileCompilationCache`.
+
+### Fixed
+
+- The StateGraph script wizard preserves existing scripts. The Container,
+  Selector and Slider Inspectors now bind to the correct serialized fields.
+
 ## [0.4.12] - 2026-12-21
 
 ### Changed
