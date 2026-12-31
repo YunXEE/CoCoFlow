@@ -1,6 +1,6 @@
 ![CoCoFlow](.github/assets/cocoflow-banner.svg)
 
-> **Version**: 0.4.12 · **Unity**: 6000+
+> **Version**: 0.4.13 · **Unity**: 6000+
 >
 > [简体中文](README.zh-CN.md)
 
@@ -8,12 +8,13 @@ CoCoFlow is a Unity 6 state-flow framework built around typed input, a layered
 StateGraph, transactional Context commits, Temporal restore, and explicit
 runtime ownership.
 
-## New in 0.4.12
+## New in 0.4.13
 
-StateGraph adds experimental parallel evaluation across Hosts and improves
-canvas panning and zooming. Intent and Operation bindings are now generated
-from interfaces. Some older saves may fail to load. Review the
-[event and Camera migration notes](CHANGELOG.md#0412---2026-12-21) before upgrading.
+CoCoFlow now groups production code into `CoCoFlow.Core`, `CoCoFlow.Runtime` and
+`CoCoFlow.Editor`. Update assembly references and namespaces before recompiling.
+Actor rewind remains available. Restoring a frame does not reload map regions
+or reclaim returned objects from a pool. Some 0.4.12 saves may fail to load. Read the
+[migration notes](CHANGELOG.md#0413---2026-12-31) before resaving assets.
 
 ## What “mature” means
 
@@ -74,7 +75,7 @@ format.
 Add the package from Unity Package Manager with the Git URL:
 
 ```text
-https://github.com/YunXEE/CoCoFlow.git#v0.4.12
+https://github.com/YunXEE/CoCoFlow.git#v0.4.13
 ```
 
 Or add this entry to `Packages/manifest.json`:
@@ -82,7 +83,7 @@ Or add this entry to `Packages/manifest.json`:
 ```json
 {
   "dependencies": {
-    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.12"
+    "com.yunxee.cocoflow": "https://github.com/YunXEE/CoCoFlow.git#v0.4.13"
   }
 }
 ```
