@@ -131,6 +131,32 @@ namespace CoCoFlow.Tests.Runtime.Map
                         Is.True);
 
                     Assert.That(
+                        observerWilderness.TryUpdate(
+                            FullCapabilities(),
+                            eastOnly,
+                            out RegionDemandRevision updatedRevision,
+                            out diagnostic),
+                        Is.True,
+                        diagnostic.Message);
+                    Assert.That(
+                        updatedRevision,
+                        Is.Not.EqualTo(observerRevision));
+                    Assert.That(
+                        observerWilderness.Revision,
+                        Is.EqualTo(updatedRevision));
+                    AssertReady(
+                        await observerWilderness.WaitUntilReadyAsync(
+                            updatedRevision));
+                    Assert.That(
+                        playerWilderness.Revision,
+                        Is.EqualTo(playerRevision));
+                    Assert.That(
+                        sink.LastResolution(wilderness)
+                            .GetChunkCapabilities(east)
+                            .Contains(RegionCapabilityId.Full),
+                        Is.True);
+
+                    Assert.That(
                         sink.LastResolution(castle).RegionCapabilities
                             .Contains(RegionCapabilityId.Full),
                         Is.True);
